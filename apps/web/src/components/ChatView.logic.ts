@@ -50,7 +50,6 @@ import {
   IMAGE_ONLY_BOOTSTRAP_PROMPT,
 } from "@piedpiper/shared/imageOnlyBootstrapPrompt";
 import { isComposerImageFile } from "./ChatView.heicImage";
-import { appendReviewCommentsToPrompt, type ReviewCommentContext } from "~/reviewCommentContext";
 import { getProviderModelCapabilities, resolveSelectableProvider } from "../providerModels";
 import { collapseExpandedComposerCursor, type ComposerTrigger } from "../composer-logic";
 import type { DraftThreadEnvMode } from "../composerDraftStore";
@@ -234,7 +233,6 @@ export function deriveComposerSendState(options: {
   prompt: string;
   imageCount: number;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
-  reviewCommentCount?: number;
 }): {
   trimmedPrompt: string;
   sendableTerminalContexts: TerminalContextDraft[];
@@ -250,10 +248,7 @@ export function deriveComposerSendState(options: {
     sendableTerminalContexts,
     expiredTerminalContextCount,
     hasSendableContent:
-      trimmedPrompt.length > 0 ||
-      options.imageCount > 0 ||
-      sendableTerminalContexts.length > 0 ||
-      (options.reviewCommentCount ?? 0) > 0,
+      trimmedPrompt.length > 0 || options.imageCount > 0 || sendableTerminalContexts.length > 0,
   };
 }
 
@@ -564,6 +559,12 @@ export const TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR = [
   .join(",");
 
 /**
+ * An open menu or dialog that a chat shortcut must not act behind. The narrow-window sidebar
+ * renders as a sheet, which is part of the app shell rather than a layer over the chat.
+ */
+export const SHORTCUT_BLOCKING_FLOATING_LAYER_SELECTOR = `:is(${TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR}):not([data-slot="sheet-popup"])`;
+
+/**
  * True when input that landed outside any editable or interactive element should go to the
  * composer. Shared by type-to-focus and paste-to-focus so both honour the same surfaces.
  */
@@ -837,11 +838,10 @@ export function formatOutgoingPrompt(params: {
   return params.text;
 }
 
-/** Text sent for a composer message: prompt, review comments and terminal contexts, or the image-only bootstrap. */
+/** Text sent for a composer message: prompt and terminal contexts, or the image-only bootstrap. */
 export function buildComposerOutgoingMessageText(input: {
   prompt: string;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
-  reviewComments?: ReadonlyArray<ReviewCommentContext>;
   /** So a PDF-only send does not tell the model the user attached images. */
   hasNonImageAttachment?: boolean;
   provider: ProviderKind;
@@ -849,10 +849,7 @@ export function buildComposerOutgoingMessageText(input: {
   models: ReadonlyArray<ServerProvider["models"][number]>;
   effort: string | null;
 }): string {
-  const messageText = appendReviewCommentsToPrompt(
-    appendTerminalContextsToPrompt(input.prompt, input.terminalContexts),
-    input.reviewComments ?? [],
-  );
+  const messageText = appendTerminalContextsToPrompt(input.prompt, input.terminalContexts);
   return formatOutgoingPrompt({
     provider: input.provider,
     model: input.model,
@@ -904,15 +901,23 @@ export function resolvePullRequestSetupRequest(input: {
   };
 }
 
-/** Whether the first send has to create a worktree, and from which base branch. */
+/**
+ * Whether the first send has to create a worktree, and from which base branch. A project known to
+ * be a plain folder has no branch to base a worktree on, so its New worktree thread runs in the
+ * folder; `projectIsGitRepo` stays undefined until the folder's Git status has loaded.
+ */
 export function resolveWorktreeSendPlan(input: {
   isFirstMessage: boolean;
   envMode: DraftThreadEnvMode;
   branch: string | null;
   worktreePath: string | null;
+  projectIsGitRepo?: boolean | undefined;
 }): { shouldCreateWorktree: boolean; baseBranchForWorktree: string | null } {
   const shouldCreateWorktree =
-    input.isFirstMessage && input.envMode === "worktree" && !input.worktreePath;
+    input.isFirstMessage &&
+    input.envMode === "worktree" &&
+    !input.worktreePath &&
+    input.projectIsGitRepo !== false;
   return {
     shouldCreateWorktree,
     baseBranchForWorktree: shouldCreateWorktree ? input.branch : null,
@@ -1023,25 +1028,21 @@ export function buildOptimisticUserMessage(input: {
   };
 }
 
-/** Thread title for a send: the prompt, else the first image, terminal context or review comment. */
+/** Thread title for a send: the prompt, else the first image or terminal context. */
 export function deriveSendThreadTitle(input: {
   trimmedPrompt: string;
   images: ReadonlyArray<Pick<ComposerImageAttachment, "name">>;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
-  reviewComments?: ReadonlyArray<Pick<ReviewCommentContext, "filePath" | "rangeLabel">> | undefined;
 }): string {
   const firstImage = input.images[0];
   const firstTerminalContext = input.terminalContexts[0];
-  const firstReviewComment = input.reviewComments?.[0];
   const titleSeed = input.trimmedPrompt
     ? input.trimmedPrompt
     : firstImage
       ? `${isComposerPdfFile({ name: firstImage.name, type: "" }) ? "PDF" : "Image"}: ${firstImage.name}`
       : firstTerminalContext
         ? formatTerminalContextLabel(firstTerminalContext)
-        : firstReviewComment
-          ? `Comment on ${firstReviewComment.filePath} ${firstReviewComment.rangeLabel}`
-          : "New thread";
+        : "New thread";
   return truncate(titleSeed);
 }
 

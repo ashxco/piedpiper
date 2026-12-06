@@ -48,7 +48,6 @@ function Harness(props: { text: string; markdownCwd?: string }) {
         turnDiffSummaryByAssistantMessageId={new Map()}
         expandedWorkGroups={{}}
         onToggleWorkGroup={() => {}}
-        onOpenTurnDiff={() => {}}
         revertTurnCountByUserMessageId={new Map()}
         onRevertUserMessage={() => {}}
         isRevertingCheckpoint={false}

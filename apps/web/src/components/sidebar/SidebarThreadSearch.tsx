@@ -24,7 +24,7 @@ export function SidebarThreadSearchInput(props: {
 }) {
   return (
     <div className="relative flex items-center">
-      <SearchIcon className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground/70" />
+      <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground/60" />
       <input
         type="text"
         role="searchbox"
@@ -34,7 +34,7 @@ export function SidebarThreadSearchInput(props: {
         autoComplete="off"
         aria-controls={props.resultsId}
         aria-activedescendant={props.activeDescendantId}
-        className="h-7 w-full min-w-0 rounded-md border border-border bg-secondary pr-7 pl-7 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:outline-none"
+        className="h-8 w-full min-w-0 rounded-[10px] border border-transparent bg-foreground/[0.045] pr-7 pl-8 text-[13px] text-foreground transition-colors duration-150 placeholder:text-muted-foreground/55 hover:bg-foreground/[0.06] focus:border-foreground/10 focus:bg-foreground/[0.07] focus:outline-none"
         value={props.query}
         onChange={(event) => props.onQueryChange(event.target.value)}
         onKeyDown={props.onKeyDown}

@@ -150,7 +150,7 @@ describe("GeneralSettingsPanel new setting controls", () => {
     document.body.innerHTML = "";
   });
 
-  it("renders the chat, appearance, diff and git sections", async () => {
+  it("renders the chat, appearance and git sections", async () => {
     setServerConfigSnapshot(createBaseServerConfig());
 
     await render(
@@ -167,8 +167,7 @@ describe("GeneralSettingsPanel new setting controls", () => {
       "Chat width",
       "Terminal font size",
       "Sidebar threads",
-      "Diff layout",
-      "Hide whitespace changes",
+      "Diff colours",
       "Commit message style",
       "Background fetch",
       "Worktree location",
@@ -722,6 +721,25 @@ describe("GeneralSettingsPanel provider binary path", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(input).toHaveValue("/opt/claude");
     expect(savedPaths()).toEqual([]);
+  });
+
+  it("claims Escape only while there is an edit to revert, so a second one closes Settings", async () => {
+    const { input } = await renderBinaryPath("/opt/claude");
+    const pressEscape = () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      input.element().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    await input.fill("/somewhere/else");
+    expect(pressEscape()).toBe(true);
+    await expect.element(input).toHaveValue("/opt/claude");
+    // The settings route closes on an Escape nothing handled.
+    expect(pressEscape()).toBe(false);
   });
 });
 

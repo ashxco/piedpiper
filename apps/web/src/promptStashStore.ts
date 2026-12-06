@@ -10,7 +10,6 @@ import {
   PersistedComposerImageAttachment,
   PersistedTerminalContextDraft,
 } from "./lib/composerAttachmentNormalization";
-import { ReviewCommentContextSchema } from "./reviewCommentContext";
 
 const PromptStashEntry = Schema.Struct({
   id: Schema.String,
@@ -19,7 +18,6 @@ const PromptStashEntry = Schema.Struct({
   terminalContexts: Schema.Array(
     Schema.Struct({ ...PersistedTerminalContextDraft.fields, text: Schema.String }),
   ),
-  reviewComments: Schema.Array(ReviewCommentContextSchema),
   modelSelection: ModelSelection,
   provider: ProviderKind,
   runtimeMode: RuntimeMode,

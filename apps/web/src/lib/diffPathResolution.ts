@@ -1,4 +1,4 @@
-import { resolvePathLinkTarget } from "../terminal-links";
+import { isAbsolutePath, isWindowsPathStyle, joinPath } from "../terminal-links";
 
 /**
  * Diff and git-status paths are repository-root-relative, while a project cwd can be a
@@ -17,5 +17,7 @@ export function resolveRepoRelativeFilePath(
   input: { cwd: string | null | undefined; repoRoot: string | null | undefined },
 ): string {
   const base = resolveRepoRelativePathBase(input);
-  return base ? resolvePathLinkTarget(filePath, base) : filePath;
+  if (!base || isAbsolutePath(filePath)) return filePath;
+  // Joined literally: a folder named `~` or a file name ending in `:12` is still inside the repo.
+  return joinPath(base, filePath, isWindowsPathStyle(base) ? "\\" : "/");
 }

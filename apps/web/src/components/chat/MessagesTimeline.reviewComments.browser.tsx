@@ -6,10 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
-import {
-  appendReviewCommentsToPrompt,
-  type ReviewCommentContext,
-} from "../../reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../../test/reviewCommentFixtures";
+import { type ReviewCommentContext } from "../../reviewCommentContext";
 import { deriveTimelineEntries } from "../../session-logic";
 import type { ChatMessage } from "../../types";
 import { MessagesTimeline } from "./MessagesTimeline";
@@ -55,7 +53,6 @@ function Harness(props: { text: string }) {
         turnDiffSummaryByAssistantMessageId={new Map()}
         expandedWorkGroups={{}}
         onToggleWorkGroup={() => {}}
-        onOpenTurnDiff={() => {}}
         revertTurnCountByUserMessageId={new Map()}
         onRevertUserMessage={() => {}}
         isRevertingCheckpoint={false}

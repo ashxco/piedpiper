@@ -203,6 +203,10 @@ export function ChatMarkdownFileChip({
               event.stopPropagation();
               openFile();
             }}
+            onAuxClick={(event) => {
+              // Middle-clicking an <a> skips onClick and would open href as a broken app route.
+              if (event.button === 1) event.preventDefault();
+            }}
             onContextMenu={handleContextMenu}
           />
         }

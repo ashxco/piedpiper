@@ -92,12 +92,7 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
   row("terminal-font-size", "Terminal font size", "Appearance", ["text size", "shell"]),
   row("terminal-font", "Terminal font", "Appearance", ["monospace", "typeface", "font family"]),
   row("sidebar-threads", "Sidebar threads", "Appearance", ["sort", "order", "list"]),
-
-  row("diff-layout", "Diff layout", "Diffs", ["split", "unified", "side by side"]),
-  row("diff-line-wrapping", "Diff line wrapping", "Diffs", ["soft wrap"]),
-  row("collapse-files", "Collapse files", "Diffs", ["fold", "expand"]),
-  row("hide-whitespace", "Hide whitespace changes", "Diffs", ["ignore whitespace", "spaces"]),
-  row("diff-colours", "Diff colours", "Diffs", ["colors", "theme", "color blind"]),
+  row("diff-colours", "Diff colours", "Appearance", ["colors", "theme", "color blind"]),
 
   row("commit-message-style", "Commit message style", "Git", ["conventional commits"]),
   row("background-fetch", "Background fetch", "Git", ["refresh", "remote", "interval"]),

@@ -10,7 +10,11 @@ function flatten(template: readonly MenuItemConstructorOptions[]): MenuItemConst
   ]);
 }
 
-const actions = { onCheckForUpdates: () => {}, onOpenSettings: () => {} };
+const actions = {
+  onCheckForUpdates: () => {},
+  onOpenSettings: () => {},
+  onToggleTerminal: () => {},
+};
 
 describe("buildApplicationMenuTemplate", () => {
   it.each(["darwin", "linux", "win32"] as const)(
@@ -55,6 +59,25 @@ describe("buildApplicationMenuTemplate", () => {
     expect(item?.role).toBe(role);
     expect(item?.visible).toBe(false);
   });
+
+  it.each(["darwin", "linux", "win32"] as const)(
+    "offers Toggle Terminal in the View menu on %s, with no accelerator of its own",
+    (platform) => {
+      const onToggleTerminal = vi.fn();
+      const template = buildApplicationMenuTemplate(platform, "Pied Piper", {
+        ...actions,
+        onToggleTerminal,
+      });
+      const view = template.find((item) => item.label === "View");
+      const viewItems = (view?.submenu ?? []) as MenuItemConstructorOptions[];
+      const item = viewItems.find((entry) => entry.label === "Toggle Terminal");
+      // The shortcut is the renderer's configurable keybinding, so the menu must not claim one.
+      expect(item?.accelerator).toBeUndefined();
+
+      item?.click?.({} as never, undefined, {} as never);
+      expect(onToggleTerminal).toHaveBeenCalledOnce();
+    },
+  );
 
   it("adds a hidden Cmd+Shift+= zoom in only on macOS", () => {
     const find = (platform: NodeJS.Platform) =>

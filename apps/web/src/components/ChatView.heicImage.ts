@@ -8,6 +8,7 @@ import {
 /** Decoding allocates full RGBA buffers, so larger photos are refused before the decoder loads. */
 export const MAX_HEIC_DECODE_PIXELS = 64_000_000;
 const MAX_HEIC_METADATA_BYTES = 1024 * 1024;
+const MAX_HEIC_TOP_LEVEL_BOXES = 64;
 const HEIC_JPEG_QUALITY = 0.92;
 /** Retried when a detailed photo's JPEG lands over the compressor's source ceiling. */
 const HEIC_FALLBACK_JPEG_QUALITY = 0.7;
@@ -70,7 +71,20 @@ function findBox(view: DataView, startOffset: number, endOffset: number, type: n
 
 /** Reads every `ispe` size from the header; null when they fit the decode cap. */
 export async function checkHeicImageDimensions(file: Blob): Promise<HeicImageFailureReason | null> {
-  const view = new DataView(await file.slice(0, MAX_HEIC_METADATA_BYTES).arrayBuffer());
+  // Top-level boxes such as `free` or `mdat` can precede `meta`, so skip their payloads unread.
+  let metaOffset = 0;
+  for (let boxes = 0; boxes < MAX_HEIC_TOP_LEVEL_BOXES && metaOffset + 8 <= file.size; boxes++) {
+    const header = new DataView(await file.slice(metaOffset, metaOffset + 16).arrayBuffer());
+    if (header.getUint32(4) === BOX_META) break;
+    const extended = header.getUint32(0) === 1;
+    if (extended && header.byteLength < 16) return "unreadable";
+    const size = extended ? Number(header.getBigUint64(8)) : header.getUint32(0);
+    if (size < (extended ? 16 : 8) || size > file.size - metaOffset) return "unreadable";
+    metaOffset += size;
+  }
+  const view = new DataView(
+    await file.slice(metaOffset, metaOffset + MAX_HEIC_METADATA_BYTES).arrayBuffer(),
+  );
   const meta = findBox(view, 0, view.byteLength, BOX_META);
   // `meta` is a full box: 4 bytes of version and flags precede its children.
   if (!meta || meta.payloadOffset + 4 > meta.endOffset) return "unreadable";

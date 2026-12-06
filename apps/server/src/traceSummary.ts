@@ -120,7 +120,8 @@ const formatPerMinute = (perMinute: number | undefined) => {
 
 const formatIso = (ms: number) => new Date(ms).toISOString();
 
-const skippedLinesNote = (count: number) => `Skipped ${count} lines that are not spans.`;
+const skippedLinesNote = (count: number) =>
+  count === 1 ? "Skipped 1 line that is not a span." : `Skipped ${count} lines that are not spans.`;
 
 export function formatTraceSummary(summary: TraceSpanSummary, limit: number): string {
   const header = ["span", "count", "/min", "p50", "p90", "max", "interrupted", "failed"];
@@ -140,8 +141,9 @@ export function formatTraceSummary(summary: TraceSpanSummary, limit: number): st
   const widths = header.map((_, column) =>
     Math.max(...table.map((row) => (row[column] ?? "").length)),
   );
+  const hiddenCount = summary.spans.length - limit;
   return [
-    `${summary.spanCount} spans ended from ${formatIso(summary.firstEndMs)} to ${formatIso(summary.lastEndMs)} (${summary.minutes.toFixed(1)} min).`,
+    `${summary.spanCount} ${summary.spanCount === 1 ? "span" : "spans"} ended from ${formatIso(summary.firstEndMs)} to ${formatIso(summary.lastEndMs)} (${summary.minutes.toFixed(1)} min).`,
     ...(summary.skippedLineCount > 0 ? [skippedLinesNote(summary.skippedLineCount)] : []),
     "",
     ...table.map((row) =>
@@ -151,8 +153,11 @@ export function formatTraceSummary(summary: TraceSpanSummary, limit: number): st
         )
         .join("  "),
     ),
-    ...(summary.spans.length > limit
-      ? ["", `${summary.spans.length - limit} more span names. Use --limit to show more.`]
+    ...(hiddenCount > 0
+      ? [
+          "",
+          `${hiddenCount} more ${hiddenCount === 1 ? "span name" : "span names"}. Use --limit to show more.`,
+        ]
       : []),
   ].join("\n");
 }

@@ -98,6 +98,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   disabled?: boolean;
   triggerVariant?: VariantProps<typeof buttonVariants>["variant"];
   triggerClassName?: string;
+  /** Show the trigger as the provider icon alone; the model name moves to its label and tooltip. */
+  iconOnly?: boolean;
   /** Controls the menu from outside (keyboard shortcut); local state is used when omitted. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -135,6 +137,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   ]
     .filter(Boolean)
     .join(" \u2014 ");
+  // With no visible label, the tooltip is where the chosen model is named.
+  const iconOnlyTitle = props.iconOnly
+    ? [
+        multiModelLabels?.join(", ") ?? selectedModelLabel,
+        props.shortcutLabel ? `Change model (${props.shortcutLabel})` : undefined,
+      ]
+        .filter(Boolean)
+        .join(" \u2014 ")
+    : undefined;
   const isProviderEnabled = (provider: ProviderKind) =>
     props.providers?.find((status) => status.provider === provider)?.enabled !== false;
 
@@ -355,17 +366,28 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             size="xs"
             variant={props.triggerVariant ?? "ghost"}
             data-chat-provider-model-picker="true"
-            {...(triggerTitle ? { title: triggerTitle } : {})}
+            {...(iconOnlyTitle
+              ? { title: iconOnlyTitle }
+              : triggerTitle
+                ? { title: triggerTitle }
+                : {})}
             className={cn(
-              "min-w-0 justify-start overflow-hidden whitespace-nowrap px-2 text-[11px] text-foreground/60 hover:text-foreground/90 [&_svg]:mx-0",
-              "max-w-48 shrink sm:max-w-56",
+              "min-w-0 overflow-hidden whitespace-nowrap text-[11px] text-foreground/60 hover:text-foreground/90 [&_svg]:mx-0",
+              props.iconOnly
+                ? "h-8 w-8 shrink-0 justify-center rounded-full p-0 sm:h-8"
+                : "max-w-48 shrink justify-start px-2 sm:max-w-56",
               props.triggerClassName,
             )}
             disabled={props.disabled}
           />
         }
       >
-        <span className="flex min-w-0 w-full box-border items-center gap-2 overflow-hidden">
+        <span
+          className={cn(
+            "flex min-w-0 box-border items-center gap-2 overflow-hidden",
+            props.iconOnly ? "justify-center" : "w-full",
+          )}
+        >
           {triggerProviders.map((provider) => (
             <ProviderIcon
               key={provider}
@@ -373,13 +395,22 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               className={props.activeProviderIconClassName}
             />
           ))}
-          <span data-chat-provider-model-picker-label="true" className="min-w-0 flex-1 truncate">
+          <span
+            data-chat-provider-model-picker-label="true"
+            className={props.iconOnly ? "sr-only" : "min-w-0 flex-1 truncate"}
+          >
             {triggerLabel}
           </span>
-          <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+          {props.iconOnly ? null : (
+            <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
+          )}
         </span>
       </ComboboxTrigger>
-      <ComboboxPopup align="start" className="w-72" finalFocus={finalFocus}>
+      <ComboboxPopup
+        align={props.iconOnly ? "end" : "start"}
+        className="w-72"
+        finalFocus={finalFocus}
+      >
         <div className="flex items-center gap-1 border-b p-1">
           <div className="min-w-0 flex-1">
             <ComboboxInput

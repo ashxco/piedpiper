@@ -11,10 +11,16 @@ export function isCloneUrl(input: string): boolean {
 
 /** The folder `git clone` would pick: the last path segment without `.git`, or "" if it has none. */
 export function getCloneDirectoryName(url: string): string {
-  const withoutQuery = url.split(/[?#]/)[0]?.trim() ?? "";
+  const trimmed = url.trim();
+  // An SCP-style path keeps a literal `#` in the repository name; in a URL it starts a fragment.
+  const withoutQuery =
+    trimmed.split(SCP_LIKE_REMOTE.test(trimmed) ? "?" : /[?#]/, 1)[0]?.trim() ?? "";
   const schemeIndex = withoutQuery.indexOf("://");
   // The host is never the repository, so a URL that stops at it, or at a port, names nothing.
-  const hasHost = schemeIndex >= 0 || /^[^/\\:]+@[^/\\:]+:/.test(withoutQuery);
+  // A `file:///` URL has no host, so a repository at the filesystem root keeps its name.
+  const hasHost =
+    (schemeIndex >= 0 && !/^file:\/\/\//i.test(withoutQuery)) ||
+    /^[^/\\:]+@[^/\\:]+:/.test(withoutQuery);
   // Userinfo can hold a token, which must never end up in a folder name.
   const pathPart =
     schemeIndex >= 0

@@ -217,19 +217,25 @@ const CODEX_STDERR_EXCERPT_MAX_CHARS = 512;
 const CODEX_STDERR_ERROR_LINE_REGEX = /^(?:[a-z]*error|fatal)(?: ?\[[^\]]+\])?:\s*\S/i;
 // A wrapper's generic exit-status summary, printed after the failure that actually explains it.
 const CODEX_STDERR_EXIT_SUMMARY_REGEX = /\b(?:exit status|exit code|exited with code)\s+\d+\.?$/i;
+// Rust panics and aborts end with `note: run with \`RUST_BACKTRACE=1\` …` after the cause.
+const CODEX_STDERR_TRAILING_NOTE_REGEX = /^note:\s/i;
 
-/** Appends a stderr chunk, keeping only the last 8 KB so a chatty process cannot grow memory. */
+/**
+ * Appends a stderr chunk, keeping only the last 8 KB so a chatty process cannot grow memory. The
+ * cut never leaves half of a surrogate pair at the start.
+ */
 export function appendCodexStderrTail(current: string, chunk: string): string {
   const next = `${current}${chunk}`;
   return next.length <= CODEX_STDERR_TAIL_MAX_CHARS
     ? next
-    : next.slice(-CODEX_STDERR_TAIL_MAX_CHARS);
+    : next.slice(-CODEX_STDERR_TAIL_MAX_CHARS).replace(/^[\uDC00-\uDFFF]/, "");
 }
 
 /**
  * The stderr that best explains an exit: the last error-looking line, else the last line. A final
  * exit-status summary from a launcher wrapper also keeps the two lines before it, which usually
- * hold the actual failure.
+ * hold the actual failure. A trailing Rust `note:` hint gives way to the cause before it, with the
+ * panic location that precedes the message.
  */
 export function codexStderrExcerpt(tail: string): string | undefined {
   const lines = stripVTControlCharacters(tail)
@@ -239,24 +245,34 @@ export function codexStderrExcerpt(tail: string): string | undefined {
   const errorIndex = lines.findLastIndex((candidate) =>
     CODEX_STDERR_ERROR_LINE_REGEX.test(candidate),
   );
+  const causeIndex = lines.findLastIndex(
+    (candidate) => !CODEX_STDERR_TRAILING_NOTE_REGEX.test(candidate),
+  );
+  const endsWithNote = causeIndex !== -1 && causeIndex < lines.length - 1;
   const lineIndex =
     errorIndex === -1 || CODEX_STDERR_EXIT_SUMMARY_REGEX.test(lines.at(-1) ?? "")
-      ? lines.length - 1
+      ? endsWithNote
+        ? causeIndex
+        : lines.length - 1
       : errorIndex;
   const line = lines[lineIndex];
   if (line === undefined) {
     return undefined;
   }
-  const excerpt = CODEX_STDERR_EXIT_SUMMARY_REGEX.test(line)
-    ? lines.slice(Math.max(0, lineIndex - 2), lineIndex + 1).join(" | ")
-    : line;
+  const contextLines = CODEX_STDERR_EXIT_SUMMARY_REGEX.test(line)
+    ? 2
+    : lineIndex === causeIndex && endsWithNote
+      ? 1
+      : 0;
+  const excerpt = lines.slice(Math.max(0, lineIndex - contextLines), lineIndex + 1).join(" | ");
   if (excerpt.length <= CODEX_STDERR_EXCERPT_MAX_CHARS) {
     return excerpt;
   }
   // A joined excerpt keeps its end, where the summary and the failure just before it are.
+  // Neither cut leaves half of a surrogate pair behind.
   return excerpt !== line
-    ? `…${excerpt.slice(-(CODEX_STDERR_EXCERPT_MAX_CHARS - 1))}`
-    : `${excerpt.slice(0, CODEX_STDERR_EXCERPT_MAX_CHARS - 1)}…`;
+    ? `…${excerpt.slice(-(CODEX_STDERR_EXCERPT_MAX_CHARS - 1)).replace(/^[\uDC00-\uDFFF]/, "")}`
+    : `${excerpt.slice(0, CODEX_STDERR_EXCERPT_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
 export function formatCodexExitMessage(

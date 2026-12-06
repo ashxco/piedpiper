@@ -393,22 +393,41 @@ function commandDetail(value: unknown): string | undefined {
   return nonEmptyString(value);
 }
 
-const MAX_DESCRIBED_FILE_CHANGES = 20;
-
 // Apply-patch approvals carry the edited paths only as the keys of `fileChanges`.
-function describeFileChanges(fileChanges: unknown): string | undefined {
+// The approval card scrolls, so every path is listed.
+function describeFileChanges(fileChanges: unknown): string[] {
   const changes = asObject(fileChanges);
-  if (!changes) return undefined;
-  const entries = Object.entries(changes).toSorted(([left], [right]) => left.localeCompare(right));
-  if (entries.length === 0) return undefined;
-  const described = entries.slice(0, MAX_DESCRIBED_FILE_CHANGES).map(([path, change]) => {
-    const record = asObject(change);
-    const type = nonEmptyString(record?.type) ?? "change";
-    const movePath = type === "update" ? nonEmptyString(record?.move_path) : undefined;
-    return movePath ? `${type} ${path} -> ${movePath}` : `${type} ${path}`;
-  });
-  const remaining = entries.length - described.length;
-  return remaining > 0 ? `${described.join("\n")}\n+${remaining} more` : described.join("\n");
+  if (!changes) return [];
+  return Object.entries(changes)
+    .toSorted(([left], [right]) => left.localeCompare(right))
+    .map(([path, change]) => {
+      const record = asObject(change);
+      const type = nonEmptyString(record?.type) ?? "change";
+      const movePath = type === "update" ? nonEmptyString(record?.move_path) : undefined;
+      return movePath ? `${type} ${path} -> ${movePath}` : `${type} ${path}`;
+    });
+}
+
+/** What a file-change approval grants: every changed path, and the root it asks to write under. */
+function describeFileChangeApproval(fileChanges: unknown, grantRoot: unknown): string | undefined {
+  const root = nonEmptyString(grantRoot);
+  return (
+    [...describeFileChanges(fileChanges), ...(root ? [`write ${root}`] : [])].join("\n") ||
+    undefined
+  );
+}
+
+/** What a permissions approval grants: the requested read and write paths, and network access. */
+function describePermissionsApproval(
+  payload: Record<string, unknown> | undefined,
+): string | undefined {
+  const paths = readRequestedPermissionPaths(payload);
+  // Codex may list a path both in the legacy `read`/`write` lists and in `entries`.
+  const lines = new Set<string>();
+  for (const path of paths.read) lines.add(`read ${path}`);
+  for (const path of paths.write) lines.add(`write ${path}`);
+  if (asObject(asObject(payload?.permissions)?.network)?.enabled === true) lines.add("network");
+  return [...lines].join("\n") || undefined;
 }
 
 /** Path -> change kind (`{ type, move_path? }`) recorded from a fileChange item, without diff bodies. */
@@ -633,41 +652,32 @@ export function makeCodexRetryStreakTracker() {
   return { apply };
 }
 
-function toRequestOpenedDetail(
+/**
+ * The text of an approval card. `detail` states the operation being approved; Codex's `reason` is
+ * text the model wrote, so it is only the secondary `reason`, or the detail when nothing else
+ * describes the request.
+ */
+function toRequestOpenedText(
   method: string,
   payload: Record<string, unknown> | undefined,
   fileChanges?: CodexFileChangeKinds,
-): string | undefined {
-  if (method === CODEX_PERMISSIONS_APPROVAL_METHOD) {
-    const paths = readRequestedPermissionPaths(payload);
-    const requested = [...paths.read, ...paths.write];
-    return (
-      nonEmptyString(payload?.reason) ??
-      (requested.length > 0 ? `Access: ${requested.join(", ")}` : undefined)
-    );
-  }
+): { readonly detail?: string; readonly reason?: string } {
   if (method === CODEX_MCP_ELICITATION_METHOD) {
-    return nonEmptyString(payload?.message) ?? nonEmptyString(payload?.serverName);
+    const detail = nonEmptyString(payload?.message) ?? nonEmptyString(payload?.serverName);
+    return detail ? { detail } : {};
   }
-  if (method === "item/fileChange/requestApproval") {
-    return (
-      nonEmptyString(payload?.reason) ??
-      describeFileChanges(fileChanges) ??
-      nonEmptyString(payload?.grantRoot)
-    );
-  }
-  if (method === "applyPatchApproval") {
-    return (
-      nonEmptyString(payload?.reason) ??
-      describeFileChanges(payload?.fileChanges) ??
-      nonEmptyString(payload?.grantRoot)
-    );
-  }
-  return (
-    commandDetail(payload?.command) ??
-    nonEmptyString(payload?.reason) ??
-    nonEmptyString(payload?.prompt)
-  );
+  const operation =
+    method === CODEX_PERMISSIONS_APPROVAL_METHOD
+      ? describePermissionsApproval(payload)
+      : method === "item/fileChange/requestApproval"
+        ? describeFileChangeApproval(fileChanges, payload?.grantRoot)
+        : method === "applyPatchApproval"
+          ? describeFileChangeApproval(payload?.fileChanges, payload?.grantRoot)
+          : commandDetail(payload?.command);
+  const reason = nonEmptyString(payload?.reason);
+  if (operation) return { detail: operation, ...(reason ? { reason } : {}) };
+  const detail = reason ?? nonEmptyString(payload?.prompt);
+  return detail ? { detail } : {};
 }
 
 function toRequestTypeFromKind(kind: unknown): CanonicalRequestType {
@@ -1059,7 +1069,7 @@ export function mapToRuntimeEvents(
       ];
     }
 
-    const detail = toRequestOpenedDetail(event.method, payload, fileChanges);
+    const { detail, reason } = toRequestOpenedText(event.method, payload, fileChanges);
     const methodRequestType = toRequestTypeFromMethod(event.method);
     return [
       {
@@ -1072,6 +1082,7 @@ export function mapToRuntimeEvents(
               : methodRequestType,
           ...(detail ? { detail } : {}),
           ...(event.payload !== undefined ? { args: event.payload } : {}),
+          ...(reason ? { reason } : {}),
         },
       },
     ];

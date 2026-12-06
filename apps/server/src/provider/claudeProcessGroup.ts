@@ -1,5 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- the SDK takes a Node ChildProcess for the CLI.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
+import * as NodeFSP from "node:fs/promises";
 
 import type { SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 
@@ -61,6 +63,10 @@ export interface ClaudeProcessRow {
 /** How often live CLIs' process trees are recorded; one `ps` serves every session. */
 const CLAUDE_DESCENDANT_POLL_MS = 1_000;
 const CLAUDE_PS_TIMEOUT_MS = 5_000;
+/** Names one CLI in the environment of every process it starts, so a detached job is found by it. */
+export const CLAUDE_CLI_MARKER_ENV = "PIEDPIPER_CLAUDE_CLI";
+/** `lstart` has whole seconds, and the spawn time is read just after the CLI's own start. */
+const CLAUDE_START_TIME_SLACK_MS = 1_000;
 
 /** Parses `ps -A -o pid=,ppid=,pgid=,lstart=`; pid plus start time tells a process from a reused pid. */
 export function parseClaudeProcessTable(table: string): ReadonlyArray<ClaudeProcessRow> {
@@ -132,6 +138,63 @@ function readClaudeProcessTableRows(): Promise<ReadonlyArray<ClaudeProcessRow>> 
 
 const processIdentity = (row: ClaudeProcessRow) => `${row.pid} ${row.started}`;
 
+/** `lstart` ("Thu Nov 19 10:00:00 2026") as a time; NaN when the locale prints something else. */
+const processStartMs = (row: ClaudeProcessRow) => Date.parse(row.started);
+
+/** A job leading its own group takes the processes it started since with it. */
+function killClaudeProcessRow(row: ClaudeProcessRow): void {
+  try {
+    if (row.pgid === row.pid) process.kill(-row.pid, "SIGKILL");
+    else process.kill(row.pid, "SIGKILL");
+  } catch {
+    // Already gone.
+  }
+}
+
+/** Pids whose `ps -E -ww -o pid=,command=` line carries `marker` (`NAME=value`) as a word. */
+export function parseClaudeMarkedPids(table: string, marker: string): ReadonlySet<number> {
+  return new Set(
+    table.split("\n").flatMap((line) => {
+      const [pid, ...words] = line.trim().split(/\s+/);
+      return words.includes(marker) ? [Number(pid)] : [];
+    }),
+  );
+}
+
+/** Which rows still carry `marker` (`NAME=value`) in their launch environment. */
+export async function claudeRowsWithMarker(
+  rows: ReadonlyArray<ClaudeProcessRow>,
+  marker: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<ReadonlyArray<ClaudeProcessRow>> {
+  if (rows.length === 0) return [];
+  if (platform === "linux") {
+    const marked = await Promise.all(
+      rows.map((row) =>
+        NodeFSP.readFile(`/proc/${row.pid}/environ`, "utf8").then(
+          (environ) => environ.split("\0").includes(marker),
+          () => false,
+        ),
+      ),
+    );
+    return rows.filter((_, index) => marked[index]);
+  }
+  // macOS `ps -E` appends each process's launch environment to its argv with spaces. With System
+  // Integrity Protection it hides the environment of Apple's own binaries (`/bin/sleep`,
+  // `/usr/bin/python3`), so there only other executables (node, bun, a built server) are found.
+  const table = await new Promise<string>((resolve) => {
+    NodeChildProcess.execFile(
+      "ps",
+      ["-E", "-ww", "-o", "pid=,command=", "-p", rows.map((row) => row.pid).join(",")],
+      { timeout: CLAUDE_PS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      // `ps -p` exits non-zero when any listed pid is gone, and still prints the rest.
+      (_error, stdout) => resolve(stdout),
+    );
+  });
+  const marked = parseClaudeMarkedPids(table, marker);
+  return rows.filter((row) => marked.has(row.pid));
+}
+
 /**
  * A job that left the CLI's group (Claude's Bash tool starts its commands in their own groups)
  * escapes the group kill and is re-parented once the CLI exits. So the CLI's tree is recorded
@@ -141,7 +204,13 @@ export class ClaudeDescendantTracker {
   private readonly tracked = new Map<string, ClaudeProcessRow>();
   /** The newest table applied; an older one finishing late must not forget newer jobs. */
   private lastReadId = 0;
-  constructor(private readonly cliPid: number) {}
+  /** When the CLI started, from a table that listed it; until then, from `spawnedAtMs`. */
+  private cliStartMs: number | undefined;
+  constructor(
+    private readonly cliPid: number,
+    /** Wall-clock time the CLI was spawned, used until a table has listed the CLI itself. */
+    private readonly spawnedAtMs?: number,
+  ) {}
 
   /** Jobs recorded so far, by pid and start time. */
   get trackedRows(): ReadonlyArray<ClaudeProcessRow> {
@@ -159,6 +228,11 @@ export class ClaudeDescendantTracker {
     this.lastReadId = read.readId;
     // `ps -A` lists itself, so no rows is a failed read, not every job exiting.
     if (read.rows.length === 0) return running;
+    if (cliRunning && this.cliStartMs === undefined) {
+      const cli = read.rows.find((row) => row.pid === this.cliPid);
+      const startMs = cli ? processStartMs(cli) : Number.NaN;
+      if (Number.isFinite(startMs)) this.cliStartMs = startMs;
+    }
     const roots = cliRunning ? [this.cliPid] : [];
     for (const [key, row] of this.tracked) {
       if (running.has(key)) roots.push(row.pid);
@@ -170,19 +244,36 @@ export class ClaudeDescendantTracker {
     return running;
   }
 
-  /** A job leading its own group takes the processes it started since with it. */
-  stopLeftovers(read: ClaudeProcessTableRead): void {
+  /**
+   * Processes the table lists that started no earlier than the CLI, other than its tree. A job
+   * detached with `nohup … &` can leave the tree between two polls, so it may be among these.
+   */
+  startedSince(read: ClaudeProcessTableRead): ReadonlyArray<ClaudeProcessRow> {
+    const since =
+      this.cliStartMs ??
+      (this.spawnedAtMs === undefined ? undefined : this.spawnedAtMs - CLAUDE_START_TIME_SLACK_MS);
+    if (since === undefined) return [];
+    return read.rows.filter(
+      (row) =>
+        row.pid !== this.cliPid &&
+        row.pid !== process.pid &&
+        !this.tracked.has(processIdentity(row)) &&
+        processStartMs(row) >= since,
+    );
+  }
+
+  /**
+   * Stops what the CLI left running. Returns what else started since the CLI did, for the caller
+   * to check for the CLI's marker.
+   */
+  stopLeftovers(read: ClaudeProcessTableRead): ReadonlyArray<ClaudeProcessRow> {
     const running = this.record(read, false);
     for (const row of this.tracked.values()) {
-      if (!running.has(processIdentity(row))) continue;
-      try {
-        if (row.pgid === row.pid) process.kill(-row.pid, "SIGKILL");
-        else process.kill(row.pid, "SIGKILL");
-      } catch {
-        // Already gone.
-      }
+      if (running.has(processIdentity(row))) killClaudeProcessRow(row);
     }
+    const startedSince = this.startedSince(read);
     this.tracked.clear();
+    return startedSince;
   }
 }
 
@@ -230,12 +321,16 @@ export function signalClaudeProcessGroup(pid: number | undefined, signal: NodeJS
  * started, but not their children (a plugin's `bun run start` wrapper dies and its `bun server.ts`
  * keeps running), so the rest of the group gets SIGKILL once the CLI exits. Commands the agent
  * runs through its Bash tool start their own groups, so those are tracked through the CLI's
- * process tree and stopped after it exits.
+ * process tree and stopped after it exits. A detached job (`nohup … &`) can leave that tree before
+ * a poll sees it, so what started since the CLI is also checked for the CLI's marker.
  */
 export function makeClaudeProcessGroupSpawner(
   options: ClaudeProcessGroupOptions = {},
 ): (spawnOptions: SpawnOptions) => SpawnedProcess {
   return (spawnOptions) => {
+    const cliId = NodeCrypto.randomUUID();
+    const marker = `${CLAUDE_CLI_MARKER_ENV}=${cliId}`;
+    const spawnedAtMs = Date.now();
     const child = NodeChildProcess.spawn(
       "/bin/sh",
       [
@@ -247,7 +342,7 @@ export function makeClaudeProcessGroupSpawner(
       ],
       {
         ...(spawnOptions.cwd ? { cwd: spawnOptions.cwd } : {}),
-        env: spawnOptions.env,
+        env: { ...spawnOptions.env, [CLAUDE_CLI_MARKER_ENV]: cliId },
         signal: spawnOptions.signal,
         stdio: ["pipe", "pipe", "pipe", "pipe"],
         detached: true,
@@ -259,7 +354,8 @@ export function makeClaudeProcessGroupSpawner(
     child.stderr?.on("data", (chunk: string) => {
       stderrTail = (stderrTail + chunk).slice(-CLAUDE_STDERR_TAIL_BYTES);
     });
-    const tracker = child.pid === undefined ? undefined : new ClaudeDescendantTracker(child.pid);
+    const tracker =
+      child.pid === undefined ? undefined : new ClaudeDescendantTracker(child.pid, spawnedAtMs);
     let exited = false;
     if (tracker) {
       startTrackingDescendants(tracker);
@@ -276,7 +372,11 @@ export function makeClaudeProcessGroupSpawner(
       signalClaudeProcessGroup(child.pid, "SIGKILL");
       if (tracker) {
         stopTrackingDescendants(tracker);
-        void readClaudeProcessTable().then((read) => tracker.stopLeftovers(read));
+        void readClaudeProcessTable()
+          .then((read) => claudeRowsWithMarker(tracker.stopLeftovers(read), marker))
+          .then((rows) => {
+            for (const row of rows) killClaudeProcessRow(row);
+          });
       }
       if ((code !== null && code !== 0) || signal !== null) {
         options.onAbnormalExit?.({

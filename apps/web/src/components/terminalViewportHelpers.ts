@@ -323,7 +323,10 @@ export function handleTerminalCustomKeyEvent(
     return false;
   }
 
-  const navigationData = terminalNavigationShortcutData(event, platform);
+  // Full-screen apps such as vim read their own modified arrows; shell motions would break them.
+  const navigationData = buffer?.isAlternateScreen()
+    ? null
+    : terminalNavigationShortcutData(event, platform);
   if (navigationData !== null) {
     event.preventDefault();
     event.stopPropagation();

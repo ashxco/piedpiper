@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  findMarkdownFragmentTarget,
   githubHeadingSlugs,
   inlineCodeFilePathCandidate,
   isLocalFileMarkdownHref,
@@ -41,6 +42,43 @@ describe("githubHeadingSlugs", () => {
       "setup-1-1",
       "setup-2",
     ]);
+  });
+
+  it.each([
+    ["Area of r²", "area-of-r"],
+    ["Ⓜ\uFE0F Metro", "ⓜ\uFE0F-metro"],
+    ["می\u200Cخواهم", "می\u200Cخواهم"],
+  ])("slugs %j like GitHub", (heading, expected) => {
+    expect(githubHeadingSlugs([heading])).toEqual([expected]);
+  });
+});
+
+describe("findMarkdownFragmentTarget", () => {
+  const element = (id: string, textContent = "") =>
+    ({ id, textContent, querySelector: () => null }) as unknown as Element;
+  const root = (headings: Element[], withIds: Element[] = []) =>
+    ({
+      querySelectorAll: (selector: string) => (selector === "[id]" ? withIds : headings),
+    }) as unknown as Element;
+
+  it("follows a link to a heading whose own slug starts with user-content-", () => {
+    const notes = element("", "Notes");
+    const userContentNotes = element("", "User content notes");
+    expect(findMarkdownFragmentTarget(root([notes, userContentNotes]), "#user-content-notes")).toBe(
+      userContentNotes,
+    );
+    expect(findMarkdownFragmentTarget(root([notes]), "#user-content-notes")).toBe(notes);
+    expect(findMarkdownFragmentTarget(root([notes]), "#user-content-")).toBeNull();
+  });
+
+  it("prefers a real id, with or without the sanitizer prefix, over a heading slug", () => {
+    const heading = element("", "fn 1");
+    const footnote = element("user-content-fn-1");
+    expect(findMarkdownFragmentTarget(root([heading], [footnote]), "#fn-1")).toBe(footnote);
+    expect(findMarkdownFragmentTarget(root([heading], [footnote]), "#user-content-fn-1")).toBe(
+      footnote,
+    );
+    expect(findMarkdownFragmentTarget(root([heading]), "#missing")).toBeNull();
   });
 });
 
@@ -243,6 +281,14 @@ describe("resolveMarkdownFileLinkTarget", () => {
     );
   });
 
+  it("opens the file URL a Codex citation writes for an extensionless absolute path", () => {
+    expect(resolveMarkdownFileLinkTarget("file:///project/config#L7")).toBe("/project/config:7");
+    expect(resolveMarkdownFileLinkTarget("file:///project/a b%231#L7")).toBe("/project/a b#1:7");
+    expect(resolveMarkdownFileLinkTarget("file:///project/a%5Cb%09c")).toBe("/project/a\\b\tc");
+    expect(resolveMarkdownFileLinkTarget("file:///tmp/a%20b.ts#L7")).toBe("/tmp/a b.ts:7");
+    expect(resolveMarkdownFileLinkTarget("file:///tmp/a%25FF%23b.ts#L7")).toBe("/tmp/a%FF#b.ts:7");
+  });
+
   it("maps #L line anchors to editor line suffixes", () => {
     expect(resolveMarkdownFileLinkTarget("/Users/julius/project/src/main.ts#L42C7")).toBe(
       "/Users/julius/project/src/main.ts:42:7",
@@ -282,6 +328,31 @@ describe("resolveMarkdownFileLinkTarget", () => {
 
   it("does not treat app routes as file links", () => {
     expect(resolveMarkdownFileLinkTarget("/chat/settings")).toBeNull();
+  });
+
+  it("opens an explicit file URL to an extensionless file outside known roots", () => {
+    expect(resolveMarkdownFileLinkTarget("file:///nix/store/test/bin/tool#L10")).toBe(
+      "/nix/store/test/bin/tool:10",
+    );
+    expect(resolveMarkdownFileLinkTarget("/nix/store/test/bin/tool#L10")).toBeNull();
+    expect(resolveMarkdownFileLinkTarget("file://attacker.test/share/tool")).toBeNull();
+  });
+
+  it("decodes escaped spaces in a file URL that also holds a literal percent", () => {
+    expect(resolveMarkdownFileLinkTarget("file:///C:/My%20Folder/100%/notes.md#L10", "C:/")).toBe(
+      "C:/My Folder/100%/notes.md:10",
+    );
+    expect(resolveMarkdownFileLinkTarget("file:///tmp/My%20Folder/100%25%/a%2520b.md")).toBe(
+      "/tmp/My Folder/100%%/a%20b.md",
+    );
+    expect(resolveMarkdownFileLinkTarget("file:///tmp/100%/notes%FF.md#L10")).toBe(
+      "/tmp/100%/notes%FF.md:10",
+    );
+    expect(
+      resolveMarkdownFileLinkTarget(
+        rewriteMarkdownFileUriHref("file:///tmp/My%20Folder/100%/notes.md") ?? undefined,
+      ),
+    ).toBe("/tmp/My Folder/100%/notes.md");
   });
 
   it("does not link network paths outside the project", () => {
@@ -408,6 +479,8 @@ describe("inlineCodeFilePathCandidate", () => {
     ["\\w+\\.json", null],
     ["\\.test\\.ts", null],
     ["\\.config\\app.ts", null],
+    ["~/Videos/clips/<thread-slug>/shot.png", null],
+    ["clips/<name>.mp4", null],
   ])("reads %s as %s", (source, candidate) => {
     expect(inlineCodeFilePathCandidate(source)).toBe(candidate);
   });

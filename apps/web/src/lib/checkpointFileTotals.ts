@@ -1,8 +1,8 @@
 import type { TurnDiffFileChange } from "../types";
 import { summarizeTurnDiffStats } from "./turnDiffTree";
 
-/** Added to the expanded changed-files card height when the "more files" button renders. */
-export const CHANGED_FILES_MORE_BUTTON_HEIGHT_PX = 32;
+/** Added to the expanded changed-files card height when the "more files" label renders. */
+export const CHANGED_FILES_MORE_LABEL_HEIGHT_PX = 32;
 
 export interface CheckpointFileTotals {
   readonly count: number;

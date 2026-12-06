@@ -27,7 +27,6 @@ import {
   type TerminalContextDraft,
 } from "./lib/terminalContext";
 import { createDebouncedStorage, createDeferredStorage } from "./lib/storage";
-import { useReviewCommentDraftStore } from "./reviewCommentDraftStore";
 import { readComposerImageBytes } from "./lib/composerImageFingerprint";
 import {
   addPreparingComposerImages,
@@ -669,25 +668,6 @@ describe("composerDraftStore project draft thread mapping", () => {
     expect(useComposerDraftStore.getState().draftsByThreadId[threadId]).toBeUndefined();
   });
 
-  it("clears a deleted thread's diff comments with its draft", () => {
-    const comment = {
-      id: "comment-1",
-      sectionId: "turn-1",
-      sectionTitle: "Turn 1",
-      filePath: "src/app.ts",
-      startIndex: 1,
-      endIndex: 1,
-      rangeLabel: "line 11",
-      text: "Rename this",
-      diff: "+new line",
-    };
-    useReviewCommentDraftStore.getState().addComment(threadId, comment);
-
-    useComposerDraftStore.getState().clearDraftThread(threadId);
-
-    expect(useReviewCommentDraftStore.getState().commentsByThreadId[threadId]).toBeUndefined();
-  });
-
   it("clears a promoted draft by thread id", () => {
     const store = useComposerDraftStore.getState();
     store.setProjectDraftThreadId(projectId, threadId);
@@ -965,37 +945,6 @@ describe("moveFailedFirstSendToDraftThread", () => {
     expect(retryDraft?.prompt).toBe(prompt);
     expect(retryDraft?.images.map((entry) => entry.id)).toEqual(["img-1"]);
     expect(retryDraft?.terminalContexts).toEqual([{ ...context, threadId: retryThreadId }]);
-  });
-
-  it("moves diff comments so the rollback's cleanup does not lose them", () => {
-    const comment = {
-      id: "comment-1",
-      sectionId: "turn-1",
-      sectionTitle: "Turn 1",
-      filePath: "src/app.ts",
-      startIndex: 1,
-      endIndex: 1,
-      rangeLabel: "line 11",
-      text: "Rename this",
-      diff: "+new line",
-    };
-    const store = useComposerDraftStore.getState();
-    store.setProjectDraftThreadId(projectId, failedThreadId, draftThread);
-    useReviewCommentDraftStore.getState().addComment(failedThreadId, comment);
-
-    moveFailedFirstSendToDraftThread({
-      fromThreadId: failedThreadId,
-      toThreadId: retryThreadId,
-      projectId,
-      draftThread,
-      restore: null,
-    });
-    useComposerDraftStore.getState().clearDraftThread(failedThreadId);
-
-    const { commentsByThreadId } = useReviewCommentDraftStore.getState();
-    expect(commentsByThreadId[failedThreadId]).toBeUndefined();
-    expect(commentsByThreadId[retryThreadId]).toEqual([comment]);
-    useReviewCommentDraftStore.getState().clearComments(retryThreadId);
   });
 
   it("keeps text typed during the failed send instead of overwriting it", () => {

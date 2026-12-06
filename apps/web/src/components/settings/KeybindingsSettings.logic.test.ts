@@ -153,8 +153,11 @@ describe("keybindingConflictLabels", () => {
     ]),
     "Win32",
   );
-  const labels = (key: string, when: string, command: KeybindingRule["command"] = "diff.toggle") =>
-    keybindingConflictLabels(rows, { rowId: "new", command, key, when }, "Win32");
+  const labels = (
+    key: string,
+    when: string,
+    command: KeybindingRule["command"] = "filePicker.toggle",
+  ) => keybindingConflictLabels(rows, { rowId: "new", command, key, when }, "Win32");
 
   it("reports chords that can apply at the same time", () => {
     expect(labels("mod+k", "!terminalFocus")).toEqual(["New Thread"]);
@@ -162,7 +165,7 @@ describe("keybindingConflictLabels", () => {
     expect(labels("mod+k", "")).toEqual(["New Thread"]);
   });
 
-  it("does not flag opposite conditions such as the mod+d terminal pair", () => {
+  it("does not flag opposite conditions such as the mod+n terminal pair", () => {
     expect(labels("mod+k", "terminalFocus")).toEqual([]);
   });
 
@@ -174,10 +177,24 @@ describe("keybindingConflictLabels", () => {
           compile([{ command: "terminal.new", key: "ctrl+y", when: "terminalFocus" }]),
           "MacIntel",
         ),
-        { rowId: "new", command: "diff.toggle", key: "mod+y", when: "terminalFocus" },
+        { rowId: "new", command: "filePicker.toggle", key: "mod+y", when: "terminalFocus" },
         "MacIntel",
       ),
     ).toEqual([]);
+  });
+
+  it("treats a true condition like no condition and a false one as never active", () => {
+    expect(labels("mod+k", "true")).toEqual(["New Thread"]);
+    expect(labels("mod+y", "true")).toEqual(["Terminal: New"]);
+    expect(labels("mod+j", "false")).toEqual([]);
+    const conditioned = buildKeybindingRows(
+      compile([
+        { command: "chat.new", key: "mod+k", when: "true" },
+        { command: "terminal.toggle", key: "mod+k", when: "terminalFocus" },
+      ]),
+      "Win32",
+    );
+    expect(conditioned.map((row) => row.conflicts)).toEqual([["Terminal: Toggle"], ["New Thread"]]);
   });
 
   it("does not report a command against its own other bindings", () => {

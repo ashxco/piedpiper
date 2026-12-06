@@ -89,8 +89,6 @@ export function createWsNativeApi(): NativeApi {
     git: {
       pull: rpcClient.git.pull,
       status: rpcClient.git.status,
-      diffPreview: rpcClient.git.diffPreview,
-      listCommits: rpcClient.git.listCommits,
       listBranches: rpcClient.git.listBranches,
       createWorktree: rpcClient.git.createWorktree,
       createWorktreeWithProgress: rpcClient.git.createWorktreeWithProgress,
@@ -132,9 +130,6 @@ export function createWsNativeApi(): NativeApi {
     orchestration: {
       getSnapshot: rpcClient.orchestration.getSnapshot,
       dispatchCommand: rpcClient.orchestration.dispatchCommand,
-      getTurnDiff: rpcClient.orchestration.getTurnDiff,
-      getFullThreadDiff: rpcClient.orchestration.getFullThreadDiff,
-      getTurnDiffFileContents: rpcClient.orchestration.getTurnDiffFileContents,
       replayEvents: (fromSequenceExclusive) =>
         rpcClient.orchestration
           .replayEvents({ fromSequenceExclusive })

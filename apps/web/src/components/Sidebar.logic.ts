@@ -1,6 +1,7 @@
 import { deriveDisplayedUserMessageState } from "../lib/terminalContext";
 import * as React from "react";
 import type { ContextMenuItem, GitStatusResult, MessageId, TurnId } from "@piedpiper/contracts";
+import { surrogateSafeEnd } from "@piedpiper/shared/String";
 import type {
   SidebarProjectSortOrder,
   SidebarThreadSortOrder,
@@ -54,17 +55,22 @@ export function buildMultiSelectThreadContextMenuItems(input: {
   regenerableCount?: number;
   /** How many selected threads are pinned; Unpin counts only those and is omitted at 0. */
   pinnedCount?: number;
+  /** Selected threads that can be marked unread, or all of them when omitted; omitted at 0. */
+  markUnreadCount?: number;
   /** Offered only when every selected thread can be snoozed. */
   snoozeItems?: ReadonlyArray<ContextMenuItem<ThreadSnoozeMenuItemId>>;
 }): ContextMenuItem<MultiSelectThreadContextMenuAction>[] {
   const pinnedCount = input.pinnedCount ?? 0;
   const regenerableCount = input.regenerableCount ?? input.count;
+  const markUnreadCount = input.markUnreadCount ?? input.count;
   return [
     ...(pinnedCount > 0 ? [{ id: "unpin" as const, label: `Unpin (${pinnedCount})` }] : []),
     regenerableCount > 0
       ? { id: "regenerate-titles", label: `Regenerate titles (${regenerableCount})` }
       : { id: "regenerate-titles", label: `Regenerating… (${input.count})`, disabled: true },
-    { id: "mark-unread", label: `Mark unread (${input.count})` },
+    ...(markUnreadCount > 0
+      ? [{ id: "mark-unread" as const, label: `Mark unread (${markUnreadCount})` }]
+      : []),
     ...(input.snoozeItems ?? []),
     { id: "archive", label: `Archive (${input.count})`, disabled: input.hasRunningThread },
     { id: "delete", label: `Delete (${input.count})`, destructive: true },
@@ -991,6 +997,16 @@ export interface SidebarThreadSearchMessage {
   readonly turnId?: TurnId | null | undefined;
 }
 
+// Letters with a stroke or no dot do not decompose, so NFKD leaves them; each has one plain look-alike.
+const STROKE_LETTERS: Readonly<Record<string, string>> = {
+  ł: "l",
+  ø: "o",
+  đ: "d",
+  ð: "d",
+  ħ: "h",
+  ı: "i",
+};
+
 /** NFKD without combining marks, lowercased, one sigma and apostrophe form: accents, case and curly quotes never block a hit. */
 export function foldSearchText(text: string): string {
   return text
@@ -998,7 +1014,8 @@ export function foldSearchText(text: string): string {
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
     .replace(/ς/g, "σ")
-    .replace(/[\u2018\u2019]/g, "'");
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[łøđðħı]/g, (letter) => STROKE_LETTERS[letter]!);
 }
 
 // Messages are immutable store objects, so their folded text is computed once per object.
@@ -1155,8 +1172,11 @@ export function buildThreadSearchSnippet(
   const matchIndex = findSearchHitRanges(normalizedText, sidebarSearchTokens(query))[0]?.start ?? 0;
   const bodyLength = maxLength - 4;
   const idealStart = Math.max(0, matchIndex - leadContext);
-  const start = Math.min(idealStart, normalizedText.length - bodyLength);
-  const end = Math.min(normalizedText.length, start + bodyLength);
+  let start = Math.min(idealStart, normalizedText.length - bodyLength);
+  // Never start or end the window on half of an emoji or other astral character.
+  const startUnit = normalizedText.charCodeAt(start);
+  if (start > 0 && startUnit >= 0xdc00 && startUnit <= 0xdfff) start += 1;
+  const end = surrogateSafeEnd(normalizedText, start + bodyLength);
   return `${start > 0 ? "…" : ""}${normalizedText.slice(start, end)}${
     end < normalizedText.length ? "…" : ""
   }`;

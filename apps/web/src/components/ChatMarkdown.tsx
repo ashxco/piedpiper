@@ -111,6 +111,7 @@ import type { UnifiedSettings } from "@piedpiper/contracts";
 import { ChatMarkdownMath } from "./ChatMarkdownMath";
 import { ChatMarkdownFileChip } from "./ChatMarkdownFileChip";
 import { ChatMarkdownTable } from "./ChatMarkdownTable";
+import { isClosedCodeFence } from "./chat/markdownCodeFence";
 import { ChatMarkdownImage, MarkdownLinkContext } from "./chat/ChatMarkdownImage";
 import { HighlightedCodeLines } from "./chat/HighlightedCodeLines";
 import { MarkdownDetails } from "./chat/MarkdownDetails";
@@ -273,25 +274,6 @@ function chatMarkdownUrlTransform(url: string, key: string): string {
   if (key === "href" && (isLocalFileMarkdownHref(url) || isLocalEditorFileHref(url))) return url;
   if (key === "src" && isPreservedMarkdownImageSource(url)) return url;
   return defaultUrlTransform(url);
-}
-
-/** True when the fence around a code block was closed in the source, not just cut off. */
-function isClosedCodeFence(node: ExtraProps["node"], text: string, code: string): boolean {
-  const start = node?.position?.start.offset;
-  const end = node?.position?.end.offset;
-  if (start === undefined || end === undefined) return false;
-  const source = text.slice(start, end);
-  const opening = /^(?:`{3,}|~{3,})/.exec(source)?.[0];
-  // One class for the blockquote prefix: nested quantifiers backtrack exponentially on `> > >` lines.
-  const closing = /(?:^|\n)[ \t>]*(`{3,}|~{3,})[ \t\r]*$/.exec(source)?.[1];
-  return (
-    opening !== undefined &&
-    closing !== undefined &&
-    opening[0] === closing[0] &&
-    closing.length >= opening.length &&
-    // Only a real closer is left out of the parsed code; a CRLF stream cut after CR is not one.
-    source.replace(/\r$/, "").split(/\r\n|\r|\n/).length > code.split(/\r\n|\r|\n/).length
-  );
 }
 
 /** The trimmed command a shell block may run, or null when what runs could differ from what shows. */

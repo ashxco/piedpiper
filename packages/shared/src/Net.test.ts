@@ -82,6 +82,41 @@ it.layer(NetService.layer)("NetService", (it) => {
         }),
     );
 
+    it.effect.each(["EPERM", "EACCES"])(
+      "probeListenOnHost fails on a denied bind (%s), which canListenOnHost reads as false",
+      (code) =>
+        Effect.gen(function* () {
+          const net = yield* NetService;
+          const spy = vi
+            .spyOn(Net.Server.prototype, "listen")
+            .mockImplementation(function (this: Net.Server) {
+              process.nextTick(() => this.emit("error", Object.assign(new Error(code), { code })));
+              return this;
+            });
+          try {
+            const error = yield* net.probeListenOnHost(4321, "127.0.0.1").pipe(Effect.flip);
+            assert.equal(error._tag, "NetListenError");
+            assert.equal(error.code, code);
+            assert.include(error.message, "127.0.0.1:4321");
+            assert.equal(yield* net.canListenOnHost(4321, "127.0.0.1"), false);
+          } finally {
+            spy.mockRestore();
+          }
+        }),
+    );
+
+    it.effect("probeListenOnHost reports false for an occupied port", () =>
+      Effect.acquireUseRelease(
+        openServer("127.0.0.1"),
+        (server) =>
+          Effect.gen(function* () {
+            const net = yield* NetService;
+            assert.equal(yield* net.probeListenOnHost(getPort(server), "127.0.0.1"), false);
+          }),
+        closeServer,
+      ),
+    );
+
     it.effect("isPortAvailableOnLoopback reports false for an occupied port", () =>
       Effect.acquireUseRelease(
         openServer("127.0.0.1"),

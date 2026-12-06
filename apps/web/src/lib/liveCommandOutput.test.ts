@@ -44,6 +44,18 @@ describe("appendLiveCommandOutput", () => {
     expect(text.endsWith("\nend\n")).toBe(true);
   });
 
+  it("keeps the first complete line when the cut falls right after a newline", () => {
+    const expected = `abc\n${"x".repeat(LIVE_COMMAND_OUTPUT_MAX_CHARS - 4)}`;
+    expect(appendLiveCommandOutput("junk\n", expected)).toBe(expected);
+  });
+
+  it("keeps the tail of a long line when a short footer follows it", () => {
+    const text = appendLiveCommandOutput("x".repeat(LIVE_COMMAND_OUTPUT_MAX_CHARS * 2), "\nOK");
+    expect(text.length).toBe(LIVE_COMMAND_OUTPUT_MAX_CHARS);
+    expect(text.startsWith("xxxx")).toBe(true);
+    expect(text.endsWith("x\nOK")).toBe(true);
+  });
+
   it("does not start with half a surrogate pair when no newline can be cut at", () => {
     const text = appendLiveCommandOutput("", "😀".repeat(LIVE_COMMAND_OUTPUT_MAX_CHARS));
     expect(text.length).toBeLessThanOrEqual(LIVE_COMMAND_OUTPUT_MAX_CHARS);

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { GitPreparePullRequestThreadResult } from "./git";
+import { GitListBranchesInput, GitPreparePullRequestThreadResult } from "./git";
 
 describe("GitPreparePullRequestThreadResult", () => {
   const base = {
@@ -25,5 +25,14 @@ describe("GitPreparePullRequestThreadResult", () => {
 
   it("accepts an older result without the flags", () => {
     expect(Schema.decodeUnknownSync(GitPreparePullRequestThreadResult)(base)).toEqual(base);
+  });
+});
+
+describe("GitListBranchesInput", () => {
+  it("accepts a search for a valid branch name longer than 256 characters", () => {
+    const name = `${"a".repeat(140)}/${"b".repeat(140)}`;
+    expect(
+      Schema.decodeUnknownSync(GitListBranchesInput)({ cwd: "/repo", query: name }).query,
+    ).toBe(name);
   });
 });

@@ -12,6 +12,8 @@ describe("remoteUrlIdentityKey", () => {
     "https://www.github.com/acme/app",
     "git@github.com:acme/app.git",
     "github.com:acme/app.git",
+    "alice+ci@github.com:Acme/App.git",
+    "alice@corp.com@github.com:acme/app.git",
     "ssh://git@github.com/acme/app",
     "ssh://git@github.com:22/acme/app.git",
     "git+ssh://git@github.com/acme/app.git",
@@ -76,6 +78,14 @@ describe("parseRemoteUrl", () => {
       port: null,
     });
     expect(parseRemoteUrl("C:repo.git")).toBeNull();
+  });
+
+  it.each([
+    "-oProxyCommand=x@github.com:owner/repo.git",
+    "@github.com:owner/repo.git",
+    ".\\dir@github.com:owner/repo",
+  ])("does not read %s as an scp remote with a user", (url) => {
+    expect(parseRemoteUrl(url)).toBeNull();
   });
 
   it("rejects local paths", () => {

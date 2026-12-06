@@ -88,8 +88,6 @@ export interface WsRpcClient {
   readonly git: {
     readonly pull: RpcUnaryMethod<typeof WS_METHODS.gitPull>;
     readonly status: RpcUnaryMethod<typeof WS_METHODS.gitStatus>;
-    readonly diffPreview: RpcUnaryMethod<typeof WS_METHODS.gitDiffPreview>;
-    readonly listCommits: RpcUnaryMethod<typeof WS_METHODS.gitListCommits>;
     readonly runStackedAction: (
       input: GitRunStackedActionInput,
       options?: GitRunStackedActionOptions,
@@ -143,11 +141,6 @@ export interface WsRpcClient {
   readonly orchestration: {
     readonly getSnapshot: RpcUnaryNoArgMethod<typeof ORCHESTRATION_WS_METHODS.getSnapshot>;
     readonly dispatchCommand: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.dispatchCommand>;
-    readonly getTurnDiff: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.getTurnDiff>;
-    readonly getFullThreadDiff: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.getFullThreadDiff>;
-    readonly getTurnDiffFileContents: RpcUnaryMethod<
-      typeof ORCHESTRATION_WS_METHODS.getTurnDiffFileContents
-    >;
     readonly replayEvents: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.replayEvents>;
     readonly onDomainEvent: RpcStreamMethod<typeof WS_METHODS.subscribeOrchestrationDomainEvents>;
     readonly onToolInputPreview: (
@@ -222,22 +215,24 @@ export function createWsRpcClient(transport = new WsTransport()): WsRpcClient {
     git: {
       pull: (input) => transport.request((client) => client[WS_METHODS.gitPull](input)),
       status: (input) => transport.request((client) => client[WS_METHODS.gitStatus](input)),
-      listCommits: (input) =>
-        transport.request((client) => client[WS_METHODS.gitListCommits](input)),
-      diffPreview: (input) =>
-        transport.request((client) => client[WS_METHODS.gitDiffPreview](input)),
       runStackedAction: async (input, options) => {
         let result: GitRunStackedActionResult | null = null;
 
-        await transport.requestStream(
-          (client) => client[WS_METHODS.gitRunStackedAction](input),
-          (event) => {
-            options?.onProgress?.(event);
-            if (event.kind === "action_finished") {
-              result = event.result;
-            }
-          },
-        );
+        try {
+          await transport.requestStream(
+            (client) => client[WS_METHODS.gitRunStackedAction](input),
+            (event) => {
+              options?.onProgress?.(event);
+              if (event.kind === "action_finished") {
+                result = event.result;
+              }
+            },
+          );
+        } catch (error) {
+          // A finished action's result stands even if the connection drops before the closing reply.
+          if (result) return result;
+          throw error;
+        }
 
         if (result) {
           return result;
@@ -352,14 +347,6 @@ export function createWsRpcClient(transport = new WsTransport()): WsRpcClient {
               }
             : {}),
         }),
-      getTurnDiff: (input) =>
-        transport.request((client) => client[ORCHESTRATION_WS_METHODS.getTurnDiff](input)),
-      getFullThreadDiff: (input) =>
-        transport.request((client) => client[ORCHESTRATION_WS_METHODS.getFullThreadDiff](input)),
-      getTurnDiffFileContents: (input) =>
-        transport.request((client) =>
-          client[ORCHESTRATION_WS_METHODS.getTurnDiffFileContents](input),
-        ),
       replayEvents: (input) =>
         transport
           .request((client) => client[ORCHESTRATION_WS_METHODS.replayEvents](input))

@@ -2,7 +2,8 @@ import { Schema } from "effect";
 
 import { TrimmedNonEmptyString } from "./baseSchemas";
 
-export const PROJECT_BROWSE_PATH_MAX_LENGTH = 512;
+// PATH_MAX on Linux; a lower cap rejects valid deep directories.
+export const PROJECT_BROWSE_PATH_MAX_LENGTH = 4096;
 
 /** An absolute or `~` path as typed so far; the text after the last separator is a name prefix. */
 export const ProjectBrowseDirectoriesInput = Schema.Struct({

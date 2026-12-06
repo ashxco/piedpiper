@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:chil
 import readline from "node:readline";
 import type { ServerProviderModel } from "@piedpiper/contracts";
 import { resolveSpawnCommand } from "@piedpiper/shared/windowsCommand";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { codexHomeEnv } from "../codex/homePath";
 import {
   appendCodexStderrTail,
@@ -116,7 +117,8 @@ export async function probeCodexAccount(input: {
   const untilDeadline = (ms: number) => Math.max(0, Math.min(ms, probeDeadline - Date.now()));
   return await new Promise((resolve, reject) => {
     const env = {
-      ...process.env,
+      // Commands codex runs inherit this env; an AppImage mount's libraries would shadow the system's.
+      ...stripAppImageRuntimeEnv(process.env),
       ...codexHomeEnv(input.homePath),
     };
     // Windows: a real codex.exe spawns directly; a .cmd shim gets one escaped cmd.exe line.

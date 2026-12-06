@@ -102,11 +102,11 @@ export function formatContextWindowTokens(value: number | null): string {
     return `${Math.round(value)}`;
   }
   if (value < 10_000) {
-    return `${(value / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
+    return `${Math.round(value / 100) / 10}k`;
   }
   // Anything from 999,500 rounds to 1000k, so it belongs to the next unit.
   if (value < 999_500) {
     return `${Math.round(value / 1_000)}k`;
   }
-  return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
+  return `${Math.round(value / 100_000) / 10}m`;
 }

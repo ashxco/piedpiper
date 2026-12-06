@@ -7,6 +7,12 @@ export interface TerminalLinkMatch {
   text: string;
   start: number;
   end: number;
+  /**
+   * `text` cut after its `:line:col`, or with its closing `(line,col)` read as one. Only the
+   * filesystem can tell grep's `./a.js:1:function` or MSBuild's `/a.cs(1,2)` from a name that
+   * holds those characters, so this stands in when `text` as a whole is not a file.
+   */
+  fallback?: { text: string; end: number };
 }
 
 export interface TerminalLinkBufferPosition {
@@ -65,6 +71,17 @@ const FILE_PATH_PATTERN =
 // Quoted paths may contain spaces; a `:line:col` position may follow the closing quote.
 const QUOTED_FILE_PATH_PATTERN =
   /(["'`])(?<path>(?:~[\\/]|\.{1,2}[\\/]|\/|[A-Za-z]:[\\/]|\\\\|[\p{L}\p{M}\p{N}._ -]+[\\/])[^\r\n]*?|[\p{L}\p{M}\p{N}._ -]+\.[\p{L}\p{M}\p{N}_-]+(?::\d+){0,2})\1(?<position>(?::\d+){0,2})/gu;
+// The `:line` or `:line:col` that grep, ripgrep and Ruby backtraces follow with a colon and text.
+const POSITION_BEFORE_TEXT_PATTERN = /^.+?(?::\d+){1,2}(?=:)/u;
+const POSITIONS_ONLY_PATTERN = /^(?::\d+)+$/u;
+// The `(line)` or `(line,col)` that MSBuild, MSVC and PHP stack frames put right after a file name.
+const PARENTHESIZED_POSITION_PATTERN = /(?<![\\/])\((\d+)(?:,(\d+))?\)$/u;
+// The `, line 12` that a Python traceback puts after the quoted file name.
+const LINE_AFTER_QUOTE_PATTERN = /^", line (\d+)\b/u;
+// Punctuation and symbols from CJK Symbols and Punctuation and from Halfwidth and Fullwidth Forms,
+// plus the Arabic-script comma, semicolon, question mark, and full stop.
+const SCRIPT_PUNCTUATION_PATTERN =
+  /(?=[\u3000-\u303F\uFF00-\uFFEF\u060C\u061B\u061F\u06D4])[\p{P}\p{S}]/u;
 // What tsc prints after a `file.ts(line,col)` location.
 const TYPESCRIPT_DIAGNOSTIC_SUFFIX = /^:\s+(?:error|warning) TS\d+:/u;
 const TRAILING_PUNCTUATION_PATTERN = /[.,;!?]+$/;
@@ -79,29 +96,50 @@ const SCHEME_URL_PATTERN = /(?<![A-Za-z\d+.-])[+-]?[A-Za-z][A-Za-z\d+.-]+:\/\/[^
 // path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
 
-function trimClosingDelimiters(value: string, kind: TerminalLinkKind): string {
-  let output = value.replace(
-    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN,
-    "",
-  );
+/** Where ASCII text runs into such a mark, or -1. Unicode before it may make the mark part of the text. */
+function scriptPunctuationAfterAscii(text: string): number {
+  const index = text.search(/[^!-~]/u);
+  return index > 0 && SCRIPT_PUNCTUATION_PATTERN.test(text.charAt(index)) ? index : -1;
+}
+
+// `emphasis` is the run of `*` directly before the match, as in `**https://example.com**`.
+function trimClosingDelimiters(rawValue: string, kind: TerminalLinkKind, emphasis: string): string {
+  // A URL or path that is ASCII up to a full-width mark ends there.
+  const stop = scriptPunctuationAfterAscii(rawValue);
+  const value = stop > 0 ? rawValue.slice(0, stop) : rawValue;
+  const trailingPunctuation =
+    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN;
+  const unpunctuated = value.replace(trailingPunctuation, "");
+  // Only the marks that close the emphasis go; `https://example.com/?q=*` keeps its own.
+  const closesEmphasis = emphasis.length > 0 && unpunctuated.endsWith(emphasis);
+  const output = closesEmphasis
+    ? unpunctuated.slice(0, -emphasis.length).replace(trailingPunctuation, "")
+    : unpunctuated;
   if (output.length === 0) return output;
 
-  const trimUnbalanced = (open: string, close: string) => {
-    const opens = output.split(open).length - 1;
-    let closes = output.split(close).length - 1;
-    let end = output.length;
-    // Count once and trim by index: recounting per character is quadratic on long `]]]` runs.
-    while (closes > opens && output[end - 1] === close) {
-      end -= 1;
-      closes -= 1;
-    }
-    output = output.slice(0, end);
-  };
-
-  trimUnbalanced("(", ")");
-  trimUnbalanced("[", "]");
-  trimUnbalanced("{", "}");
-  return output;
+  // Count once and trim by index: recounting per character is quadratic on long `]]]` runs.
+  const excess = new Map<string, number>(
+    (
+      [
+        ["(", ")"],
+        ["[", "]"],
+        ["{", "}"],
+      ] as const
+    ).map(([open, close]) => [close, output.split(close).length - output.split(open).length]),
+  );
+  let end = output.length;
+  // Walk the suffix in order so mixed wrappers such as `[(url)]` peel from the outside in.
+  for (let close = output.charAt(end - 1); (excess.get(close) ?? 0) > 0; ) {
+    excess.set(close, (excess.get(close) ?? 0) - 1);
+    end -= 1;
+    close = output.charAt(end - 1);
+  }
+  // Peeling a closer can expose sentence punctuation, as in `(see https://example.com/docs.)`.
+  const peeled = output.slice(0, end).replace(trailingPunctuation, "");
+  // It can also expose the closing marks, as in `(**https://example.com**)`, if none went yet.
+  return !closesEmphasis && end < output.length && emphasis.length > 0 && peeled.endsWith(emphasis)
+    ? trimClosingDelimiters(peeled.slice(0, -emphasis.length), kind, "")
+    : peeled;
 }
 
 function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
@@ -125,19 +163,45 @@ function collectMatches(
     const start = rawMatch.index + (quotedPath === undefined ? 0 : 1);
     if (raw.length === 0) continue;
 
-    const trimmed = quotedPath === undefined ? trimClosingDelimiters(raw, kind) : raw;
+    let emphasisStart = start;
+    while (line.charAt(emphasisStart - 1) === "*") emphasisStart -= 1;
+    const emphasis = line.slice(emphasisStart, start);
+    const trimmed = quotedPath === undefined ? trimClosingDelimiters(raw, kind, emphasis) : raw;
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
 
+    const isUnquotedPath = kind === "path" && quotedPath === undefined;
+    const cut = isUnquotedPath ? POSITION_BEFORE_TEXT_PATTERN.exec(trimmed)?.[0] : undefined;
+    // What follows `main.c:10` in `main.c:10:5` is its column, not text.
+    const positionFallback =
+      cut !== undefined && !POSITIONS_ONLY_PATTERN.test(trimmed.slice(cut.length))
+        ? cut
+        : undefined;
+    const text =
+      kind === "path" && TYPESCRIPT_DIAGNOSTIC_SUFFIX.test(line.slice(start + trimmed.length))
+        ? trimmed.replace(/\((\d+),(\d+)\)$/, ":$1:$2")
+        : trimmed;
+    const located = isUnquotedPath
+      ? text.replace(PARENTHESIZED_POSITION_PATTERN, (_, row: string, column?: string) =>
+          column === undefined ? `:${row}` : `:${row}:${column}`,
+        )
+      : text;
+    const lineAfterQuote =
+      quotedPath !== undefined && !/:\d+$/u.test(trimmed)
+        ? LINE_AFTER_QUOTE_PATTERN.exec(line.slice(start + trimmed.length))?.[1]
+        : undefined;
+
     const candidate: TerminalLinkMatch = {
       kind,
-      text:
-        kind === "path" && TYPESCRIPT_DIAGNOSTIC_SUFFIX.test(line.slice(start + trimmed.length))
-          ? trimmed.replace(/\((\d+),(\d+)\)$/, ":$1:$2")
-          : trimmed,
+      text: lineAfterQuote === undefined ? text : `${text}:${lineAfterQuote}`,
       start,
       // A position outside the quotes spans the closing quote in the terminal buffer.
       end: start + trimmed.length + (position.length > 0 ? 1 : 0),
+      ...(positionFallback !== undefined
+        ? { fallback: { text: positionFallback, end: start + positionFallback.length } }
+        : located !== text
+          ? { fallback: { text: located, end: start + trimmed.length } }
+          : {}),
     };
 
     const collides = [...existing, ...matches].some((other) => overlaps(candidate, other));
@@ -153,15 +217,15 @@ function isWindowsAbsolutePath(value: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith("\\\\");
 }
 
-function isAbsolutePath(value: string): boolean {
+export function isAbsolutePath(value: string): boolean {
   return value.startsWith("/") || isWindowsAbsolutePath(value);
 }
 
-function isWindowsPathStyle(value: string): boolean {
+export function isWindowsPathStyle(value: string): boolean {
   return isWindowsAbsolutePath(value) || /[A-Za-z]:\\/.test(value);
 }
 
-function joinPath(base: string, next: string, separator: "/" | "\\"): string {
+export function joinPath(base: string, next: string, separator: "/" | "\\"): string {
   const cleanBase = base.replace(/[\\/]+$/, "");
   if (separator === "\\") {
     return `${cleanBase}\\${next.replaceAll("/", "\\")}`;

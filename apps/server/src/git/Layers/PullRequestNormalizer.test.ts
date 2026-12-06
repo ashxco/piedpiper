@@ -163,6 +163,26 @@ describe("matchesBranchHeadContext", () => {
     ).toBe(false);
   });
 
+  it("matches a same-repo PR when the remote URL still uses a renamed repository slug", () => {
+    // origin is https://github.com/octo/old-name; GitHub lists the PR under the current name.
+    expect(
+      matchesBranchHeadContext(
+        pr({
+          url: "https://github.com/octo/new-name/pull/169",
+          isCrossRepository: false,
+          headRepositoryNameWithOwner: "octo/new-name",
+          headRepositoryOwnerLogin: "octo",
+        }),
+        {
+          headBranch: "feature",
+          headRepositoryNameWithOwner: "octo/old-name",
+          headRepositoryOwnerLogin: "octo",
+          isCrossRepository: false,
+        },
+      ),
+    ).toBe(true);
+  });
+
   it("rejects a same-repository PR whose head owner differs", () => {
     expect(
       matchesBranchHeadContext(
@@ -239,6 +259,14 @@ describe("emoji-safe truncation", () => {
 
   it("never splits a surrogate pair in truncateText", () => {
     expect(truncateText(`abcd${emoji}xyz`, 8)).toBe("abcd...");
+  });
+
+  it("never cuts a combining mark off its letter in truncateText", () => {
+    expect(truncateText(`${"a".repeat(68)}e\u0301bbbb`)).toBe(`${"a".repeat(68)}...`);
+  });
+
+  it("never cuts a combining mark off its letter in sanitizeProgressText", () => {
+    expect(sanitizeProgressText(`${"a".repeat(499)}e\u0301bbbb`)).toBe("a".repeat(499));
   });
 
   it("never splits a surrogate pair in sanitizeProgressText", () => {

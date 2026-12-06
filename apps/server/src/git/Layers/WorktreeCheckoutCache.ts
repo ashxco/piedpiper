@@ -48,6 +48,8 @@ const CACHE_INDEX_CONFIG = [
   // Private builds must not run the repository's hooks.
   "core.hooksPath=/dev/null",
   "checkout.workers=0",
+  // With the user's submodule.recurse, read-tree would also check out or remove submodules.
+  "submodule.recurse=false",
 ].flatMap((setting) => ["-c", setting]);
 
 // How a case- and normalization-insensitive volume such as default APFS compares names.
@@ -497,14 +499,18 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
   );
 
   const gitDirOf = Effect.fn("WorktreeCheckoutCache.gitDirOf")(function* (worktreePath: string) {
-    const contents = yield* fileSystem.readFileString(path.join(worktreePath, ".git"));
-    const gitDir = contents.match(/^gitdir: (.+)$/m)?.[1];
-    if (gitDir === undefined) {
+    // Only the line ending is dropped: a worktree name may itself end in whitespace.
+    const contents = (yield* fileSystem.readFileString(path.join(worktreePath, ".git"))).replace(
+      /[\r\n]+$/u,
+      "",
+    );
+    const prefix = "gitdir: ";
+    if (!contents.startsWith(prefix) || contents.length === prefix.length) {
       return yield* new WorktreeCheckoutCacheError({
         detail: `${worktreePath} is not a linked worktree`,
       });
     }
-    return path.resolve(worktreePath, gitDir.trim());
+    return path.resolve(worktreePath, contents.slice(prefix.length));
   });
 
   /**
@@ -610,6 +616,8 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         `checkout.workers=${input.checkoutWorkers}`,
         "-c",
         "core.hooksPath=/dev/null",
+        "-c",
+        "submodule.recurse=false",
         "read-tree",
         "-m",
         "-u",

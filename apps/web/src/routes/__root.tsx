@@ -33,6 +33,7 @@ import { AnchoredToastProvider, ToastProvider, toastManager } from "../component
 import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { isChunkReloadScheduled, shouldRetryByReloading } from "../lib/chunkReloadGuard";
+import { createKeybindingsToastGate } from "../lib/keybindingsIssueToast";
 import { buildErrorReport, errorMessage } from "../lib/rootErrorReport";
 import { readNativeApi } from "../nativeApi";
 import {
@@ -60,7 +61,6 @@ import {
   clearThreadTitleRegenerations,
 } from "../threadTitleRegenerationStore";
 import { migrateLocalSettingsToServer, useSettings } from "../hooks/useSettings";
-import { providerQueryKeys } from "../lib/providerReactQuery";
 import { projectQueryKeys } from "../lib/projectReactQuery";
 import { collectActiveTerminalThreadIds } from "../lib/terminalStateCleanup";
 import {
@@ -305,7 +305,10 @@ function EventRouter() {
   const pathname = useLocation({ select: (loc) => loc.pathname });
   const readPathname = useEffectEvent(() => pathname);
   const handledBootstrapThreadIdRef = useRef<string | null>(null);
-  const seenServerConfigUpdateIdRef = useRef(getServerConfigUpdatedNotification()?.id ?? 0);
+  // A notification from before this mount is replayed once, as a report of the current state.
+  const mountServerConfigUpdateIdRef = useRef(getServerConfigUpdatedNotification()?.id ?? 0);
+  const seenServerConfigUpdateIdRef = useRef(0);
+  const keybindingsToastGateRef = useRef(createKeybindingsToastGate());
   const disposedRef = useRef(false);
   const bootstrapFromSnapshotRef = useRef<() => Promise<void>>(async () => undefined);
   const serverConfig = useServerConfig();
@@ -352,12 +355,16 @@ function EventRouter() {
         return;
       }
       seenServerConfigUpdateIdRef.current = id;
-      if (source !== "keybindingsUpdated") {
+      // A keybindings file already invalid when the app connects arrives in the snapshot, not as
+      // a reload, and every config update carries the file's current issues.
+      const decision = keybindingsToastGateRef.current.decide({
+        reloaded: source === "keybindingsUpdated" && id > mountServerConfigUpdateIdRef.current,
+        issues: payload.issues,
+      });
+      if (!decision) {
         return;
       }
-
-      const issue = payload.issues.find((entry) => entry.kind.startsWith("keybindings."));
-      if (!issue) {
+      if (decision.kind === "success") {
         toastManager.add({
           type: "success",
           title: "Keybindings updated",
@@ -369,7 +376,7 @@ function EventRouter() {
       toastManager.add({
         type: "warning",
         title: "Invalid keybindings configuration",
-        description: issue.message,
+        description: decision.message,
         actionProps: {
           children: "Open keybindings.json",
           onClick: () => {
@@ -469,7 +476,6 @@ function EventRouter() {
           return;
         }
         needsProviderInvalidation = false;
-        void queryClient.invalidateQueries({ queryKey: providerQueryKeys.all });
         // Invalidate workspace entry queries so the @-mention file picker
         // reflects files created, deleted, or restored during this turn.
         void queryClient.invalidateQueries({ queryKey: projectQueryKeys.all });

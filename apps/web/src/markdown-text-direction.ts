@@ -3,9 +3,13 @@ export type TextDirection = "ltr" | "rtl";
 // Hebrew through Arabic Extended-A, their presentation forms, and the supplementary RTL blocks.
 const RTL_LETTER = /[֐-ࣿיִ-﷿ﹰ-﻿\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 const LETTER = /\p{L}/u;
-const SENTENCE_END = /(?<=[.!?؟])(?<!\b(?:e\.g|i\.e)\.)\s+|\n+/i;
+// Sentences end at ASCII, Arabic or fullwidth terminators; a zero-width space separates like a space.
+const SENTENCE_END =
+  /(?<=[.!?؟\uFF0E\uFF01\uFF1F])(?<!\b(?:e[.\uFF0E]g|i[.\uFF0E]e)[.\uFF0E])[\s\u200B]+|\n+/i;
+// Whitespace, zero-width spaces, and unspaced en and em dashes all separate words.
+const WORD_SEPARATOR = /[\s\u200B\u2013\u2014]+/;
 const MARKDOWN_CODE_OR_URL =
-  /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|(`{1,2})(?!`)[\s\S]*?(?<!`)\2(?!`)|https?:\/\/\S+/g;
+  /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|(`{1,2})(?!`)[\s\S]*?(?<!`)\2(?!`)|<https?:\/\/[^\s<>]+>|https?:\/\/\S+/gi;
 
 function majority(
   units: Iterable<TextDirection | undefined>,
@@ -41,8 +45,10 @@ function wordDirection(word: string): TextDirection | undefined {
 export function textDirection(text: string): TextDirection | undefined {
   if (!RTL_LETTER.test(text)) return LETTER.test(text) ? "ltr" : undefined;
   return majority(
-    text.split(SENTENCE_END).map((sentence) => majority(sentence.split(/\s+/).map(wordDirection))),
-    () => majority(text.split(/\s+/).map(wordDirection)),
+    text
+      .split(SENTENCE_END)
+      .map((sentence) => majority(sentence.split(WORD_SEPARATOR).map(wordDirection))),
+    () => majority(text.split(WORD_SEPARATOR).map(wordDirection)),
   );
 }
 
@@ -120,12 +126,16 @@ function isolateCode(node: HastNode): void {
 /**
  * Marks each top-level block written mostly in Arabic or Hebrew as right to left, beside the
  * app's left-to-right English blocks. Lines inside a list or quote follow it, keeping markers and
- * rules on one side. Code is left out of the count and isolated left to right.
+ * rules on one side. Code is left out of the count and isolated left to right. A block whose HTML
+ * already sets `dir` to ltr or rtl keeps it.
  */
 export function rehypeTextDirection() {
   return (tree: HastNode) => {
     for (const block of tree.children ?? []) {
       if (block.type !== "element" || block.tagName === "pre") continue;
+      // A direction the block's own HTML sets wins over the detected one.
+      const authored = block.properties?.dir;
+      if (typeof authored === "string" && /^(?:ltr|rtl)$/i.test(authored)) continue;
       if (textDirection(proseText(block)) !== "rtl") continue;
       block.properties = { ...block.properties, dir: "rtl" };
       isolateCode(block);

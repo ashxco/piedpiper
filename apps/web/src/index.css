@@ -5,6 +5,8 @@
 @custom-variant wco (&:is(.wco, .wco *));
 
 @theme inline {
+  /* The interface font. Declared here so the font-sans utility and the page agree. */
+  --font-sans: "Allo", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --animate-skeleton: skeleton 2s -1s infinite linear;
   /* Stepped so in-progress text shimmer repaints ~15 times a second instead of every frame. */
   --animate-shimmer-text: skeleton 2s -1s infinite steps(30);
@@ -235,14 +237,7 @@
 }
 
 body {
-  font-family:
-    "DM Sans Variable",
-    "DM Sans",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    system-ui,
-    sans-serif;
+  font-family: var(--font-sans);
   margin: 0;
   padding: 0;
   min-height: 100vh;
@@ -291,12 +286,6 @@ body,
   --chat-composer-max-width: 100%;
 }
 
-/* Diff code follows the code-size setting; the offsets keep @pierre/diffs' 13px/20px at the 14px default. */
-:root {
-  --diffs-font-size: calc(var(--font-size-code, 14px) - 1px);
-  --diffs-line-height: calc(var(--font-size-code, 14px) + 6px);
-}
-
 /* Diff colours (client setting, mirrored to <html data-diff-color-scheme>). Every added/removed
    surface, marker and +N/-N count reads these two tokens. */
 :root {
@@ -307,8 +296,6 @@ body,
 :root[data-diff-color-scheme="blue-orange"] {
   --diff-addition: var(--color-blue-600);
   --diff-deletion: var(--color-orange-600);
-  --diffs-addition-color-override: var(--diff-addition);
-  --diffs-deletion-color-override: var(--diff-deletion);
 }
 
 :root.dark[data-diff-color-scheme="blue-orange"] {
@@ -329,9 +316,11 @@ code {
   );
 }
 
+/* Fields speak in the same voice as the rest of the interface; one that holds code or a path
+   opts into a monospace face with font-mono. */
 textarea,
 input {
-  font-family: "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: inherit;
 }
 
 /* Find in thread: names match THREAD_FIND_HIGHLIGHT_NAME and THREAD_FIND_ACTIVE_HIGHLIGHT_NAME. */
@@ -598,6 +587,20 @@ label:has(> select#reasoning-effort) select {
   color: inherit !important;
 }
 
+/* Markdown fences hold sentences, not code: each line takes the direction of its
+   own words. Coding-font ligatures assume left-to-right and would overprint RTL letters.
+   Text and unlabeled fences stay LTR: they often hold trees and tables, whose lines must align. */
+.chat-markdown
+  .chat-markdown-codeblock:is(
+    [data-language="md" i],
+    [data-language="markdown" i],
+    [data-language="mdx" i]
+  )
+  pre {
+  unicode-bidi: plaintext;
+  font-variant-ligatures: none;
+}
+
 .chat-markdown table {
   width: 100%;
   border-collapse: collapse;
@@ -629,65 +632,6 @@ label:has(> select#reasoning-effort) select {
 
 .chat-markdown .chat-markdown-table-scroll > table {
   margin: 0;
-}
-
-/* Diffs theme bridge (match diff surfaces to app palette) */
-.diff-panel-viewport {
-  background: color-mix(in srgb, var(--background) 94%, var(--card));
-}
-
-.diff-render-file {
-  border: 1px solid var(--contrast-border);
-  border-radius: 0.5rem;
-  overflow: clip;
-  background: color-mix(in srgb, var(--card) 92%, var(--background));
-}
-
-.diff-render-file-placeholder {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--diff-placeholder-line-height) - 1px),
-    color-mix(in srgb, var(--contrast-border) 35%, transparent) 0
-      var(--diff-placeholder-line-height)
-  );
-}
-
-.diff-render-file-placeholder-header {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  /* Lines the path up with the viewer's, which has its chevron and file icon before it. */
-  padding-inline: 68px 12px;
-  cursor: pointer;
-  /* The viewer's own header font, and its title takes the foreground of the diff theme. */
-  font-family: var(
-    --diffs-header-font-family,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    "Noto Sans",
-    "Liberation Sans",
-    Arial,
-    sans-serif
-  );
-  font-size: var(--diffs-font-size, 13px);
-  line-height: var(--diffs-line-height, 20px);
-  color: #0a0a0a;
-  background-color: color-mix(in srgb, var(--card) 94%, var(--contrast-foreground));
-  border-bottom: 1px solid var(--contrast-border);
-}
-
-:root.dark .diff-render-file-placeholder-header {
-  color: #fafafa;
-}
-
-/* Like the viewer's title, which keeps the end of a long path in view. */
-.diff-render-file-placeholder-header [data-title] {
-  direction: rtl;
 }
 
 @keyframes ultrathink-rainbow {

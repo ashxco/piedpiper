@@ -91,4 +91,38 @@ describe("filterExistingTerminalPathLinks", () => {
       "~/notes.md",
     ]);
   });
+
+  it("replaces a missing link by its fallback only when the fallback exists", async () => {
+    const statPath = vi.fn(async (path: string) =>
+      path === "/repo/src/a.js" || path === "/repo/a:1:b"
+        ? ("file" as const)
+        : ("missing" as const),
+    );
+    const cache = createTerminalPathKindCache({ statPath });
+    const links = [
+      { text: "./src/a.js:7:process.exit(1)", path: "/repo/src/a.js:7:process.exit(1)" },
+      { text: "./gone.js:7:text", path: "/repo/gone.js:7:text" },
+      { text: "./a:1:b", path: "/repo/a:1:b" },
+      { text: "and/or", path: "/repo/and/or" },
+    ];
+    const fallbacks: Record<string, { text: string; path: string }> = {
+      "./src/a.js:7:process.exit(1)": { text: "./src/a.js:7", path: "/repo/src/a.js:7" },
+      "./gone.js:7:text": { text: "./gone.js:7", path: "/repo/gone.js:7" },
+      "./a:1:b": { text: "./a:1", path: "/repo/a:1" },
+    };
+
+    const kept = await filterExistingTerminalPathLinks(
+      links,
+      (link) => link.path,
+      cache,
+      (link) => {
+        const fallback = fallbacks[link.text];
+        return fallback ? { link: fallback, path: fallback.path } : null;
+      },
+    );
+
+    expect(kept.map((link) => link.text)).toEqual(["./src/a.js:7", "./a:1:b"]);
+    // The whole text exists, so its fallback is never looked up.
+    expect(statPath).not.toHaveBeenCalledWith("/repo/a");
+  });
 });

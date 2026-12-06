@@ -5,11 +5,7 @@ import { DEFAULT_TERMINAL_FONT_STACK, resolveTerminalFontFamily } from "./termin
 /** Read by the `pre, code` rule in index.css; form fields deliberately keep the fixed stack. */
 const CODE_FONT_FAMILY_CSS_VARIABLE = "--code-font-family";
 
-const CODE_FONT_FAMILY_CSS_VARIABLES = [
-  CODE_FONT_FAMILY_CSS_VARIABLE,
-  "--font-mono",
-  "--diffs-font-family",
-] as const;
+const CODE_FONT_FAMILY_CSS_VARIABLES = [CODE_FONT_FAMILY_CSS_VARIABLE, "--font-mono"] as const;
 
 type CodeFontRootStyle = Pick<CSSStyleDeclaration, "setProperty" | "removeProperty">;
 

@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { readNativeApi } from "~/nativeApi";
-import { useReviewCommentDraftStore } from "~/reviewCommentDraftStore";
 import {
   addPreparingComposerImages,
   readPreparingComposerImages,
@@ -45,18 +44,6 @@ const PROPOSED_PLAN = {
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 } as NonNullable<ChatComposerProps["activeProposedPlan"]>;
-
-const REVIEW_COMMENT = {
-  id: "comment-composer-footer",
-  sectionId: "uncommitted",
-  sectionTitle: "Uncommitted",
-  filePath: "src/app.ts",
-  startIndex: 0,
-  endIndex: 1,
-  rangeLabel: "L1",
-  text: "rename this variable",
-  diff: "+const a = 1;",
-};
 
 const MODELS: ServerProvider["models"] = [
   {
@@ -169,7 +156,6 @@ function composerProps(overrides: Partial<ChatComposerProps> = {}): ChatComposer
     onInterrupt: () => {},
     onImplementPlanInNewThread: () => {},
     resolvedTheme: "dark",
-    hasComposerHeader: false,
     scheduleStickToBottom: () => {},
     onFileDrop: () => {},
     ...overrides,
@@ -200,89 +186,21 @@ function expectRectInside(inner: HTMLElement, outer: HTMLElement, label: string)
   expect(innerBox.right, `${label} right`).toBeLessThanOrEqual(outerBox.right + 0.5);
 }
 
-const leadingStrip = () => footer().firstElementChild as HTMLElement;
 const actionsCluster = () =>
   footer().querySelector<HTMLElement>('[data-chat-composer-actions="right"]')!;
-const overflowTrigger = () =>
-  document.querySelector<HTMLElement>('[aria-label="More composer controls"]')!;
 const editorPlaceholder = () =>
   document.querySelector("[aria-placeholder]")?.getAttribute("aria-placeholder");
 const shortWorktreeLabel = () =>
   Array.from(actionsCluster().querySelectorAll<HTMLElement>('span[aria-hidden="true"]')).find(
     (element) => element.textContent === "Preparing...",
   )!;
-const hiddenBlockCount = () =>
-  document.querySelectorAll("[data-composer-footer-block][inert]").length;
 
-describe("ChatComposer footer", () => {
+describe("ChatComposer", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     useComposerThreadStopStore.setState({ requestsByThreadId: {} });
     useComposerMultiModelStore.setState({ selectionsByThreadId: {} });
     vi.mocked(readNativeApi).mockReset();
-  });
-
-  const planFollowUp = { showPlanFollowUpPrompt: true, activePlan: {} };
-
-  it("keeps the overflow menu in the strip when every control has collapsed", async () => {
-    const mounted = await mountComposer(320, planFollowUp);
-    try {
-      await vi.waitFor(() => expect(hiddenBlockCount()).toBe(4));
-      expectRectInside(overflowTrigger(), leadingStrip(), "overflow trigger");
-      expectRectInside(leadingStrip(), footer(), "leading strip");
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("scrolls to the overflow menu when even that does not fit", async () => {
-    const mounted = await mountComposer(230, planFollowUp);
-    try {
-      await vi.waitFor(() => expect(hiddenBlockCount()).toBe(4));
-      const strip = leadingStrip();
-      expect(getComputedStyle(strip).overflowX).toBe("auto");
-      expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
-
-      strip.scrollLeft = strip.scrollWidth;
-      await vi.waitFor(() =>
-        expectRectInside(overflowTrigger(), strip, "scrolled overflow trigger"),
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("does not scroll while there are still controls to collapse", async () => {
-    const mounted = await mountComposer(900, planFollowUp);
-    try {
-      await vi.waitFor(() => expect(hiddenBlockCount()).toBe(0));
-      expect(getComputedStyle(leadingStrip()).overflowX).toBe("hidden");
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it.each([320, 375])("keeps the unresponsive stop row inside a %ipx footer", async (width) => {
-    beginThreadStop(THREAD_ID, null, Date.now() - STOP_UNRESPONSIVE_AFTER_MS);
-    const mounted = await mountComposer(width, { phase: "running", isWorking: true });
-    try {
-      const forceStop = await vi.waitFor(() => {
-        const button = Array.from(footer().querySelectorAll("button")).find(
-          (candidate) => candidate.textContent === "Force stop",
-        );
-        expect(button).toBeDefined();
-        return button!;
-      });
-      await vi.waitFor(() =>
-        expect(actionsCluster().dataset.chatComposerPrimaryActionsCompact).toBe("true"),
-      );
-      await vi.waitFor(() => expectRectInside(actionsCluster(), footer(), "actions"));
-      expectRectInside(forceStop, footer(), "Force stop");
-      expect(footer().textContent).toContain("Stopping");
-      expect(getComputedStyle(leadingStrip()).display).not.toBe("none");
-    } finally {
-      await mounted.cleanup();
-    }
   });
 
   it("keeps focus on the button when Stop is pressed from the keyboard", async () => {
@@ -334,7 +252,7 @@ describe("ChatComposer footer", () => {
     }
   });
 
-  it("offers Refine, not Implement, for a plan follow-up holding only review comments", async () => {
+  it("offers Implement for a plan follow-up with an empty draft", async () => {
     const buttonLabels = () =>
       Array.from(actionsCluster().querySelectorAll("button")).map((button) => button.textContent);
     const mounted = await mountComposer(900, {
@@ -344,15 +262,7 @@ describe("ChatComposer footer", () => {
     try {
       await vi.waitFor(() => expect(buttonLabels()).toContain("Implement"));
       expect(editorPlaceholder()).toContain("leave this blank to implement it");
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, REVIEW_COMMENT);
-      await vi.waitFor(() => expect(buttonLabels()).toEqual(["Refine"]));
-      expect(editorPlaceholder()).toBe("Add feedback to send with your comments");
-      expect(
-        document.querySelector('[aria-label="Implementation actions"]'),
-        "Implement in a New Thread would leave the comments behind",
-      ).toBeNull();
     } finally {
-      useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
       await mounted.cleanup();
     }
   });

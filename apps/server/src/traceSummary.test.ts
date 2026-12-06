@@ -90,7 +90,34 @@ describe("formatTraceSummary", () => {
     assert.include(output, "3 spans ended from 1970-01-01T00:00:00.000Z");
     assert.match(output, /^busy\s+2\s+2\.0\s+1ms\s+1\.5s\s+1\.5s\s+0\s+0$/m);
     assert.notInclude(output, "quiet");
-    assert.include(output, "1 more span names. Use --limit to show more.");
+    assert.include(output, "1 more span name. Use --limit to show more.");
+  });
+
+  it("uses singular nouns only for counts of one", () => {
+    const summarize = (lines: ReadonlyArray<string>) => {
+      const summarizer = makeTraceSpanSummary();
+      lines.forEach(summarizer.addLine);
+      return formatTraceSummary(summarizer.finish(), 0).split("\n");
+    };
+    const one = summarize([span("a", 1, MINUTE_MS), "{not json"]);
+    const two = summarize([span("a", 1, MINUTE_MS), span("b", 1, MINUTE_MS), "x", "y"]);
+
+    assert.deepStrictEqual(
+      [one[0]?.split(" ended")[0], one[1], one.at(-1)],
+      [
+        "1 span",
+        "Skipped 1 line that is not a span.",
+        "1 more span name. Use --limit to show more.",
+      ],
+    );
+    assert.deepStrictEqual(
+      [two[0]?.split(" ended")[0], two[1], two.at(-1)],
+      [
+        "2 spans",
+        "Skipped 2 lines that are not spans.",
+        "2 more span names. Use --limit to show more.",
+      ],
+    );
   });
 });
 

@@ -418,13 +418,15 @@ function rowThreadFindSegments(
   if (row.message.role === "user") return userMessageThreadFindSegments(row.message.text, { cwd });
   if (row.message.role !== "assistant") return [];
   // An image-only reply shows no text, not the empty placeholder.
+  const hasMessageText = row.message.text.trim().length > 0;
   if (
-    row.message.text.length === 0 &&
+    !hasMessageText &&
     partitionMessageAttachments(row.message.attachments ?? []).images.length > 0
   ) {
     return [];
   }
-  const text = row.message.text || (row.message.streaming ? "" : "(empty response)");
+  // A whitespace-only reply shows the placeholder too, once it stops streaming.
+  const text = !row.message.streaming && !hasMessageText ? "(empty response)" : row.message.text;
   return markdownThreadFindSegments(text, {
     lineBreaks: shouldPreserveAssistantLineBreaks(text),
     rawHtml: true,

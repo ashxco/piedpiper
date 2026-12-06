@@ -1,13 +1,13 @@
 import type { ProviderKind } from "@piedpiper/contracts";
 import { ArchiveIcon, Trash2Icon } from "lucide-react";
+import { markdownProseDirection } from "~/markdown-text-direction";
 import { usePromptStashStore, type PromptStashEntry } from "../../promptStashStore";
 import { Button } from "../ui/button";
-import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
+import { MenuItem } from "../ui/menu";
 
-export function ComposerStashMenu(props: {
+/** The stash section of the composer's "+" menu: stash the prompt, or bring a stashed one back. */
+export function ComposerStashMenuItems(props: {
   provider: ProviderKind;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   hasContent: boolean;
   disabled: boolean;
   onStash: () => void;
@@ -17,38 +17,32 @@ export function ComposerStashMenu(props: {
   const allEntries = usePromptStashStore((state) => state.entries);
   const entries = allEntries.filter((entry) => entry.provider === props.provider);
   return (
-    <Menu open={props.open} onOpenChange={props.onOpenChange}>
-      <MenuTrigger
-        render={
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Stashed prompts"
-            disabled={props.disabled}
-          />
-        }
-      >
-        <ArchiveIcon />
-      </MenuTrigger>
-      <MenuPopup align="start" className="max-h-80 max-w-80 overflow-y-auto">
-        <MenuItem disabled={!props.hasContent} onClick={props.onStash}>
-          Stash prompt
-        </MenuItem>
-        {entries.length > 0 && <MenuSeparator />}
-        {entries.length === 0 && !props.hasContent && (
-          <MenuItem disabled>No stashed prompts</MenuItem>
-        )}
-        {entries.map((entry) => (
+    <>
+      <MenuItem disabled={props.disabled || !props.hasContent} onClick={props.onStash}>
+        <ArchiveIcon className="size-4 shrink-0" />
+        Stash prompt
+      </MenuItem>
+      {entries.length > 0 && (
+        <div className="px-2 pt-1.5 pb-1 font-medium text-muted-foreground text-xs">
+          Stashed prompts
+        </div>
+      )}
+      {entries.map((entry) => {
+        const snippet = entry.prompt.trim() || entry.attachments[0]?.name || "Attached context";
+        return (
           <div key={entry.id} className="flex min-w-0 items-center">
             <MenuItem
               className="min-w-0 flex-1"
-              disabled={props.hasContent}
+              disabled={props.disabled || props.hasContent}
               onClick={() => props.onRestore(entry)}
               title={props.hasContent ? "Stash or clear the current prompt first" : entry.prompt}
             >
-              <span className="truncate">
-                {entry.prompt.trim() || entry.attachments[0]?.name || "Attached context"}
+              {/* An RTL prompt reads, and is cut, from its own start. */}
+              <span
+                className="min-w-0 flex-1 truncate text-start"
+                dir={markdownProseDirection(snippet)}
+              >
+                {snippet}
               </span>
             </MenuItem>
             <Button
@@ -67,8 +61,8 @@ export function ComposerStashMenu(props: {
               <Trash2Icon />
             </Button>
           </div>
-        ))}
-      </MenuPopup>
-    </Menu>
+        );
+      })}
+    </>
   );
 }

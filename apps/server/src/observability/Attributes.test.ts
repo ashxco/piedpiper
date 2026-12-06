@@ -45,6 +45,26 @@ describe("truncateTraceAttributes", () => {
     const long = "l".repeat(2_000);
     assert.strictEqual(compactTraceAttributes({ long })["long"], long);
   });
+
+  for (const [name, head] of [
+    ["a pair straddling the limit", "q".repeat(199)],
+    ["a pair ending at the limit", `${"q".repeat(198)}😀`],
+  ] as const) {
+    it(`never splits a surrogate pair with ${name}`, () => {
+      const nestedHead = `${"n".repeat(300)}${head}`;
+      const truncated = truncateTraceAttributes({
+        "db.query.text": `${head}😀${"x".repeat(1_000)}`,
+        error: { stack: `${nestedHead}😀${"x".repeat(1_000)}` },
+      });
+
+      const query = truncated["db.query.text"] as string;
+      const stack = (truncated["error"] as { stack: string }).stack;
+      assert.strictEqual(query, `${head}…[truncated]`);
+      assert.strictEqual(stack, `${nestedHead}…[truncated]`);
+      assert.strictEqual(encodeURIComponent(query).length > 0, true);
+      assert.strictEqual(encodeURIComponent(stack).length > 0, true);
+    });
+  }
 });
 
 describe("Attributes", () => {

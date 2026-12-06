@@ -8,7 +8,7 @@ import { ServerConfig } from "../../config.ts";
 import { GitCoreLive } from "../../git/Layers/GitCore.ts";
 import { GitCore } from "../../git/Services/GitCore.ts";
 import { WorkspaceEntries } from "../Services/WorkspaceEntries.ts";
-import { WorkspaceEntriesLive } from "./WorkspaceEntries.ts";
+import { scoreSubsequenceMatch, WorkspaceEntriesLive } from "./WorkspaceEntries.ts";
 import { WorkspacePathsLive } from "./WorkspacePaths.ts";
 
 const TestLayer = Layer.empty.pipe(
@@ -109,6 +109,27 @@ it.layer(TestLayer)("WorkspaceEntriesLive", (it) => {
           expect(paths).toContain("dir\\name");
           expect(paths).toContain("dir\\name/file.txt");
         }),
+    );
+
+    it.effect("keeps the leading dot of a dotfile query", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir({ prefix: "piedpiper-workspace-dotfile-" });
+        yield* writeTextFile(cwd, "gitattributes-help.md");
+        yield* writeTextFile(cwd, ".gitattributes");
+        yield* writeTextFile(cwd, "src/githubClient.ts");
+        yield* writeTextFile(cwd, ".github/workflows/ci.yml");
+
+        const first = (query: string) =>
+          searchWorkspaceEntries({ cwd, query, limit: 5 }).pipe(
+            Effect.map((result) => result.entries[0]?.path),
+          );
+
+        expect(yield* first(".gitattributes")).toBe(".gitattributes");
+        expect(yield* first(".github")).toBe(".github");
+        expect(yield* first("@.gitattributes")).toBe(".gitattributes");
+        expect(yield* first("./.gitattributes")).toBe(".gitattributes");
+        expect(yield* first("./src/githubClient.ts")).toBe("src/githubClient.ts");
+      }),
     );
 
     it.effect("filters and ranks entries by query", () =>
@@ -277,5 +298,14 @@ it.layer(TestLayer)("WorkspaceEntriesLive", (it) => {
         expect(peakReads).toBeLessThanOrEqual(32);
       }),
     );
+  });
+});
+
+describe("scoreSubsequenceMatch", () => {
+  it("matches full Unicode code points instead of combining unrelated surrogate halves", () => {
+    expect(scoreSubsequenceMatch("😀🤨.md", "🔨")).toBeNull();
+    expect(scoreSubsequenceMatch("😀🔨.md", "🔨")).toBe(9);
+    expect(scoreSubsequenceMatch("😀🔨", "😀🔨")).toBe(0);
+    expect(scoreSubsequenceMatch("🔨.md", "🔨")).toBe(3);
   });
 });

@@ -22,7 +22,7 @@ describe("redactBootErrorText", () => {
   it("drops home directory names, URL hosts and query tokens", () => {
     expect(
       redactBootErrorText(
-        "at /Users/ash/app/main.js and /home/jo/x.js and C:\\Users\\Jo\\app.js http://studio.local:3773/assets/a.js?token=SECRET",
+        "at /Users/me/app/main.js and /home/jo/x.js and C:\\Users\\Jo\\app.js http://studio.local:3773/assets/a.js?token=SECRET",
       ),
     ).toBe("at /Users/~/app/main.js and /home/~/x.js and C:\\Users\\~\\app.js /assets/a.js");
   });
@@ -31,7 +31,7 @@ describe("redactBootErrorText", () => {
 describe("buildBootErrorReport", () => {
   it("includes the cause chain and the environment", () => {
     const error = new Error("outer", { cause: new TypeError("inner") });
-    error.stack = "Error: outer\n    at /Users/ash/app.js:1:1";
+    error.stack = "Error: outer\n    at /Users/me/app.js:1:1";
     const report = buildBootErrorReport(error, environment);
     expect(report).toContain("Error: outer\n    at /Users/~/app.js:1:1");
     expect(report).toContain("Caused by: TypeError: inner");
@@ -50,12 +50,15 @@ describe("buildBootErrorReport", () => {
     expect(report).toContain("[truncated]");
     expect(report).not.toContain("Caused by");
     expect(report.length).toBeLessThan(6_500);
+    expect(buildBootErrorReport(`${"x".repeat(5_999)}😀 tail`, environment)).toMatch(
+      /^x{5999}\n\[truncated\]\n/,
+    );
   });
 
   it("adds the name and message to frames-only stacks", () => {
     const error = new Error("outer", { cause: new TypeError("inner") });
-    error.stack = "at foo (/Users/ash/a.js:1:1)";
-    (error.cause as Error).stack = "at bar (/Users/ash/b.js:2:2)";
+    error.stack = "at foo (/Users/me/a.js:1:1)";
+    (error.cause as Error).stack = "at bar (/Users/me/b.js:2:2)";
     const report = buildBootErrorReport(error, environment);
     expect(report).toContain("Error: outer\nat foo (/Users/~/a.js:1:1)");
     expect(report).toContain("Caused by: TypeError: inner\nat bar (/Users/~/b.js:2:2)");

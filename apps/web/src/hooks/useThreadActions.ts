@@ -15,6 +15,7 @@ import { newCommandId } from "../lib/utils";
 import { readNativeApi } from "../nativeApi";
 import { useStore } from "../store";
 import { useTerminalStateStore } from "../terminalStateStore";
+import type { Thread } from "../types";
 import { type ThreadSnooze, useUiStateStore } from "../uiStateStore";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { toastManager } from "../components/ui/toast";
@@ -89,6 +90,29 @@ export function shouldLeaveDeletedThread(input: {
 }
 
 /** One thread's archive, for every menu: optional confirm, error toast, and an Undo restoring pin, snooze and route. */
+/**
+ * The worktree to remove after a thread was deleted, or null when a thread that is still there
+ * uses it. Asked again after the delete because another thread may have joined the worktree
+ * while the confirmation was open. The deleted thread has left the store, so it is passed in.
+ */
+export function orphanedWorktreePathAfterDelete(input: {
+  deletedThread: Thread;
+  currentThreads: readonly Thread[];
+  /** Batch mates already deleted; they no longer keep a shared worktree alive. */
+  deletedThreadIds?: ReadonlySet<ThreadId> | undefined;
+}): string | null {
+  const { deletedThread, deletedThreadIds } = input;
+  return getOrphanedWorktreePathForThread(
+    [
+      deletedThread,
+      ...input.currentThreads.filter(
+        (entry) => entry.id !== deletedThread.id && deletedThreadIds?.has(entry.id) !== true,
+      ),
+    ],
+    deletedThread.id,
+  );
+}
+
 export async function archiveThreadWithUndo(input: {
   thread: { id: ThreadId; title: string };
   confirmBeforeArchive: boolean;
@@ -304,6 +328,16 @@ export function useThreadActions() {
       }
 
       if (!shouldDeleteWorktree || !orphanedWorktreePath || !threadProject) {
+        return;
+      }
+      // Another thread may have joined the worktree while the confirmation was open.
+      if (
+        orphanedWorktreePathAfterDelete({
+          deletedThread: thread,
+          currentThreads: useStore.getState().threads,
+          deletedThreadIds: deletedIds,
+        }) === null
+      ) {
         return;
       }
 

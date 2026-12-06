@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   bypassesGitProcessLimit,
+  filterBranchesForListQuery,
   gitCommandMutatesRepositoryLayout,
   isMissingWorktreeStderr,
   isOptionLikeRefName,
@@ -15,6 +16,14 @@ import {
   windowsLongPathConfigEnv,
   worktreeDirectoryName,
 } from "./GitParsers.ts";
+
+describe("filterBranchesForListQuery", () => {
+  it("finds a Greek branch when the query's lowercase form ends in final sigma", () => {
+    const branch = { name: "feature/ΟΣΑ", current: false, isDefault: false, worktreePath: null };
+    expect(filterBranchesForListQuery([branch], "feature/ΟΣ")).toEqual([branch]);
+    expect(filterBranchesForListQuery([branch], "feature/Ω")).toEqual([]);
+  });
+});
 
 describe("isUnbornHeadStderr", () => {
   it("matches only unborn HEAD failures", () => {

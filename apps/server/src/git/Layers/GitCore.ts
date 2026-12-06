@@ -59,10 +59,9 @@ import {
   stripGitCheckoutProgressLines,
   splitGitOutputLines,
 } from "../gitCheckoutProgress.ts";
-import { explicitBareRepositoryEnv, unsetInheritedRepositoryEnv } from "../gitConfigEnv.ts";
-import { readGitDiffPreview } from "../gitDiffPreview.ts";
+import { serverGitConfigEnv, unsetInheritedRepositoryEnv } from "../gitConfigEnv.ts";
 import { remoteUrlIdentityKey } from "../remoteUrl.ts";
-import { removeLinkedWorktree } from "../worktreeRemoval.ts";
+import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "../worktreeRemoval.ts";
 import { isPathInsideDirectory, resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import { parseTurnDiffFilesFromNumstat } from "../../checkpointing/Diffs.ts";
 import { decodeJsonResult } from "@piedpiper/shared/schemaJson";
@@ -122,7 +121,6 @@ const GIT_FORCE_KILL_AFTER = "1 second";
 // Checking out or deleting a large (dependency-heavy) tree can take minutes; killing git midway
 // leaves a half-populated folder and a stale registration. Add matches the 30-minute push bound.
 const WORKTREE_ADD_TIMEOUT_MS = 30 * 60_000;
-const WORKTREE_REMOVE_TIMEOUT_MS = 5 * 60_000;
 const WORKTREE_INDEX_REFRESH_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000;
 // Status-family output scales with the change set; a huge one must not fail a status read or commit.
@@ -632,7 +630,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         };
         const bareSafeEnv = {
           ...mergedEnv,
-          ...explicitBareRepositoryEnv(mergedEnv, platform),
+          ...serverGitConfigEnv(mergedEnv, platform),
         };
         const env = { ...bareSafeEnv, ...windowsLongPathConfigEnv(platform, bareSafeEnv) };
         const child = yield* commandSpawner
@@ -1077,7 +1075,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       claimed: yield* Deferred.make<void>(),
       finished: yield* Deferred.make<boolean>(),
     };
-    // A failing `gc --auto` reruns on every poll and leaves a full-size tmp_pack_* each time.
     const fetch = executeGit(
       "GitCore.fetchRemoteForStatus",
       fetchCwd,
@@ -1087,7 +1084,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         "fetch",
         "--quiet",
         "--no-tags",
-        "--no-auto-gc",
         // FETCH_HEAD is written without a lock; overlapping a user's `git pull` makes that pull fail.
         "--no-write-fetch-head",
         "--",
@@ -1529,7 +1525,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
   const resolveBaseBranchForNoUpstream = Effect.fn("resolveBaseBranchForNoUpstream")(function* (
     cwd: string,
     branch: string,
-    options?: { readonly allowRemoteOfCurrent?: boolean },
   ) {
     const configuredBaseBranch = yield* runGitStdout(
       "GitCore.resolveBaseBranchForNoUpstream.config",
@@ -1573,16 +1568,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         continue;
       }
       if (normalizedCandidate === branch) {
-        if (
-          options?.allowRemoteOfCurrent &&
-          primaryRemoteName &&
-          (yield* remoteBranchExists(cwd, primaryRemoteName, normalizedCandidate))
-        ) {
-          return {
-            baseRef: `${primaryRemoteName}/${normalizedCandidate}`,
-            comparisonRef: `refs/remotes/${primaryRemoteName}/${normalizedCandidate}`,
-          };
-        }
         continue;
       }
 
@@ -2039,8 +2024,13 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       ...(env ? COMMIT_SCRATCH_INDEX_CONFIG_ARGS : []),
     ];
     const options = env ? { env } : {};
-    let preserveUnselectedConflicts = false;
     if (filePaths && filePaths.length > 0) {
+      const selection = {
+        // On stdin: a large selection on argv fails to spawn with E2BIG.
+        args: ["--pathspec-from-file=-", "--pathspec-file-nul"],
+        // Status paths are repository-relative while cwd can be a subdirectory project.
+        stdin: filePaths.map((filePath) => `:(top,literal)${filePath}\0`).join(""),
+      } as const;
       if (env) {
         const head = yield* executeGit(
           "GitCore.prepareCommitContext.head",
@@ -2117,34 +2107,23 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
             );
           }
         }
-        const selectedFiles = new Set(filePaths);
-        const unmergedPaths = yield* runGitStdoutWithOptions(
-          "GitCore.commit.unmergedPaths",
+        // Only the selection is reset, so files staged or conflicted outside it keep their index
+        // entries and the commit takes the selection with `--only`. A deletion already staged no
+        // longer matches `git add` unless its index entry is restored first.
+        yield* runGit(
+          "GitCore.commit.reset",
           cwd,
-          ["-c", "diff.relative=false", "diff", "--cached", "--name-only", "--diff-filter=U", "-z"],
-          { maxOutputBytes: STATUS_MAX_OUTPUT_BYTES },
+          [...config, "reset", "--quiet", ...selection.args],
+          { stdin: selection.stdin },
         );
-        // Reset drops every conflict stage (e.g. after a conflicted `stash pop`), so keep the index
-        // while unselected files are conflicted and commit the selection with `--only`.
-        preserveUnselectedConflicts = unmergedPaths
-          .split("\0")
-          .some((file) => file.length > 0 && !selectedFiles.has(file));
-        if (!preserveUnselectedConflicts) {
-          // Must not be ignored: a stale index would commit files the user did not select.
-          yield* runGit("GitCore.commit.reset", cwd, [...config, "reset", "--quiet"]);
-        }
       }
       yield* runGit(
         env ? "GitCore.prepareCommitContext.addSelected" : "GitCore.commit.addSelected",
         cwd,
-        // On stdin: a large selection on argv fails to spawn with E2BIG.
-        [...config, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
-        {
-          ...options,
-          // Status paths are repository-relative while cwd can be a subdirectory project.
-          stdin: filePaths.map((filePath) => `:(top,literal)${filePath}\0`).join(""),
-        },
+        [...config, "add", "-A", ...selection.args],
+        { ...options, stdin: selection.stdin },
       );
+      return selection;
     } else {
       yield* refuseLeftoverConflictMarkers(cwd, config, options);
       yield* runGit(
@@ -2154,10 +2133,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         options,
       );
     }
-    // Repository-relative pathspecs for `commit --only`, when the index must keep other conflicts.
-    return preserveUnselectedConflicts && filePaths
-      ? filePaths.map((filePath) => `:(top,literal)${filePath}`)
-      : undefined;
+    return undefined;
   });
 
   const prepareCommitContext: GitCoreShape["prepareCommitContext"] = Effect.fn(
@@ -2309,7 +2285,8 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     body,
     options?: GitCommitOptions,
   ) {
-    const partialCommitPaths =
+    // Set for a selected-file commit: the index keeps what is staged outside the selection.
+    const selection =
       options?.stage !== undefined
         ? yield* stageCommitChanges(cwd, options.stage.filePaths)
         : undefined;
@@ -2318,13 +2295,8 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     if (trimmedBody.length > 0) {
       args.push("-m", trimmedBody);
     }
-    // On stdin: a large selection on argv fails to spawn with E2BIG.
-    const onlyPathspecArgs = ["--pathspec-from-file=-", "--pathspec-file-nul"];
-    const onlyPathspecStdin = partialCommitPaths
-      ? { stdin: partialCommitPaths.map((pathspec) => `${pathspec}\0`).join("") }
-      : {};
-    if (partialCommitPaths) {
-      args.push("--only", ...onlyPathspecArgs);
+    if (selection) {
+      args.push("--only", ...selection.args);
     }
     const progress =
       options?.progress?.onOutputLine === undefined
@@ -2338,25 +2310,33 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
           };
     yield* executeGit("GitCore.commit.commit", cwd, args, {
       maxOutputBytes: STATUS_MAX_OUTPUT_BYTES,
-      ...onlyPathspecStdin,
+      ...(selection ? { stdin: selection.stdin } : {}),
       ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(progress ? { progress } : {}),
     }).pipe(Effect.asVoid);
-    if (partialCommitPaths) {
-      // --only runs hooks on a temporary index, so a hook's `git add` never reaches the real one.
-      yield* runGit(
-        "GitCore.commit.syncSelectedIndex",
-        cwd,
-        ["reset", "--quiet", "HEAD", ...onlyPathspecArgs],
-        onlyPathspecStdin,
-      );
-    }
+    // --only runs hooks on a temporary index, so a hook's `git add` never reaches the real one.
+    // The commit is already recorded, so a failed sync is reported, not raised.
+    const indexSyncFailed = selection
+      ? yield* runGit(
+          "GitCore.commit.syncSelectedIndex",
+          cwd,
+          ["reset", "--quiet", "HEAD", ...selection.args],
+          { stdin: selection.stdin },
+        ).pipe(
+          Effect.as(false),
+          Effect.catch((cause) =>
+            Effect.logWarning("committed, but could not sync the selected paths in the index", {
+              cause,
+            }).pipe(Effect.as(true)),
+          ),
+        )
+      : false;
     const commitSha = yield* runGitStdout("GitCore.commit.revParseHead", cwd, [
       "rev-parse",
       "HEAD",
     ]).pipe(Effect.map((stdout) => stdout.trim()));
 
-    return { commitSha };
+    return { commitSha, indexSyncFailed };
   });
 
   // `push -u` exits 0 without the upstream when another writer holds the config lock.
@@ -2879,7 +2859,9 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       }
 
       const ignoredPaths = new Set<string>();
-      const chunks = chunkPathsForGitCheckIgnore(relativePaths);
+      // `./` keeps a leading `:` from reading as pathspec magic; check-ignore rejects
+      // `--literal-pathspecs`.
+      const chunks = chunkPathsForGitCheckIgnore(relativePaths.map((p) => `./${p}`));
 
       for (const chunk of chunks) {
         const result = yield* executeGit(
@@ -2905,7 +2887,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         }
 
         for (const ignoredPath of splitNullSeparatedPaths(result.stdout, result.stdoutTruncated)) {
-          ignoredPaths.add(ignoredPath);
+          ignoredPaths.add(ignoredPath.replace(/^\.\//, ""));
         }
       }
 
@@ -3214,7 +3196,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     executeGitRetryingRefLock(
       "GitCore.createWorktree.fetchBase",
       cwd,
-      ["fetch", "--quiet", "--no-tags", "--no-auto-gc", "--", remoteName, remoteBranch],
+      ["fetch", "--quiet", "--no-tags", "--", remoteName, remoteBranch],
       { env: STATUS_UPSTREAM_REFRESH_ENV, timeoutMs: WORKTREE_BASE_FETCH_TIMEOUT_MS },
     ).pipe(
       Effect.andThen(
@@ -3369,14 +3351,15 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       Effect.map(({ mtime }) => Option.map(mtime, (date) => Math.floor(date.getTime() / 1000))),
       Effect.orElseSucceed(() => Option.none<number>()),
     );
-    const refresh = runGit(
-      "GitCore.createWorktree.refreshIndex",
-      cwd,
-      ["update-index", "-q", "--refresh", "--force-write-index"],
-      { timeoutMs: WORKTREE_INDEX_REFRESH_TIMEOUT_MS },
-    );
+    const refresh = (env?: NodeJS.ProcessEnv) =>
+      runGit(
+        "GitCore.createWorktree.refreshIndex",
+        cwd,
+        ["update-index", "-q", "--refresh", "--force-write-index"],
+        { timeoutMs: WORKTREE_INDEX_REFRESH_TIMEOUT_MS, ...(env ? { env } : {}) },
+      );
     const checkoutSecond = yield* readIndexSecond;
-    yield* refresh;
+    yield* refresh();
     const refreshedSecond = yield* readIndexSecond;
     if (
       Option.isNone(checkoutSecond) ||
@@ -3384,11 +3367,45 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       refreshedSecond.value > checkoutSecond.value
     )
       return;
-    const delay = (checkoutSecond.value + 1) * 1000 + 50 - (yield* Clock.currentTimeMillis);
+    const checkoutTime = checkoutSecond.value;
+    const delay = (checkoutTime + 1) * 1000 + 50 - (yield* Clock.currentTimeMillis);
     // A remote filesystem's clock may differ from ours, so it cannot bound the wait.
     if (delay >= 2_000) return;
-    if (delay > 0) yield* Effect.sleep(Duration.millis(delay));
-    yield* refresh;
+    if (delay <= 0) return yield* refresh();
+    // Waiting here would hold up the thread's agent, and refreshing in place later would hold the
+    // index lock while its setup script and agent run Git. So refresh a copy in the background and
+    // take the lock only to swap it in, unless Git holds it or the index changed since the copy.
+    const copyPath = `${indexPath}.piedpiper-refresh`;
+    const lockPath = `${indexPath}.lock`;
+    const stamp = (info: FileSystem.File.Info) =>
+      `${info.size}:${Option.getOrUndefined(info.ino)}:${Option.getOrUndefined(info.mtime)?.getTime()}`;
+    yield* Effect.gen(function* () {
+      yield* Effect.sleep(Duration.millis(delay));
+      const copied = stamp(yield* fileSystem.stat(indexPath));
+      yield* fileSystem.copyFile(indexPath, copyPath);
+      // Keep the checkout's timestamp so this refresh still re-reads the files stamped in it.
+      yield* fileSystem.utimes(copyPath, checkoutTime, checkoutTime);
+      yield* refresh({ GIT_INDEX_FILE: copyPath });
+      yield* Effect.uninterruptible(
+        // link fails when the lock exists; once it is ours, release it on any failure.
+        fileSystem.link(copyPath, lockPath).pipe(
+          Effect.andThen(
+            fileSystem.stat(indexPath).pipe(
+              Effect.flatMap((current) =>
+                stamp(current) === copied
+                  ? fileSystem.rename(lockPath, indexPath)
+                  : fileSystem.remove(lockPath),
+              ),
+              Effect.tapError(() => fileSystem.remove(lockPath).pipe(Effect.ignore)),
+            ),
+          ),
+        ),
+      );
+    }).pipe(
+      Effect.ensuring(fileSystem.remove(copyPath).pipe(Effect.ignore)),
+      Effect.ignore({ log: "Debug" }),
+      Effect.forkIn(layerScope),
+    );
   });
 
   const createWorktree: GitCoreShape["createWorktree"] = Effect.fn("createWorktree")(
@@ -3602,19 +3619,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     },
   );
 
-  const diffPreview: GitCoreShape["diffPreview"] = (input) =>
-    readGitDiffPreview(
-      {
-        execute,
-        // The default branch compares with its own remote copy, not only its uncommitted changes.
-        resolveBaseBranch: (cwd, branch) =>
-          resolveBaseBranchForNoUpstream(cwd, branch, { allowRemoteOfCurrent: true }),
-        fileSystem,
-        path,
-      },
-      input,
-    );
-
   const fetchPullRequestBranch: GitCoreShape["fetchPullRequestBranch"] = Effect.fn(
     "fetchPullRequestBranch",
   )(function* (input) {
@@ -3717,7 +3721,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
 
   const removeWorktree: GitCoreShape["removeWorktree"] = Effect.fn("removeWorktree")(
     function* (input) {
-      // Resolve once so git and the Windows deletion act on the same folder (git also matches short names).
+      // Resolve once so git and the folder deletion act on the same folder (git also matches short names).
       const target = path.resolve(input.cwd, input.path);
       const args = ["worktree", "remove", ...(input.force ? ["--force"] : []), "--", target];
       yield* removeLinkedWorktree({
@@ -3727,8 +3731,8 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         force: input.force === true,
         platform,
         execute,
-        run: (runArgs) =>
-          executeGit("GitCore.removeWorktree", input.cwd, runArgs, {
+        run: (runArgs, runCwd) =>
+          executeGit("GitCore.removeWorktree", runCwd, runArgs, {
             timeoutMs: WORKTREE_REMOVE_TIMEOUT_MS,
             fallbackErrorMessage: "git worktree remove failed",
           }).pipe(Effect.asVoid),
@@ -3781,6 +3785,23 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
             timeoutMs: 10_000,
             fallbackErrorMessage: "git branch rename failed",
           },
+        ).pipe(
+          // Git exits non-zero after moving the ref when it cannot rewrite the locked config.
+          Effect.catch((error) =>
+            Effect.all(
+              [branchExists(input.cwd, input.oldBranch), branchExists(input.cwd, targetBranch)],
+              { concurrency: "unbounded" },
+            ).pipe(
+              Effect.orElseSucceed(() => [true, false] as const),
+              Effect.flatMap(([oldExists, newExists]) =>
+                !oldExists && newExists
+                  ? Effect.logWarning(
+                      "GitCore.renameBranch: renamed the branch but could not move its config entries",
+                    )
+                  : Effect.fail(error),
+              ),
+            ),
+          ),
         );
 
         return { branch: targetBranch };
@@ -3789,10 +3810,15 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
   });
 
   const createBranch: GitCoreShape["createBranch"] = (input) =>
-    executeGit("GitCore.createBranch", input.cwd, ["branch", "--", input.branch], {
-      timeoutMs: 10_000,
-      fallbackErrorMessage: "git branch create failed",
-    }).pipe(Effect.asVoid);
+    executeGit(
+      "GitCore.createBranch",
+      input.cwd,
+      ["branch", "--", input.branch, ...(input.startPoint ? [input.startPoint] : [])],
+      {
+        timeoutMs: 10_000,
+        fallbackErrorMessage: "git branch create failed",
+      },
+    ).pipe(Effect.asVoid);
 
   const checkoutBranch: GitCoreShape["checkoutBranch"] = Effect.fn("checkoutBranch")(
     function* (input) {
@@ -3839,12 +3865,29 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
           )
         : null;
 
+      // `--track <remote ref>` names the new branch by cutting at the first slash, which drops part
+      // of a remote name that contains one (`team/origin/feature` would become `origin/feature`).
+      const newTrackingBranch =
+        remoteExists && !localInputExists && !localTrackingBranch
+          ? yield* executeGit("GitCore.checkoutBranch.remoteNames", input.cwd, ["remote"], {
+              timeoutMs: 5_000,
+              allowNonZeroExit: true,
+            }).pipe(
+              Effect.map((result) => {
+                const remoteNames = result.code === 0 ? parseRemoteNames(result.stdout) : [];
+                return parseRemoteRefWithRemoteNames(input.branch, remoteNames)?.branchName ?? null;
+              }),
+            )
+          : null;
+
       // A local branch of the same name that does not track this remote branch makes `--track`
       // fail, which is intended: checking out the remote ref instead would silently detach HEAD.
       const checkoutArgs = localInputExists
         ? ["checkout", input.branch]
         : remoteExists && !localTrackingBranch
-          ? ["checkout", "--track", input.branch]
+          ? newTrackingBranch
+            ? ["checkout", "--track", "-b", newTrackingBranch, `refs/remotes/${input.branch}`]
+            : ["checkout", "--track", input.branch]
           : remoteExists && localTrackingBranch
             ? ["checkout", localTrackingBranch]
             : ["checkout", input.branch];
@@ -3852,7 +3895,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       yield* refuseOptionLikeRefName(
         "GitCore.checkoutBranch",
         input.cwd,
-        checkoutArgs.at(-1) ?? input.branch,
+        newTrackingBranch ?? checkoutArgs.at(-1) ?? input.branch,
         checkoutArgs,
       );
       // A trailing `--` keeps a name that is not a ref from becoming a path checkout that discards edits.
@@ -3901,7 +3944,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     filterIgnoredPaths,
     listBranches,
     createWorktree,
-    diffPreview,
     fetchPullRequestBranch,
     ensureRemote,
     fetchRemoteBranch,

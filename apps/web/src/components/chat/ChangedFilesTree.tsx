@@ -1,4 +1,4 @@
-import { type GitStatusResult, type TurnId } from "@piedpiper/contracts";
+import { type GitStatusResult } from "@piedpiper/contracts";
 import { QueryClientContext } from "@tanstack/react-query";
 import { type MouseEvent, memo, use, useState } from "react";
 import { type TurnDiffFileChange } from "../../types";
@@ -23,16 +23,13 @@ function useTurnDiffTree(files: ReadonlyArray<TurnDiffFileChange>) {
 }
 
 export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
-  turnId: TurnId;
   files: ReadonlyArray<TurnDiffFileChange>;
   allDirectoriesExpanded: boolean;
   resolvedTheme: "light" | "dark";
-  onOpenTurnDiff: (turnId: TurnId, filePath?: string) => void;
   /** Thread cwd; enables the right-click open/copy menu on file rows. */
   workspaceRoot?: string | undefined;
 }) {
-  const { files, allDirectoriesExpanded, onOpenTurnDiff, resolvedTheme, turnId, workspaceRoot } =
-    props;
+  const { files, allDirectoriesExpanded, resolvedTheme, workspaceRoot } = props;
   // Optional so the tree still renders without a provider (static markup tests).
   const queryClient = use(QueryClientContext);
   const { treeNodes, directoryPathsKey } = useTurnDiffTree(files);
@@ -122,12 +119,10 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
     }
 
     return (
-      <button
+      <div
         key={`file:${node.path}`}
-        type="button"
-        className="group flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1 pr-2 text-left hover:bg-background/80 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="group flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left hover:bg-background/80"
         style={{ paddingLeft: `${leftPadding}px` }}
-        onClick={() => onOpenTurnDiff(turnId, node.path)}
         onContextMenu={workspaceRoot ? (event) => openFileContextMenu(event, node.path) : undefined}
       >
         <span aria-hidden="true" className="size-3.5 shrink-0" />
@@ -146,7 +141,7 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
             <DiffStatLabel additions={node.stat.additions} deletions={node.stat.deletions} />
           </span>
         )}
-      </button>
+      </div>
     );
   };
 

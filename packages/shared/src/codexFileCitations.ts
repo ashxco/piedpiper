@@ -18,9 +18,34 @@ function citationLabel(path: string): string {
   return normalized.slice(normalized.lastIndexOf("/") + 1) || normalized || "File";
 }
 
+const FILE_URL_PATTERN = /^file:\//i;
+const SINGLE_SLASH_POSIX_PATH_PATTERN = /^\/(?!\/)/;
+const FILE_EXTENSION_PATTERN = /\.[A-Za-z0-9_-]+$/;
+
+function decodeFileUrl(path: string): string | null {
+  if (!FILE_URL_PATTERN.test(path)) return null;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+}
+
 // `%`, `#` and `?` would otherwise be read as an escape, a fragment or a query.
-function markdownDestinationPath(path: string): string {
-  return path.replaceAll("%", "%25").replaceAll("#", "%23").replaceAll("?", "%3F");
+function markdownDestinationPath(path: string, isEncoded: boolean): string {
+  // A file URL is already percent-encoded; escaping its `%` again would name a different file.
+  const destination = (isEncoded ? path : path.replaceAll("%", "%25"))
+    .replaceAll("#", "%23")
+    .replaceAll("?", "%3F");
+  // A citation always names a file, but the link heuristic reads an absolute path without an
+  // extension as a web link, so mark it. A URL parser would change `\` and drop tabs and newlines.
+  if (
+    SINGLE_SLASH_POSIX_PATH_PATTERN.test(path) &&
+    !FILE_EXTENSION_PATTERN.test(path.slice(path.lastIndexOf("/") + 1))
+  ) {
+    return `file://${destination.replace(/[\\\t\r\n]/g, (unit) => encodeURIComponent(unit))}`;
+  }
+  return destination;
 }
 
 /** The file link a `:codex-file-citation{path=... line_range_start=...}` directive stands for. */
@@ -31,17 +56,22 @@ export function resolveCodexFileCitationLink(
   if (!path) return null;
 
   const lineRangeStart = positiveInteger(attributes?.line_range_start);
-  const destinationPath = markdownDestinationPath(path);
+  const decodedFileUrl = decodeFileUrl(path);
+  const destinationPath = markdownDestinationPath(path, decodedFileUrl !== null);
   return {
     path,
     href: lineRangeStart === undefined ? destinationPath : `${destinationPath}#L${lineRangeStart}`,
-    label: citationLabel(path),
+    label: citationLabel(decodedFileUrl ?? path),
     ...(lineRangeStart === undefined ? {} : { lineRangeStart }),
   };
 }
 
+// Line breaks become entities: a blank line would end the link's paragraph.
 function markdownLabel(value: string): string {
-  return value.replace(/[\\[\]*_`<&]/g, "\\$&");
+  return value
+    .replace(/[\\[\]*_`~<&|$^]/g, "\\$&")
+    .replaceAll("\r", "&#13;")
+    .replaceAll("\n", "&#10;");
 }
 
 function markdownDestination(value: string): string {
@@ -50,6 +80,7 @@ function markdownDestination(value: string): string {
     .replaceAll("&", "%26")
     .replaceAll("<", "%3C")
     .replaceAll(">", "%3E")
+    .replaceAll("|", "%7C")
     .replaceAll("\r", "%0D")
     .replaceAll("\n", "%0A");
 }

@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ClaudeDescendantTracker,
   claudeDescendants,
+  claudeRowsWithMarker,
+  parseClaudeMarkedPids,
   claudeExitMessageWithStderr,
   parseClaudeProcessTable,
   claudeProcessGroupSpawnerFor,
@@ -16,6 +18,9 @@ import {
   redactClaudeStderr,
   signalClaudeProcessGroup,
 } from "./claudeProcessGroup.ts";
+
+/** Keeps a node process alive until it is killed. */
+const IDLE_SCRIPT = "setInterval(Boolean, 1000)";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -255,6 +260,78 @@ describe("ClaudeDescendantTracker", () => {
   });
 });
 
+describe("ClaudeDescendantTracker.startedSince", () => {
+  const at = (pid: number, ppid: number, second: number) => ({
+    pid,
+    ppid,
+    pgid: pid,
+    started: `Thu Nov 19 10:00:${String(second).padStart(2, "0")} 2026`,
+  });
+
+  it("lists what started no earlier than the CLI and is not in its tree", () => {
+    const tracker = new ClaudeDescendantTracker(10);
+    const cli = at(10, 1, 5);
+    // Nothing is known about the CLI's start until a table lists it.
+    expect(tracker.startedSince({ readId: 1, rows: [at(20, 1, 9)] })).toEqual([]);
+    tracker.record({ readId: 2, rows: [cli, at(11, 10, 6)] }, true);
+    const read = {
+      readId: 3,
+      rows: [cli, at(11, 10, 6), at(20, 1, 4), at(21, 1, 5), at(22, 1, 9)],
+    };
+    expect(tracker.startedSince(read).map((row) => row.pid)).toEqual([21, 22]);
+  });
+
+  it("falls back to the spawn time when no table listed the CLI, and returns it from stopLeftovers", () => {
+    const spawnedAtMs = Date.parse("Thu Nov 19 10:00:05 2026");
+    const tracker = new ClaudeDescendantTracker(10, spawnedAtMs);
+    const rows = [at(20, 1, 3), at(21, 1, 4), at(22, 1, 9), { ...at(23, 1, 9), started: "?" }];
+    // One second of slack: `lstart` has whole seconds.
+    expect(tracker.stopLeftovers({ readId: 1, rows }).map((row) => row.pid)).toEqual([21, 22]);
+  });
+});
+
+describe("claude CLI marker", () => {
+  it("reads the pids whose ps -E line carries the marker as a whole word", () => {
+    const marker = "PIEDPIPER_CLAUDE_CLI=abc";
+    const table = [
+      "  41 sleep 600 HOME=/Users/me PIEDPIPER_CLAUDE_CLI=abc PATH=/bin",
+      "  42 sleep 600 PIEDPIPER_CLAUDE_CLI=abcd",
+      "  43 echo PIEDPIPER_CLAUDE_CLI=other",
+      "",
+    ].join("\n");
+    expect([...parseClaudeMarkedPids(table, marker)]).toEqual([41]);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "finds a running process by the marker in its launch environment",
+    async () => {
+      const marker = `PIEDPIPER_CLAUDE_CLI=test-${process.pid}-${Date.now()}`;
+      const [name, value] = marker.split("=") as [string, string];
+      const spawn = (env: NodeJS.ProcessEnv) => {
+        // Not `sleep`: macOS hides the environment of Apple's own binaries.
+        const child = NodeChildProcess.spawn(process.execPath, ["-e", IDLE_SCRIPT], {
+          env,
+          stdio: "ignore",
+        });
+        cleanups.push(() => child.kill("SIGKILL"));
+        return { pid: child.pid!, ppid: process.pid, pgid: process.pid, started: "now" };
+      };
+      const marked = spawn({ ...process.env, [name]: value });
+      const unmarked = spawn({ ...process.env, [name]: `${value}-other` });
+      // `ps` and /proc show the environment only once the child has exec'd.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      // A process that has exited: `ps -p` then fails overall and still prints the others.
+      const exited = NodeChildProcess.spawnSync(process.execPath, [
+        "-e",
+        "process.stdout.write(String(process.pid))",
+      ]);
+      const gone = { pid: Number(exited.stdout), ppid: 1, pgid: 1, started: "now" };
+      expect(await claudeRowsWithMarker([unmarked, marked, gone], marker)).toEqual([marked]);
+      expect(await claudeRowsWithMarker([], marker)).toEqual([]);
+    },
+  );
+});
+
 describe("claudeProcessGroupSpawnerFor", () => {
   it("leaves spawning to the SDK on Windows", () => {
     expect(claudeProcessGroupSpawnerFor("win32")).toBeUndefined();
@@ -312,6 +389,37 @@ describe.skipIf(process.platform === "win32")("makeClaudeProcessGroupSpawner", (
 
     // The close path records the tree first, as the adapter does before closing the query.
     await refreshDescendants?.();
+    child.stdin?.end();
+    await alive.stopped;
+  });
+
+  // A Bash call's shell leads its own group and exits at once, so its `nohup … &` job is
+  // re-parented, in the dead shell's group, before a poll records it.
+  it("stops a job the CLI detached before a poll saw it once the CLI exits", async () => {
+    const { cli, dir } = fakeClaudeCli(
+      [
+        'dir=$(dirname "$0")',
+        // Not `sleep`: macOS hides the environment of Apple's own binaries, and with it the marker.
+        `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '"$2" -e "$3" > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir" '${process.execPath}' '${IDLE_SCRIPT}'`,
+        "cat > /dev/null",
+      ].join("\n"),
+    );
+    cleanups.push(() => {
+      try {
+        process.kill(Number(NodeFS.readFileSync(NodePath.join(dir, "leftover.pid"), "utf8")));
+      } catch {}
+    });
+    const alive = watchAlive(dir);
+    const child = makeClaudeProcessGroupSpawner()({
+      command: cli,
+      args: [],
+      cwd: dir,
+      env: process.env,
+      signal: new AbortController().signal,
+    }) as unknown as NodeChildProcess.ChildProcess;
+    cleanups.push(() => signalClaudeProcessGroup(child.pid, "SIGKILL"));
+    await alive.started;
+
     child.stdin?.end();
     await alive.stopped;
   });

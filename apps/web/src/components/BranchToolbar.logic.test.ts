@@ -89,6 +89,25 @@ describe("resolveBranchToolbarValue", () => {
   });
 });
 
+describe("resolveBranchToolbarValue with a detached or unknown checkout", () => {
+  it.each([
+    ["the checkout's branch", "local", null, "feature", "feature"],
+    ["no branch on a detached HEAD", "local", null, null, null],
+    ["the thread's branch until status loads", "local", null, undefined, "main"],
+    ["no branch on a detached worktree", "worktree", "/repo-wt", null, null],
+    ["the new worktree's base, not the checkout's", "worktree", null, null, "main"],
+  ] as const)("shows %s", (_label, envMode, activeWorktreePath, currentGitBranch, expected) => {
+    expect(
+      resolveBranchToolbarValue({
+        envMode,
+        activeWorktreePath,
+        activeThreadBranch: "main",
+        currentGitBranch,
+      }),
+    ).toBe(expected);
+  });
+});
+
 describe("deriveLocalBranchNameFromRemoteRef", () => {
   it("strips the remote prefix from a remote ref", () => {
     expect(deriveLocalBranchNameFromRemoteRef("origin/feature/demo")).toBe("feature/demo");
@@ -97,6 +116,12 @@ describe("deriveLocalBranchNameFromRemoteRef", () => {
   it("supports remote names that contain slashes", () => {
     expect(deriveLocalBranchNameFromRemoteRef("my-org/upstream/feature/demo")).toBe(
       "upstream/feature/demo",
+    );
+  });
+
+  it("strips the whole remote name when it is known", () => {
+    expect(deriveLocalBranchNameFromRemoteRef("team/origin/feature", "team/origin")).toBe(
+      "feature",
     );
   });
 
@@ -484,6 +509,21 @@ describe("shouldIncludeBranchPickerItem", () => {
         checkoutPullRequestItemValue: "__checkout_pull_request__:1359",
       }),
     ).toBe(false);
+  });
+});
+
+describe("shouldIncludeBranchPickerItem with a Greek query", () => {
+  it("matches a Greek branch when the lowercased query ends in final sigma", () => {
+    for (const normalizedQuery of ["feature/ΟΣ".toLowerCase(), "feature/οσ"]) {
+      expect(
+        shouldIncludeBranchPickerItem({
+          itemValue: "feature/ΟΣΑ",
+          normalizedQuery,
+          createBranchItemValue: null,
+          checkoutPullRequestItemValue: null,
+        }),
+      ).toBe(true);
+    }
   });
 });
 

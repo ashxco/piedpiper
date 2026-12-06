@@ -25,6 +25,11 @@ function isPreciseWheel(event: WheelEvent): boolean {
   );
 }
 
+// Shift-wheel scrolls sideways; trackpads can add vertical noise to a horizontal swipe.
+function isHorizontalWheel(event: Pick<WheelEvent, "deltaX" | "deltaY" | "shiftKey">): boolean {
+  return event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+}
+
 function wheelDistancePx(event: WheelEvent, timeline: HTMLElement): number {
   if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * LINE_HEIGHT_PX;
   if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * timeline.clientHeight;
@@ -99,6 +104,7 @@ export function forwardWheelToTimeline(
   onLeaveBottom?: () => void,
 ): void {
   if (event.defaultPrevented || event.ctrlKey || event.deltaY === 0) return;
+  if (isHorizontalWheel(event)) return;
   const distance = wheelDistancePx(event, timeline);
   if (isPreciseWheel(event) || getSmoothScrollBehavior() === "auto") {
     stopTimelineWheelGlide(timeline);

@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { undoLatestThreadAction } from "../components/sidebar/threadUndo";
 import { toastManager } from "../components/ui/toast";
 import { ThreadId } from "@piedpiper/contracts";
+import type { Thread } from "../types";
 import { useUiStateStore } from "../uiStateStore";
 import {
   archiveThreadWithUndo,
   navigateAfterThreadDeletion,
+  orphanedWorktreePathAfterDelete,
   readThreadRouteSnapshot,
   shouldLeaveDeletedThread,
   shouldLeaveRemovedThread,
@@ -264,5 +266,47 @@ describe("shouldLeaveDeletedThread", () => {
         after: routeTo(null),
       }),
     ).toBe(false);
+  });
+});
+
+describe("orphanedWorktreePathAfterDelete", () => {
+  const thread = (id: string, worktreePath: string | null) =>
+    ({ id: ThreadId.makeUnsafe(id), worktreePath }) as Thread;
+  const deletedThread = thread("thread-deleted", "/repo/.worktrees/feature");
+
+  it("still removes the worktree when no remaining thread uses it", () => {
+    expect(
+      orphanedWorktreePathAfterDelete({
+        deletedThread,
+        currentThreads: [
+          thread("thread-other", "/repo/.worktrees/other"),
+          thread("thread-main", null),
+        ],
+      }),
+    ).toBe("/repo/.worktrees/feature");
+    // A slow store may still list the deleted thread; it must not count as a second user.
+    expect(
+      orphanedWorktreePathAfterDelete({ deletedThread, currentThreads: [deletedThread] }),
+    ).toBe("/repo/.worktrees/feature");
+  });
+
+  it("keeps a worktree another thread started using while the confirmation was open", () => {
+    expect(
+      orphanedWorktreePathAfterDelete({
+        deletedThread,
+        currentThreads: [thread("thread-joined", "/repo/.worktrees/feature/")],
+      }),
+    ).toBeNull();
+  });
+
+  it("does not count batch mates that were already deleted", () => {
+    const mate = thread("thread-mate", "/repo/.worktrees/feature");
+    expect(
+      orphanedWorktreePathAfterDelete({
+        deletedThread,
+        currentThreads: [mate],
+        deletedThreadIds: new Set([mate.id]),
+      }),
+    ).toBe("/repo/.worktrees/feature");
   });
 });

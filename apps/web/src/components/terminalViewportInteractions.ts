@@ -5,6 +5,7 @@ import type { NativeApi } from "@piedpiper/contracts";
 import { openInPreferredEditor } from "../editorPreferences";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { readTextFromClipboard } from "~/lib/terminalClipboard";
+import { terminalSelectionLineRange } from "~/lib/terminalSelectionLineRange";
 import {
   createTerminalPathKindCache,
   filterExistingTerminalPathLinks,
@@ -127,9 +128,10 @@ export function bindTerminalInteractions(
     if (!selectionPosition || normalizedText.length === 0) {
       return null;
     }
-    const lineStart = selectionPosition.start.y + 1;
-    const lineCount = normalizedText.split("\n").length;
-    const lineEnd = Math.max(lineStart, lineStart + lineCount - 1);
+    const { lineStart, lineEnd } = terminalSelectionLineRange(
+      selectionPosition.start.y,
+      selectionText,
+    );
     const bounds = mountElement.getBoundingClientRect();
     const selectionRect = getTerminalSelectionRect(mountElement);
     const position = resolveTerminalSelectionActionPosition({
@@ -414,8 +416,35 @@ export function bindTerminalInteractions(
         deliverLinks(links);
         return;
       }
-      void filterExistingTerminalPathLinks(links, getLinkPath, terminalPathKindCache).then(
-        deliverLinks,
+      // Grep's `./a.js:12:text` is not a file as a whole; its `./a.js:12` is linked instead.
+      const getFallbackLink = ({ match }: (typeof links)[number]) => {
+        if (match.kind === "url" || !match.fallback) return null;
+        const fallbackMatch = {
+          kind: match.kind,
+          text: match.fallback.text,
+          start: match.start,
+          end: match.fallback.end,
+        };
+        return {
+          link: {
+            match: fallbackMatch,
+            range: resolveWrappedTerminalLinkRange(wrappedLine, fallbackMatch),
+          },
+          path: resolvePathLinkTarget(fallbackMatch.text, cwd),
+        };
+      };
+      void filterExistingTerminalPathLinks(
+        links,
+        getLinkPath,
+        terminalPathKindCache,
+        getFallbackLink,
+      ).then((existing) =>
+        deliverLinks(
+          // A shortened fallback can end before this row of a wrapped line.
+          existing.filter(({ range }) =>
+            wrappedTerminalLinkRangeIntersectsBufferLine(range, bufferLineNumber),
+          ),
+        ),
       );
     },
   });

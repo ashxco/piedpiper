@@ -1,3 +1,4 @@
+import { sliceSurrogateSafe } from "@piedpiper/shared/String";
 import { Cause, Exit } from "effect";
 
 export type MetricAttributeValue = string;
@@ -135,7 +136,7 @@ function truncateNestedValue(value: unknown): unknown {
   if (typeof value === "string") {
     return value.length <= TRACE_ATTRIBUTE_MAX_LENGTH
       ? value
-      : `${value.slice(0, TRACE_ATTRIBUTE_MAX_LENGTH)}${TRACE_ATTRIBUTE_TRUNCATION_SUFFIX}`;
+      : `${sliceSurrogateSafe(value, TRACE_ATTRIBUTE_MAX_LENGTH)}${TRACE_ATTRIBUTE_TRUNCATION_SUFFIX}`;
   }
   if (Array.isArray(value)) {
     const truncated = value.map(truncateNestedValue);
@@ -166,7 +167,7 @@ export function truncateTraceAttributes(attributes: TraceAttributes): TraceAttri
       typeof value === "string" && ALWAYS_TRUNCATED_TRACE_ATTRIBUTES.has(key)
         ? value.length <= TRACE_ATTRIBUTE_TRUNCATED_LENGTH
           ? value
-          : `${value.slice(0, TRACE_ATTRIBUTE_TRUNCATED_LENGTH)}${TRACE_ATTRIBUTE_TRUNCATION_SUFFIX}`
+          : `${sliceSurrogateSafe(value, TRACE_ATTRIBUTE_TRUNCATED_LENGTH)}${TRACE_ATTRIBUTE_TRUNCATION_SUFFIX}`
         : truncateNestedValue(value);
     if (next === value) continue;
     truncated ??= { ...attributes };

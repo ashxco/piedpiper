@@ -1165,6 +1165,38 @@ describe("ProviderCommandReactor", () => {
     expect(settled[0]).toMatchObject({ outcome: "failed", detail: "model unavailable" });
   });
 
+  it("cuts a long failure message without splitting an emoji", async () => {
+    const harness = await createHarness();
+    await startTitledTurn(harness);
+    harness.generateThreadTitle.mockReturnValue(Effect.die(new Error(`${"a".repeat(499)}😀 tail`)));
+
+    await regenerateTitle(harness, "cmd-title-settle-emoji");
+
+    const settled = await waitForSettledTitleRegeneration(harness);
+    expect(settled[0]).toMatchObject({ outcome: "failed", detail: "a".repeat(499) });
+  });
+
+  it("does not retry a title the provider refused", async () => {
+    const harness = await createHarness();
+    await startTitledTurn(harness);
+    harness.generateThreadTitle.mockClear();
+    harness.generateThreadTitle.mockReturnValue(
+      Effect.fail(
+        new TextGenerationError({
+          operation: "generateThreadTitle",
+          detail: "Codex CLI command failed: ERROR: unexpected status 403 Forbidden",
+        }),
+      ),
+    );
+
+    await regenerateTitle(harness, "cmd-title-settle-refused");
+
+    // Well inside the 2s first backoff a retry would wait through.
+    const settled = await waitForSettledTitleRegeneration(harness);
+    expect(settled.map((payload) => payload.outcome)).toEqual(["failed"]);
+    expect(harness.generateThreadTitle).toHaveBeenCalledTimes(1);
+  });
+
   it("settles a run once and not for a duplicate request skipped while it was in flight", async () => {
     const harness = await createHarness();
     await startTitledTurn(harness);

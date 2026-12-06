@@ -58,7 +58,6 @@ import { AppearanceSettingsSection } from "./AppearanceSettingsSection";
 import { ChatSettingsSection } from "./ChatSettingsSection";
 import { CustomModelDetailsDialog } from "./CustomModelDetailsDialog";
 import { removeCustomModelEntry, saveCustomModelEntry } from "./customModelDetailsLogic";
-import { DiffSettingsSection } from "./DiffSettingsSection";
 import { GitSettingsSection } from "./GitSettingsSection";
 import { describeModelCapabilities, shouldFlagMissingReasoning } from "./modelCapabilityLabels";
 import { ProviderChecksSettingsRows } from "./ProviderChecksSettingsRows";
@@ -885,8 +884,6 @@ export function GeneralSettingsPanel() {
       <ChatSettingsSection />
 
       <AppearanceSettingsSection />
-
-      <DiffSettingsSection />
 
       <GitSettingsSection />
 

@@ -437,6 +437,7 @@ it.layer(NodeServices.layer)("file-manager reveal", (it) => {
       assert.deepEqual(yield* reveal("/tmp/ws/src/a.ts:12:3", "darwin"), {
         command: "open",
         args: ["-R", "/tmp/ws/src/a.ts"],
+        waitForExit: true,
       });
       const windows = yield* reveal("C:/ws dir/src/a.ts:12", "win32");
       assert.deepEqual(windows.fallback, {
@@ -610,6 +611,34 @@ it.layer(NodeServices.layer)("launchDetached", (it) => {
         args: [],
       }).pipe(Effect.result);
       assert.equal(result._tag, "Failure");
+    }),
+  );
+
+  it.effect("reports a non-zero exit when the launch waits for it", () =>
+    Effect.gen(function* () {
+      const failed = yield* launchDetached({
+        command: process.execPath,
+        args: ["-e", "process.exit(1)"],
+        waitForExit: true,
+      }).pipe(Effect.result);
+      assert.equal(failed._tag, "Failure");
+      if (failed._tag === "Failure") {
+        assert.include(failed.failure.message, "exited with status 1");
+      }
+
+      const succeeded = yield* launchDetached({
+        command: process.execPath,
+        args: ["-e", "process.exit(0)"],
+        waitForExit: true,
+      }).pipe(Effect.result);
+      assertSuccess(succeeded, undefined);
+
+      // Without the flag the launch resolves on spawn, whatever the child later exits with.
+      const detached = yield* launchDetached({
+        command: process.execPath,
+        args: ["-e", "process.exit(1)"],
+      }).pipe(Effect.result);
+      assertSuccess(detached, undefined);
     }),
   );
 
@@ -913,6 +942,24 @@ it.layer(NodeServices.layer)("isCommandAvailable", (it) => {
         isCommandAvailable("my.tool", { platform: "win32", env }),
       );
       assert.equal(result, true);
+    }),
+  );
+
+  it.effect.skipIf(windowsHost)("finds a POSIX executable with a backslash in its name", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "piedpiper-open-test-" });
+      const name = "odd\\tool";
+      yield* fs.writeFileString(path.join(dir, name), "#!/bin/sh\n");
+      yield* fs.chmod(path.join(dir, name), 0o755);
+      const env = { PATH: dir } satisfies NodeJS.ProcessEnv;
+      assert.isTrue(
+        yield* Effect.promise(() => isCommandAvailable(name, { platform: "linux", env })),
+      );
+      assert.isFalse(
+        yield* Effect.promise(() => isCommandAvailable(name, { platform: "win32", env })),
+      );
     }),
   );
 
@@ -1363,6 +1410,72 @@ describe("editor install locations", () => {
     });
   });
 
+  it.skipIf(windowsHost)("opens the macOS Kiro launcher on PATH without ide", async () => {
+    const { mkdir, symlink } = await import("node:fs/promises");
+    const home = await makeTempDir();
+    const binDir = "Applications/Kiro.app/Contents/Resources/app/bin";
+    const bundled = await makeExecutable(home, `${binDir}/kiro`);
+    const code = await makeExecutable(home, `${binDir}/code`);
+    const cli = await makeExecutable(home, "cli/kiro");
+    // Homebrew links its kiro command to the bundle's `code` shim.
+    await mkdir(`${home}/brew`);
+    await symlink(code, `${home}/brew/kiro`);
+    const launch = (PATH: string) =>
+      launchFor("/ws/a.ts:3", "kiro", "darwin", {
+        env: { HOME: home, PATH },
+        systemRoot: `${home}/system`,
+      });
+
+    const open = ["--goto", "/ws/a.ts:3"];
+    assert.deepEqual(await launch(`${home}/empty`), { command: bundled, args: open });
+    assert.deepEqual(await launch(`${home}/${binDir}`), { command: bundled, args: open });
+    assert.deepEqual(await launch(`${home}/brew`), { command: `${home}/brew/kiro`, args: open });
+    assert.deepEqual(await launch(`${home}/cli`), { command: cli, args: ["ide", ...open] });
+  });
+
+  it.skipIf(windowsHost)("opens the Linux and Windows Kiro IDE launchers without ide", async () => {
+    const { mkdir, symlink } = await import("node:fs/promises");
+    const home = await makeTempDir();
+    const linux = await makeExecutable(home, "opt/kiro/bin/kiro");
+    const win32 = await makeExecutable(home, "Kiro/bin/kiro.cmd");
+    const router = await makeExecutable(home, "r/kiro");
+    const routerCmd = await makeExecutable(home, "r/kiro.cmd");
+    for (const dir of ["opt/kiro/resources/app", "Kiro/resources/app", "usr/bin", "empty"]) {
+      await mkdir(`${home}/${dir}`, { recursive: true });
+    }
+    await symlink(linux, `${home}/usr/bin/kiro`);
+    const kiro = EDITORS.find((editor) => editor.id === "kiro")!;
+    const resolve = (platform: NodeJS.Platform, PATH: string) =>
+      resolveEditorCommand(kiro, {
+        platform,
+        env: { HOME: home, PATH, PATHEXT: ".CMD" },
+        systemRoot: `${home}/system`,
+      });
+
+    assert.deepEqual(await resolve("linux", `${home}/usr/bin`), {
+      command: `${home}/usr/bin/kiro`,
+      baseArgs: [],
+    });
+    await mkdir(`${home}/.local/bin`, { recursive: true });
+    await symlink(linux, `${home}/.local/bin/kiro`);
+    assert.deepEqual(await resolve("linux", `${home}/empty`), {
+      command: `${home}/.local/bin/kiro`,
+      baseArgs: [],
+    });
+    // A case-insensitive host file system may answer for the `.CMD` spelling first.
+    const lowered = (found: Awaited<ReturnType<typeof resolve>>) =>
+      found && { ...found, command: found.command.toLowerCase() };
+    assert.deepEqual(lowered(await resolve("win32", `${home}/Kiro/bin`)), {
+      command: win32.toLowerCase(),
+      baseArgs: [],
+    });
+    assert.deepEqual(await resolve("linux", `${home}/r`), { command: router, baseArgs: ["ide"] });
+    assert.deepEqual(lowered(await resolve("win32", `${home}/r`)), {
+      command: routerCmd.toLowerCase(),
+      baseArgs: ["ide"],
+    });
+  });
+
   it.skipIf(windowsHost)("does not report the agy CLI as the Antigravity IDE", async () => {
     const home = await makeTempDir();
     await makeExecutable(home, ".local/bin/agy");
@@ -1603,9 +1716,10 @@ describe("Linux file manager", () => {
       readonly command: string;
       readonly args: ReadonlyArray<string>;
       readonly timeoutMs: number;
+      readonly env: NodeJS.ProcessEnv;
     }> = [];
-    const runProbe: LinuxProbeRunner = async (command, args, { timeoutMs }) => {
-      calls.push({ command, args, timeoutMs });
+    const runProbe: LinuxProbeRunner = async (command, args, { timeoutMs, env }) => {
+      calls.push({ command, args, timeoutMs, env });
       return result;
     };
     return { calls, runProbe };
@@ -1733,6 +1847,9 @@ describe("Linux file manager", () => {
         assert.isTrue(await fileManagerListed({ PATH, DISPLAY: ":0" }, handler.runProbe));
         assert.deepEqual(handler.calls[0]?.args, ["query", "default", "inode/directory"]);
         assert.equal(handler.calls[0]?.timeoutMs, 2_000);
+        // xdg-mime must not reach the X server: on-demand Xwayland would start for the probe.
+        assert.isUndefined(handler.calls[0]?.env.DISPLAY);
+        assert.equal(handler.calls[0]?.env.PATH, PATH);
         assert.isTrue(
           await fileManagerListed({ PATH, WAYLAND_DISPLAY: "wayland-0" }, handler.runProbe),
         );

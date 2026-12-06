@@ -1467,41 +1467,6 @@ it.layer(TestLayer)("CheckpointStoreLive", (it) => {
         const patch = yield* checkpointStore.diffCheckpoints({ ...refs, maxOutputBytes: 100 });
         expect(Buffer.byteLength(patch)).toBe(100);
         expect(patch).not.toContain(CHECKPOINT_PATCH_TRUNCATED_MARKER);
-        const cut = yield* checkpointStore.diffCheckpointPatch({ ...refs, maxOutputBytes: 100 });
-        expect(cut).toEqual({ patch, truncated: true });
-      }),
-    );
-
-    it.effect("reports truncation from git's raw byte count, not the decoded text", () =>
-      Effect.gen(function* () {
-        const tmp = yield* makeTmpDir();
-        yield* initRepoWithCommit(tmp);
-        const fileSystem = yield* FileSystem.FileSystem;
-        const checkpointStore = yield* CheckpointStore;
-        const threadId = ThreadId.makeUnsafe("thread-checkpoint-latin1-limit");
-        const refs = {
-          cwd: tmp,
-          fromCheckpointRef: checkpointRefForThreadTurn(threadId, 0),
-          toCheckpointRef: checkpointRefForThreadTurn(threadId, 1),
-        };
-        yield* checkpointStore.captureCheckpoint({
-          cwd: tmp,
-          checkpointRef: refs.fromCheckpointRef,
-        });
-        // Latin-1 "é" bytes are invalid UTF-8; each decodes to a 3-byte U+FFFD.
-        yield* fileSystem.writeFile(
-          path.join(tmp, "latin1.txt"),
-          new Uint8Array([...Array.from({ length: 1_000 }, () => 0xe9), 0x0a]),
-        );
-        yield* checkpointStore.captureCheckpoint({ cwd: tmp, checkpointRef: refs.toCheckpointRef });
-
-        const result = yield* checkpointStore.diffCheckpointPatch({
-          ...refs,
-          maxOutputBytes: 2_000,
-        });
-        expect(result.truncated).toBe(false);
-        expect(Buffer.byteLength(result.patch)).toBeGreaterThan(2_000);
-        expect(result.patch).toContain("+++ b/latin1.txt");
       }),
     );
   });
@@ -1676,6 +1641,101 @@ it.layer(TestLayer)("CheckpointStoreLive", (it) => {
         expect(yield* checkpointStore.listAuthoredPaths(refs)).toEqual(
           new Set(["local.txt", "own.txt"]),
         );
+      }),
+    );
+
+    it.effect("reads only the reflogs of refs that hold the turn's commits", () =>
+      Effect.gen(function* () {
+        const root = yield* makeTmpDir();
+        const fileSystem = yield* FileSystem.FileSystem;
+        const core = yield* GitCore;
+        const upstream = path.join(root, "upstream");
+        const primary = path.join(root, "primary");
+        const cwd = path.join(root, "turn");
+        yield* fileSystem.makeDirectory(upstream);
+        yield* initRepoWithCommit(upstream);
+        yield* git(root, ["clone", upstream, primary]);
+        yield* git(primary, ["config", "user.email", "test@test.com"]);
+        yield* git(primary, ["config", "user.name", "Test"]);
+        yield* git(primary, ["worktree", "add", cwd, "-b", "turn"]);
+        const checkpointStore = yield* CheckpointStore;
+        const refs = refsFor(cwd, "thread-authored-ref-scope", 0);
+        yield* checkpointStore.captureCheckpoint({ cwd, checkpointRef: refs.fromCheckpointRef });
+
+        const commitFile = (repo: string, file: string) =>
+          Effect.gen(function* () {
+            yield* writeTextFile(path.join(repo, file), `${file}\n`);
+            yield* git(repo, ["add", "."]);
+            yield* git(repo, ["commit", "-m", file]);
+          });
+
+        // Refs updated during the turn that hold none of its commits.
+        const base = yield* git(cwd, ["rev-parse", "HEAD"]);
+        const unrelated = Array.from({ length: 50 }, (_, index) => [
+          `create refs/remotes/origin/unrelated-${index} ${base}`,
+          `create refs/heads/unrelated-${index} ${base}`,
+        ]).flat();
+        yield* core.execute({
+          operation: "CheckpointStore.test.git",
+          cwd,
+          args: ["update-ref", "--create-reflog", "-m", "fetch origin: storing head", "--stdin"],
+          stdin: `${unrelated.join("\n")}\n`,
+        });
+
+        // Fetched and fast-forwarded: imported.
+        yield* git(upstream, ["checkout", "-b", "release"]);
+        yield* commitFile(upstream, "fetched.txt");
+        // Made in another worktree that then moved on, pushed, and fetched back: local.
+        yield* git(primary, ["checkout", "--detach"]);
+        yield* commitFile(primary, "own.txt");
+        yield* git(primary, ["push", "origin", "HEAD:refs/heads/pushed"]);
+        yield* git(primary, ["checkout", "-"]);
+        yield* git(upstream, ["merge", "pushed", "--no-edit"]);
+        yield* git(upstream, ["checkout", "-b", "feature"]);
+        yield* commitFile(upstream, "picked.txt");
+        yield* git(cwd, ["fetch", "origin"]);
+        yield* git(cwd, ["merge", "--ff-only", "origin/release"]);
+        // Cherry-picked from a fetched branch: a new local commit.
+        yield* git(cwd, ["cherry-pick", "origin/feature"]);
+        yield* commitFile(cwd, "local.txt");
+        yield* git(cwd, ["push", "origin", "HEAD:refs/heads/mirror"]);
+        yield* checkpointStore.captureCheckpoint({ cwd, checkpointRef: refs.toCheckpointRef });
+
+        const reflogWalks: Array<{ args: ReadonlyArray<string>; refs: ReadonlyArray<string> }> = [];
+        const authored = yield* CheckpointStore.asEffect().pipe(
+          Effect.flatMap((store) => store.listAuthoredPaths(refs)),
+          Effect.provide(
+            Layer.fresh(CheckpointStoreLive).pipe(
+              Layer.provide(
+                Layer.succeed(GitCore, {
+                  ...core,
+                  execute: (input) => {
+                    if (input.args.includes("--walk-reflogs")) {
+                      reflogWalks.push({
+                        args: input.args,
+                        refs: (input.stdin ?? "").split("\n"),
+                      });
+                    }
+                    return core.execute(input);
+                  },
+                }),
+              ),
+              Layer.provide(NodeServices.layer),
+            ),
+          ),
+        );
+
+        expect(authored).toEqual(new Set(["own.txt", "picked.txt", "local.txt"]));
+        expect(reflogWalks.length).toBeGreaterThan(0);
+        for (const { args, refs: walkedRefs } of reflogWalks) {
+          // Refs come only from the explicit list; --all is limited to worktree HEADs.
+          const selectors = args.filter((arg) =>
+            /^--(?:all|branches|remotes|glob|tags)\b/.test(arg),
+          );
+          expect(selectors).toEqual(args.includes("--all") ? ["--all"] : []);
+          if (args.includes("--all")) expect(args).toContain("--exclude=refs/*");
+          for (const ref of walkedRefs) expect(ref).not.toContain("unrelated");
+        }
       }),
     );
 

@@ -16,6 +16,7 @@ import {
   type ThreadTitleRegenerationOutcome,
   type ProviderSession,
   type RuntimeMode,
+  TextGenerationError,
   type TurnId,
 } from "@piedpiper/contracts";
 import {
@@ -35,6 +36,7 @@ import { access } from "node:fs/promises";
 import { makeDrainableWorker } from "@piedpiper/shared/DrainableWorker";
 import { stripImageOnlyBootstrapPrompt } from "@piedpiper/shared/imageOnlyBootstrapPrompt";
 import { isTemporaryWorktreeBranch } from "@piedpiper/shared/git";
+import { sliceSurrogateSafe } from "@piedpiper/shared/String";
 
 import { resolveThreadWorkspaceCwd } from "../../checkpointing/Utils.ts";
 import {
@@ -115,11 +117,25 @@ const THREAD_TITLE_REGENERATION_DETAIL_MAX_CHARS = 500;
 // The settled event is persisted and shown in a toast, so it gets the message and no stack trace.
 function titleRegenerationFailureDetail(cause: Cause.Cause<unknown>): { detail?: string } {
   const error = Cause.squash(cause);
-  const detail = (error instanceof Error ? error.message : String(error))
-    .slice(0, THREAD_TITLE_REGENERATION_DETAIL_MAX_CHARS)
-    .trim();
+  const detail = sliceSurrogateSafe(
+    error instanceof Error ? error.message : String(error),
+    THREAD_TITLE_REGENERATION_DETAIL_MAX_CHARS,
+  ).trim();
   return detail.length > 0 ? { detail } : {};
 }
+
+// An auth, permission or quota refusal fails the same way on every attempt.
+const TITLE_PROVIDER_REFUSAL = /\b(?:40[13]|forbidden|unauthori[sz]ed|quota|usage limit)\b/iu;
+const isTextGenerationError = Schema.is(TextGenerationError);
+
+const isRetryableTitleFailure = (error: unknown): boolean =>
+  !(isTextGenerationError(error) && TITLE_PROVIDER_REFUSAL.test(error.detail));
+
+const THREAD_TITLE_RETRY = {
+  times: 2,
+  schedule: Schedule.exponential("2 seconds"),
+  while: isRetryableTitleFailure,
+};
 
 // Local to regeneration: a removed worktree must fail a turn start, but a title needs no worktree.
 export const resolveTitleRegenerationCwd = Effect.fn("resolveTitleRegenerationCwd")(
@@ -803,7 +819,7 @@ const makeWithOptions = (options: ProviderCommandReactorOptions = {}) =>
               ...(projectTitle ? { projectTitle } : {}),
               modelSelection,
             })
-            .pipe(Effect.retry({ times: 2, schedule: Schedule.exponential("2 seconds") }));
+            .pipe(Effect.retry(THREAD_TITLE_RETRY));
           if (!generated) return;
 
           const thread = yield* resolveThread(input.threadId);
@@ -881,7 +897,7 @@ const makeWithOptions = (options: ProviderCommandReactorOptions = {}) =>
             ...(projectTitle ? { projectTitle } : {}),
             modelSelection,
           })
-          .pipe(Effect.retry({ times: 2, schedule: Schedule.exponential("2 seconds") }));
+          .pipe(Effect.retry(THREAD_TITLE_RETRY));
         if (!generated) return titleRegenerationResult("empty");
         if (generated.title === previousTitle) {
           return titleRegenerationResult("unchanged");

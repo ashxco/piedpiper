@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { GitCommandError, type GitBranch } from "@piedpiper/contracts";
-import { sanitizeBranchFragment } from "@piedpiper/shared/git";
+import { foldRefSearchText, sanitizeBranchFragment } from "@piedpiper/shared/git";
 import { Schema } from "effect";
 
 import { gitConfigEnv } from "../gitConfigEnv.ts";
@@ -321,8 +321,8 @@ export function filterBranchesForListQuery(
     return branches;
   }
 
-  const normalizedQuery = query.toLowerCase();
-  return branches.filter((branch) => branch.name.toLowerCase().includes(normalizedQuery));
+  const normalizedQuery = foldRefSearchText(query);
+  return branches.filter((branch) => foldRefSearchText(branch.name).includes(normalizedQuery));
 }
 
 export function paginateBranches(input: {

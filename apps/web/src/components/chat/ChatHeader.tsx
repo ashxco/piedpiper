@@ -1,47 +1,32 @@
-import { type EditorId, type ResolvedKeybindingsConfig, type ThreadId } from "@piedpiper/contracts";
+import { type ThreadId } from "@piedpiper/contracts";
 import {
-  Suspense,
-  lazy,
   memo,
   useCallback,
   useEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { isElectron } from "../../env";
 import { newCommandId } from "../../lib/utils";
 import { readNativeApi } from "../../nativeApi";
 import { useStore } from "../../store";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "../../hooks/useThreadActionMenu";
-const GitActionsControl = lazy(() => import("../GitActionsControl"));
-import { ChevronDownIcon, DiffIcon, TerminalSquareIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { Badge } from "../ui/badge";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { Toggle } from "../ui/toggle";
 import { SidebarTrigger, useSidebar } from "../ui/sidebar";
 import { useElectronHeaderInsetPx } from "../../hooks/useElectronHeaderInset";
 import { isImeComposingKeyboardEvent } from "~/lib/imeComposition";
 import { textDirection } from "~/markdown-text-direction";
-import { OpenInPicker } from "./OpenInPicker";
 
 interface ChatHeaderProps {
   activeThreadId: ThreadId;
   activeThreadTitle: string;
   activeProjectName: string | undefined;
   isGitRepo: boolean;
-  openInCwd: string | null;
-  keybindings: ResolvedKeybindingsConfig;
-  availableEditors: ReadonlyArray<EditorId>;
-  terminalAvailable: boolean;
-  terminalOpen: boolean;
-  terminalToggleShortcutLabel: string | null;
-  diffToggleShortcutLabel: string | null;
-  gitCwd: string | null;
-  diffOpen: boolean;
-  onToggleTerminal: () => void;
-  onToggleDiff: () => void;
   /** Local draft threads have no server thread to rename yet. */
   canRename?: boolean;
 }
@@ -93,6 +78,7 @@ function ChatHeaderTitle({
   draft,
   onDraftChange,
   onFinishRename,
+  titleButtonRef,
   onTitleClick,
   onTitleDoubleClick,
   onTitleBlur,
@@ -101,7 +87,9 @@ function ChatHeaderTitle({
   canRename: boolean;
   draft: string | null;
   onDraftChange: (draft: string) => void;
-  onFinishRename: (commit: boolean) => void;
+  /** `fromKeyboard` hands focus back to the title, which a blur must not do. */
+  onFinishRename: (commit: boolean, fromKeyboard?: boolean) => void;
+  titleButtonRef: RefObject<HTMLButtonElement | null>;
   onTitleClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onTitleDoubleClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onTitleBlur: () => void;
@@ -124,10 +112,10 @@ function ChatHeaderTitle({
           if (isImeComposingKeyboardEvent(event.nativeEvent)) return;
           if (event.key === "Enter") {
             event.preventDefault();
-            onFinishRename(true);
+            onFinishRename(true, true);
           } else if (event.key === "Escape") {
             event.preventDefault();
-            onFinishRename(false);
+            onFinishRename(false, true);
           }
         }}
         onBlur={() => onFinishRename(true)}
@@ -150,6 +138,7 @@ function ChatHeaderTitle({
   // Sized to its content (no flex-1) so the rest of the header stays a window drag area.
   return (
     <button
+      ref={titleButtonRef}
       type="button"
       title={title}
       aria-label={`Thread actions for ${title}`}
@@ -194,27 +183,11 @@ export function resolveTitleClickAction(input: {
   return "open-delayed";
 }
 
-/** Keep the toggle usable while the panel is open so a non-git project can still close it. */
-export function isDiffToggleDisabled(isGitRepo: boolean, diffOpen: boolean): boolean {
-  return !isGitRepo && !diffOpen;
-}
-
 export const ChatHeader = memo(function ChatHeader({
   activeThreadId,
   activeThreadTitle,
   activeProjectName,
   isGitRepo,
-  openInCwd,
-  keybindings,
-  availableEditors,
-  terminalAvailable,
-  terminalOpen,
-  terminalToggleShortcutLabel,
-  diffToggleShortcutLabel,
-  gitCwd,
-  diffOpen,
-  onToggleTerminal,
-  onToggleDiff,
   canRename = true,
 }: ChatHeaderProps) {
   const { isMobile } = useSidebar();
@@ -234,11 +207,18 @@ export const ChatHeader = memo(function ChatHeader({
     renameSettledRef.current = false;
     setRenaming({ threadId, draft: title, originalTitle: title });
   }, []);
-  const finishRename = (commit: boolean) => {
+  const titleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const finishRename = (commit: boolean, fromKeyboard = false) => {
     // Enter/Escape unmount the input, which can also fire blur.
     if (renameSettledRef.current || renameDraft === null || renaming === null) return;
     renameSettledRef.current = true;
-    setRenaming(null);
+    if (fromKeyboard) {
+      // The input unmounts with focus in it, which would otherwise drop focus to the body.
+      flushSync(() => setRenaming(null));
+      titleButtonRef.current?.focus({ preventScroll: true });
+    } else {
+      setRenaming(null);
+    }
     if (commit) void renameThreadFromHeader(activeThreadId, renameDraft, renaming.originalTitle);
   };
   const { openThreadActionMenu } = useThreadActionMenu({
@@ -295,7 +275,7 @@ export const ChatHeader = memo(function ChatHeader({
 
   return (
     <div
-      className="@container/header-actions flex min-w-0 flex-1 items-center gap-2"
+      className="flex min-w-0 flex-1 items-center gap-2"
       style={headerInsetPx !== undefined ? { paddingLeft: headerInsetPx } : undefined}
     >
       <div
@@ -316,6 +296,7 @@ export const ChatHeader = memo(function ChatHeader({
             setRenaming((current) => (current === null ? current : { ...current, draft }))
           }
           onFinishRename={finishRename}
+          titleButtonRef={titleButtonRef}
           onTitleClick={onTitleClick}
           onTitleDoubleClick={onTitleDoubleClick}
           onTitleBlur={cancelPendingTitleMenu}
@@ -325,68 +306,6 @@ export const ChatHeader = memo(function ChatHeader({
             No Git
           </Badge>
         )}
-      </div>
-      <div className="flex shrink-0 items-center justify-end gap-2 @3xl/header-actions:gap-3">
-        {activeProjectName && (
-          <Suspense fallback={null}>
-            <GitActionsControl gitCwd={gitCwd} activeThreadId={activeThreadId} />
-          </Suspense>
-        )}
-        {activeProjectName && (
-          <OpenInPicker
-            keybindings={keybindings}
-            availableEditors={availableEditors}
-            openInCwd={openInCwd}
-          />
-        )}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Toggle
-                className="shrink-0"
-                pressed={terminalOpen}
-                onPressedChange={onToggleTerminal}
-                aria-label="Toggle terminal drawer"
-                variant="outline"
-                size="xs"
-                disabled={!terminalAvailable}
-              >
-                <TerminalSquareIcon className="size-3" />
-              </Toggle>
-            }
-          />
-          <TooltipPopup side="bottom">
-            {!terminalAvailable
-              ? "Terminal is unavailable until this thread has an active project."
-              : terminalToggleShortcutLabel
-                ? `Toggle terminal drawer (${terminalToggleShortcutLabel})`
-                : "Toggle terminal drawer"}
-          </TooltipPopup>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Toggle
-                className="shrink-0"
-                pressed={diffOpen}
-                onPressedChange={onToggleDiff}
-                aria-label="Toggle diff panel"
-                variant="outline"
-                size="xs"
-                disabled={isDiffToggleDisabled(isGitRepo, diffOpen)}
-              >
-                <DiffIcon className="size-3" />
-              </Toggle>
-            }
-          />
-          <TooltipPopup side="bottom">
-            {isDiffToggleDisabled(isGitRepo, diffOpen)
-              ? "Diff panel is unavailable because this project is not a git repository."
-              : diffToggleShortcutLabel
-                ? `Toggle diff panel (${diffToggleShortcutLabel})`
-                : "Toggle diff panel"}
-          </TooltipPopup>
-        </Tooltip>
       </div>
     </div>
   );

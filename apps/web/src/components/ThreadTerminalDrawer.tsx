@@ -683,7 +683,8 @@ export default function ThreadTerminalDrawer({
                     } ${
                       terminalId === resolvedActiveTerminalId ? "border-border" : "border-border/70"
                     }`}
-                    onMouseDown={() => {
+                    // Capture phase: a terminal app with mouse reporting on cancels the event.
+                    onMouseDownCapture={() => {
                       if (terminalId !== resolvedActiveTerminalId) {
                         onActiveTerminalChange(terminalId);
                       }
@@ -820,7 +821,13 @@ export default function ThreadTerminalDrawer({
                           return (
                             <div
                               key={terminalId}
-                              className={`group flex items-center gap-1 rounded px-1 py-0.5 text-[11px] ${
+                              // The row's own padding activates the terminal too, not only the button.
+                              onClick={(event) => {
+                                if (event.target === event.currentTarget) {
+                                  onActiveTerminalChange(terminalId);
+                                }
+                              }}
+                              className={`group flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] ${
                                 isActive
                                   ? "bg-accent text-foreground"
                                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"

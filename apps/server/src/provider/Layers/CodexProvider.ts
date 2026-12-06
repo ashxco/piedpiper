@@ -54,6 +54,7 @@ import {
   CodexAppServerEarlyExitError,
   probeCodexAccount,
 } from "../codexAppServer";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { codexHomeEnv, expandCodexHomePath } from "../../codex/homePath";
 import { resolveSpawnCommand, WindowsCommandLineError } from "@piedpiper/shared/windowsCommand";
 import { CodexProvider } from "../Services/CodexProvider";
@@ -449,7 +450,8 @@ const runCodexCommand = Effect.fn("runCodexCommand")(function* (args: ReadonlyAr
     Effect.map((settings) => settings.providers.codex),
   );
   const env = {
-    ...process.env,
+    // Commands codex runs inherit this env; an AppImage mount's libraries would shadow the system's.
+    ...stripAppImageRuntimeEnv(process.env),
     ...codexHomeEnv(codexSettings.homePath),
   };
   // Windows: a real codex.exe spawns directly; a .cmd shim gets one escaped cmd.exe line.

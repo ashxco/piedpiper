@@ -42,18 +42,6 @@ export interface DiffCheckpointsInput {
   readonly ignoreWhitespace?: boolean;
 }
 
-export interface DiffCheckpointPatchInput extends Omit<DiffCheckpointsInput, "format"> {
-  /** Cuts git's raw output at this many bytes; `truncated` reports whether git's output was longer. */
-  readonly maxOutputBytes: number;
-}
-
-export interface DiffCheckpointPatchResult {
-  /** The patch without the truncation marker; a cut drops any incomplete final character. */
-  readonly patch: string;
-  /** Git's own output exceeded the byte limit. */
-  readonly truncated: boolean;
-}
-
 export interface ListAuthoredPathsInput {
   readonly cwd: string;
   readonly fromCheckpointRef: CheckpointRef;
@@ -108,14 +96,6 @@ export interface CheckpointStoreShape {
   readonly diffCheckpoints: (
     input: DiffCheckpointsInput,
   ) => Effect.Effect<string, CheckpointStoreError>;
-
-  /**
-   * Compute a patch between two checkpoint refs, cut at a byte limit, reporting whether git's
-   * output was cut. Fails like `diffCheckpoints`.
-   */
-  readonly diffCheckpointPatch: (
-    input: DiffCheckpointPatchInput,
-  ) => Effect.Effect<DiffCheckpointPatchResult, CheckpointStoreError>;
 
   /**
    * Repository-relative paths the work between two checkpoints touched: uncommitted edits,

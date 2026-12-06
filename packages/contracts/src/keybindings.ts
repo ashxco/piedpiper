@@ -64,8 +64,6 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "terminal.splitVertical",
   "terminal.new",
   "terminal.close",
-  "diff.toggle",
-  "diff.close",
   "commandPalette.toggle",
   "filePicker.toggle",
   "chat.new",

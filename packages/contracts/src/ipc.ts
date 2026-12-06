@@ -21,10 +21,6 @@ import type {
   GitPullResult,
   GitRemoveWorktreeInput,
   GitResolvePullRequestResult,
-  GitListCommitsInput,
-  GitListCommitsResult,
-  GitDiffPreviewInput,
-  GitDiffPreviewResult,
   GitStatusInput,
   GitStatusResult,
 } from "./git";
@@ -69,12 +65,6 @@ import type {
 } from "./serverDiagnostics";
 import type {
   ClientOrchestrationCommand,
-  OrchestrationGetFullThreadDiffInput,
-  OrchestrationGetFullThreadDiffResult,
-  OrchestrationGetTurnDiffFileContentsInput,
-  OrchestrationGetTurnDiffFileContentsResult,
-  OrchestrationGetTurnDiffInput,
-  OrchestrationGetTurnDiffResult,
   OrchestrationEvent,
   OrchestrationReadModel,
 } from "./orchestration";
@@ -253,8 +243,6 @@ export interface NativeApi {
     // Stacked action API
     pull: (input: GitPullInput) => Promise<GitPullResult>;
     status: (input: GitStatusInput) => Promise<GitStatusResult>;
-    diffPreview: (input: GitDiffPreviewInput) => Promise<GitDiffPreviewResult>;
-    listCommits: (input: GitListCommitsInput) => Promise<GitListCommitsResult>;
   };
   contextMenu: {
     show: <T extends string>(
@@ -280,13 +268,6 @@ export interface NativeApi {
   orchestration: {
     getSnapshot: () => Promise<OrchestrationReadModel>;
     dispatchCommand: (command: ClientOrchestrationCommand) => Promise<{ sequence: number }>;
-    getTurnDiff: (input: OrchestrationGetTurnDiffInput) => Promise<OrchestrationGetTurnDiffResult>;
-    getFullThreadDiff: (
-      input: OrchestrationGetFullThreadDiffInput,
-    ) => Promise<OrchestrationGetFullThreadDiffResult>;
-    getTurnDiffFileContents: (
-      input: OrchestrationGetTurnDiffFileContentsInput,
-    ) => Promise<OrchestrationGetTurnDiffFileContentsResult>;
     replayEvents: (fromSequenceExclusive: number) => Promise<OrchestrationEvent[]>;
     onDomainEvent: (callback: (event: OrchestrationEvent) => void) => () => void;
   };

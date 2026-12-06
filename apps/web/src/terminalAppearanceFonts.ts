@@ -22,11 +22,6 @@ function clampFontSize(value: number, minimum: number, maximum: number, fallback
   return Math.min(maximum, Math.max(minimum, Math.round(value)));
 }
 
-/** The code font size in px, resolved like the `--font-size-code` CSS variable. */
-export function resolveCodeFontSizePx(sizeCode: number): number {
-  return clampFontSize(sizeCode, MIN_CODE_FONT_SIZE, MAX_CODE_FONT_SIZE, DEFAULT_CODE_FONT_SIZE);
-}
-
 function quoteFontFamilyName(name: string): string {
   const bare = name.trim();
   if (bare.length === 0) return "";
@@ -94,7 +89,12 @@ export function applyAppearanceFontSizeVariables(
   } else {
     root.style.fontSize = `${sizeInterface}px`;
   }
-  const sizeCode = resolveCodeFontSizePx(sizes.sizeCode);
+  const sizeCode = clampFontSize(
+    sizes.sizeCode,
+    MIN_CODE_FONT_SIZE,
+    MAX_CODE_FONT_SIZE,
+    DEFAULT_CODE_FONT_SIZE,
+  );
   root.style.setProperty(CODE_FONT_SIZE_CSS_VARIABLE, `${sizeCode}px`);
 }
 

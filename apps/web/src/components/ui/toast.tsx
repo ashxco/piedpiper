@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "~/lib/utils";
+import { isImeComposingKeyboardEvent } from "~/lib/imeComposition";
 import { buttonVariants } from "~/components/ui/button";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
@@ -179,6 +180,18 @@ function ThreadToastVisibleAutoDismiss({
   return null;
 }
 
+// Escape that dismisses a focused toast stops there: window-level Escape handlers (close settings,
+// clear the selection) must not also act. A handled or composing Escape leaves the toast open.
+const consumeToastEscape: NonNullable<Toast.Root.Props["onKeyDown"]> = (event) => {
+  if (event.key !== "Escape" || !event.currentTarget.contains(document.activeElement)) return;
+  if (event.defaultPrevented || isImeComposingKeyboardEvent(event.nativeEvent)) {
+    event.preventBaseUIHandler();
+    return;
+  }
+  event.preventDefault();
+  event.nativeEvent.stopPropagation();
+};
+
 function ToastProvider({ children, position = "top-right", ...props }: ToastProviderProps) {
   return (
     <Toast.Provider toastManager={toastManager} {...props}>
@@ -284,6 +297,7 @@ function Toasts({ position = "top-right" }: { position: ToastPosition }) {
               )}
               data-position={position}
               key={toast.id}
+              onKeyDown={toast.transitionStatus === "ending" ? undefined : consumeToastEscape}
               style={
                 {
                   "--toast-index": visibleIndex,
@@ -407,6 +421,7 @@ function AnchoredToasts() {
                       : "rounded-lg shadow-lg/5 before:rounded-[calc(var(--radius-lg)-1px)]",
                   )}
                   data-slot="toast-popup"
+                  onKeyDown={toast.transitionStatus === "ending" ? undefined : consumeToastEscape}
                   toast={toast}
                 >
                   {tooltipStyle ? (

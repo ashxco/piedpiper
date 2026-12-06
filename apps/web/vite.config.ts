@@ -19,8 +19,6 @@ export default defineConfig({
   optimizeDeps: {
     include: [
       "@pierre/diffs",
-      "@pierre/diffs/react",
-      "@pierre/diffs/worker/worker.js",
       // Prebundled so a cold browser-test run does not re-optimize and reload mid-run.
       "react-dom/client",
       "zustand/vanilla/shallow",
@@ -53,8 +51,6 @@ export default defineConfig({
   css: {
     devSourcemap: buildSourcemap !== false,
   },
-  // Keeps the diff worker's lazy Shiki grammars and themes in their own chunks.
-  worker: { format: "es" },
   build: {
     outDir: "dist",
     emptyOutDir: true,

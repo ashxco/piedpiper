@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  appendCodexStderrTail,
+  codexStderrExcerpt,
   createCodexStdoutLineLimiter,
   formatCodexExitMessage,
   isCodexUnsupportedMethodError,
@@ -98,5 +100,59 @@ describe("formatCodexExitMessage", () => {
     const message = formatCodexExitMessage(1, null, "failed: refresh_token=abc123secret\n");
     expect(message).not.toContain("abc123secret");
     expect(message).toContain("codex app-server exited (code=1, signal=null)");
+  });
+});
+
+describe("codexStderrExcerpt after a Rust crash", () => {
+  const note = "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace";
+
+  it("keeps the fatal cause ahead of the trailing backtrace hint", () => {
+    const excerpt = codexStderrExcerpt(
+      [
+        "thread 'tokio-rt-worker' (51304) has overflowed its stack",
+        "memory allocation of 45408 bytes failed",
+        note,
+      ].join("\n"),
+    );
+    expect(excerpt).toContain("memory allocation of 45408 bytes failed");
+    expect(excerpt).not.toContain("RUST_BACKTRACE");
+  });
+
+  it("keeps the panic location ahead of the trailing backtrace hint", () => {
+    expect(
+      codexStderrExcerpt(
+        [
+          "thread 'main' panicked at codex-rs/core/src/codex.rs:120:5:",
+          "called `Option::unwrap()` on a `None` value",
+          note,
+        ].join("\n"),
+      ),
+    ).toBe(
+      "thread 'main' panicked at codex-rs/core/src/codex.rs:120:5: | called `Option::unwrap()` on a `None` value",
+    );
+  });
+
+  it("still reports a note that is the only output", () => {
+    expect(codexStderrExcerpt(`${note}\n`)).toBe(note);
+  });
+});
+
+describe("codexStderrExcerpt clipping around an emoji", () => {
+  it("drops a whole emoji when clipping the end of an oversized line", () => {
+    expect(codexStderrExcerpt(`Error: ${"a".repeat(503)}😀 tail more words here\n`)).toBe(
+      `Error: ${"a".repeat(503)}…`,
+    );
+  });
+
+  it("drops a whole emoji when clipping the start of an oversized context", () => {
+    expect(codexStderrExcerpt(`Error: ${"😀".repeat(300)}\nexit code 1\n`)).toBe(
+      `…${"😀".repeat(248)} | exit code 1`,
+    );
+  });
+
+  it("drops a whole emoji when the stderr tail drops older output", () => {
+    const tail = appendCodexStderrTail("", `Error: 😀${"a".repeat(8_190)}\n`);
+    expect(tail).not.toMatch(/^[\uDC00-\uDFFF]/);
+    expect(codexStderrExcerpt(tail)).toBe(`${"a".repeat(511)}…`);
   });
 });

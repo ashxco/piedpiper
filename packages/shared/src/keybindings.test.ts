@@ -60,6 +60,14 @@ describe("parsers", () => {
   it("parses shortcuts and rejects two keys", () => {
     expect(parseKeybindingShortcut("mod+shift++")?.key).toBe("+");
     expect(parseKeybindingShortcut("mod+a+b")).toBeNull();
+    expect(parseKeybindingShortcut("mod++")?.key).toBe("+");
+    expect(parseKeybindingShortcut("+")?.key).toBe("+");
+    expect(parseKeybindingShortcut("mod+")).toBeNull();
+    expect(parseKeybindingShortcut("mod+a+++")).toBeNull();
+    expect(parseKeybindingShortcut("mod+++")).toBeNull();
+    expect(parseKeybindingShortcut(" mod + shift + k ")?.key).toBe("k");
+    expect(parseKeybindingShortcut("mod+space")?.key).toBe(" ");
+    expect(parseKeybindingShortcut("mod+shift k")).toBeNull();
   });
 
   it("parses when expressions and rejects malformed ones", () => {

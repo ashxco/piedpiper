@@ -10,6 +10,7 @@ import {
 } from "@piedpiper/contracts";
 import { isElectron } from "./env";
 import { isEditableFocused } from "./lib/editableFocus";
+import { isImeComposingKeyboardEvent } from "./lib/imeComposition";
 import {
   isAltGraphTextEvent,
   punctuationKeyAlias,
@@ -29,6 +30,8 @@ export interface ShortcutEventLike {
   shiftKey: boolean;
   altKey: boolean;
   repeat?: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
   getModifierState?: (key: "AltGraph") => boolean;
 }
 
@@ -58,7 +61,6 @@ const TERMINAL_APP_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set<K
   "terminal.splitVertical",
   "terminal.new",
   "terminal.close",
-  "diff.toggle",
 ]);
 const EVENT_CODE_KEY_ALIASES: Readonly<Record<string, readonly string[]>> = {
   BracketLeft: ["["],
@@ -154,7 +156,8 @@ function evaluateWhenNode(node: KeybindingWhenNode, context: ShortcutMatchContex
     case "identifier":
       if (node.name === "true") return true;
       if (node.name === "false") return false;
-      return Boolean(context[node.name]);
+      // Own keys only: `constructor` and `toString` are inherited and truthy.
+      return Object.hasOwn(context, node.name) && Boolean(context[node.name]);
     case "not":
       return !evaluateWhenNode(node.node, context);
     case "and":
@@ -214,6 +217,15 @@ export function resolveShortcutCommand(
   keybindings: ResolvedKeybindingsConfig,
   options?: ShortcutMatchOptions,
 ): KeybindingCommand | null {
+  // A composing keydown belongs to the IME; its `code` would otherwise match a letter shortcut.
+  if (
+    isImeComposingKeyboardEvent({
+      isComposing: event.isComposing === true,
+      keyCode: event.keyCode ?? 0,
+    })
+  ) {
+    return null;
+  }
   const platform = resolvePlatform(options);
   const context = resolveContext(options);
   if (options?.context?.editableFocus === undefined && typeof document !== "undefined") {
@@ -368,14 +380,6 @@ export function isTerminalCloseShortcut(
   return matchesCommandShortcut(event, keybindings, "terminal.close", options);
 }
 
-export function isDiffToggleShortcut(
-  event: ShortcutEventLike,
-  keybindings: ResolvedKeybindingsConfig,
-  options?: ShortcutMatchOptions,
-): boolean {
-  return matchesCommandShortcut(event, keybindings, "diff.toggle", options);
-}
-
 const COMPOSER_CONTROL_COMMAND_SET: ReadonlySet<string> = new Set(
   COMPOSER_CONTROL_KEYBINDING_COMMANDS,
 );
@@ -388,16 +392,14 @@ export function isComposerControlCommand(
 
 export type ContextualShortcutOutcome = "handle" | "swallow" | "pass";
 
-// For shortcuts that act only in some state (diff.close, thread.stop): when inactive the key passes
-// through untouched so it keeps its native meaning, and held repeats never act. Close-style
-// shortcuts set swallowInactiveRepeat so a held key cannot fall through to the window close.
+// For shortcuts that act only in some state (thread.stop): when inactive the key passes
+// through untouched so it keeps its native meaning, and held repeats never act.
 export function resolveContextualShortcutOutcome(
   event: Pick<ShortcutEventLike, "repeat">,
   active: boolean,
-  options?: { swallowInactiveRepeat?: boolean },
 ): ContextualShortcutOutcome {
   if (event.repeat === true) {
-    return active || options?.swallowInactiveRepeat === true ? "swallow" : "pass";
+    return active ? "swallow" : "pass";
   }
   return active ? "handle" : "pass";
 }

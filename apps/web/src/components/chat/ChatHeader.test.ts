@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  isDiffToggleDisabled,
-  resolveHeaderRenameCommit,
-  resolveTitleClickAction,
-} from "./ChatHeader";
-
-describe("isDiffToggleDisabled", () => {
-  it.each([
-    [true, false, false],
-    [true, true, false],
-    [false, false, true],
-    [false, true, false],
-  ])("isGitRepo=%s diffOpen=%s -> disabled=%s", (isGitRepo, diffOpen, expected) => {
-    expect(isDiffToggleDisabled(isGitRepo, diffOpen)).toBe(expected);
-  });
-});
+import { resolveHeaderRenameCommit, resolveTitleClickAction } from "./ChatHeader";
 
 describe("resolveHeaderRenameCommit", () => {
   it("rejects blank titles", () => {

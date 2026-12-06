@@ -1,4 +1,3 @@
-import { TurnId } from "@piedpiper/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -38,13 +37,7 @@ describe("ChangedFilesTree", () => {
     "renders $name collapsed on the first render when collapse-all is active",
     ({ files, visibleLabels, hiddenLabels }) => {
       const markup = renderToStaticMarkup(
-        <ChangedFilesTree
-          turnId={TurnId.makeUnsafe("turn-1")}
-          files={files}
-          allDirectoriesExpanded={false}
-          resolvedTheme="light"
-          onOpenTurnDiff={() => {}}
-        />,
+        <ChangedFilesTree files={files} allDirectoriesExpanded={false} resolvedTheme="light" />,
       );
 
       for (const label of visibleLabels) {
@@ -99,13 +92,7 @@ describe("ChangedFilesTree", () => {
     "renders $name expanded on the first render when expand-all is active",
     ({ files, visibleLabels }) => {
       const markup = renderToStaticMarkup(
-        <ChangedFilesTree
-          turnId={TurnId.makeUnsafe("turn-1")}
-          files={files}
-          allDirectoriesExpanded
-          resolvedTheme="light"
-          onOpenTurnDiff={() => {}}
-        />,
+        <ChangedFilesTree files={files} allDirectoriesExpanded resolvedTheme="light" />,
       );
 
       for (const label of visibleLabels) {
@@ -118,25 +105,24 @@ describe("ChangedFilesTree", () => {
     { allDirectoriesExpanded: true, expected: 'aria-expanded="true"' },
     { allDirectoriesExpanded: false, expected: 'aria-expanded="false"' },
   ])(
-    "announces folder state and gives rows a focus ring when expanded=$allDirectoriesExpanded",
+    "announces folder state and gives folder rows a focus ring when expanded=$allDirectoriesExpanded",
     ({ allDirectoriesExpanded, expected }) => {
       const markup = renderToStaticMarkup(
         <ChangedFilesTree
-          turnId={TurnId.makeUnsafe("turn-1")}
           files={[
             { path: "README.md", additions: 1, deletions: 0 },
             { path: "src/a.ts", additions: 1, deletions: 0 },
           ]}
           allDirectoriesExpanded={allDirectoriesExpanded}
           resolvedTheme="light"
-          onOpenTurnDiff={() => {}}
         />,
       );
 
       expect(markup.match(/aria-expanded=/g)).toHaveLength(1);
       expect(markup).toContain(expected);
+      // Only folders are buttons: file rows open nothing on click.
       const buttons = markup.match(/<button[^>]*>/g) ?? [];
-      expect(buttons.length).toBeGreaterThanOrEqual(2);
+      expect(buttons).toHaveLength(1);
       for (const button of buttons) {
         expect(button).toContain("focus-visible:ring-2");
       }

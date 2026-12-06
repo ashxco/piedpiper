@@ -35,7 +35,7 @@ import {
   type CheckpointStoreShape,
   type DiffCheckpointsInput,
 } from "../Services/CheckpointStore.ts";
-import { CHECKPOINT_DIFF_TRUNCATED_MARKER, CheckpointRef } from "@piedpiper/contracts";
+import { CheckpointRef } from "@piedpiper/contracts";
 
 // core.splitIndex governs every index Git writes, so the scratch index could expire the
 // sharedindex.* file the real .git/index still references.
@@ -107,14 +107,17 @@ const CHECKPOINT_DIFF_RENDER_ARGS = [
 
 // Numstat output is small per file, but a turn touching many files can exceed git's default cap.
 const CHECKPOINT_NUMSTAT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
-// Patches above this are cut and marked so a lockfile-sized turn still renders in the diff panel.
+// Patches above this are cut and marked, so a lockfile-sized turn cannot return an unbounded patch.
 export const CHECKPOINT_PATCH_MAX_OUTPUT_BYTES = 10_000_000;
-export const CHECKPOINT_PATCH_TRUNCATED_MARKER = CHECKPOINT_DIFF_TRUNCATED_MARKER;
+export const CHECKPOINT_PATCH_TRUNCATED_MARKER = "\n\n[truncated]";
 const CHECKPOINT_STAGING_LIST_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 // Reflog subjects that only point a ref at an existing commit. Anything else counts as creating
 // one, so an unknown subject keeps its commit attributed.
 const REF_MOVE_REFLOG_SUBJECT =
   /^(?:$|(?:checkout|reset|branch|clone|fetch)\b|[^:]*\((?:start|finish|abort|reset)\): |(?:merge|pull|rebase|cherry-pick)\b[^()]*: fast-forward$)/i;
+
+// Keeps one `for-each-ref --contains` command line well under the OS argument limit.
+const REFS_CONTAINING_CHUNK_SIZE = 256;
 
 /** Whether `git version` output names a Git with `--diff-merges=remerge` (2.36 and later). */
 export function gitSupportsRemergeDiff(versionOutput: string): boolean {
@@ -970,13 +973,6 @@ const makeCheckpointStore = Effect.gen(function* () {
     },
   );
 
-  const diffCheckpointPatch: CheckpointStoreShape["diffCheckpointPatch"] = Effect.fn(
-    "diffCheckpointPatch",
-  )(function* (input) {
-    const { stdout, truncated } = yield* runCheckpointDiff({ ...input, format: "patch" });
-    return { patch: truncated ? stdout.replace(/\uFFFD+$/, "") : stdout, truncated };
-  });
-
   // --diff-merges=remerge needs Git 2.36; the answer is cached once a probe succeeds.
   let remergeDiffSupported: boolean | undefined;
   const supportsRemergeDiff = Effect.fn("CheckpointStore.supportsRemergeDiff")(function* (
@@ -1104,42 +1100,99 @@ const makeCheckpointStore = Effect.gen(function* () {
             { concurrency: "unbounded" },
           ).pipe(Effect.map((lists) => lists.flat()));
 
-    // A commit is an import when a fetch delivered it since the previous checkpoint and no reflog
-    // in any worktree shows this repository creating it. --all covers every worktree's HEAD, and
-    // with --walk-reflogs --since compares each entry's own time.
-    const listImportedCommits = Effect.gen(function* () {
-      const entries = (yield* listLines([
-        "log",
-        "--walk-reflogs",
-        "--all",
-        `--since=@${capturedAt}`,
-        "--format=%H %gD %gs",
-      ])).map((line) => {
-        const [commit = "", selector = "", ...subject] = line.split(" ");
-        return {
-          commit,
-          fetched: selector.startsWith("refs/remotes/"),
-          subject: subject.join(" "),
-        };
+    // Refs under `namespace` that contain any of `commits`. Only the oldest commits of the set are
+    // passed on, since a ref containing a descendant also contains its ancestors.
+    const listRefsContaining = Effect.fnUntraced(function* (
+      commits: ReadonlySet<string>,
+      namespace: "refs/remotes" | "refs/heads",
+    ) {
+      const roots = (yield* listLines(
+        ["rev-list", "--no-walk=unsorted", "--parents", "--stdin"],
+        `${[...commits].join("\n")}\n`,
+      )).flatMap((line) => {
+        const [commit = "", ...parents] = line.split(" ");
+        return parents.some((parent) => commits.has(parent)) ? [] : [commit];
       });
+      const chunks: Array<ReadonlyArray<string>> = [];
+      for (let index = 0; index < roots.length; index += REFS_CONTAINING_CHUNK_SIZE) {
+        chunks.push(roots.slice(index, index + REFS_CONTAINING_CHUNK_SIZE));
+      }
+      const refs = (yield* Effect.forEach(chunks, (chunk) =>
+        listLines([
+          "for-each-ref",
+          "--format=%(refname)",
+          ...chunk.flatMap((commit) => ["--contains", commit]),
+          namespace,
+        ]),
+      )).flat();
+      // A ref name that is not UTF-8 would not survive the round trip, so Git lists them itself.
+      if (refs.some((ref) => ref.includes("\uFFFD"))) {
+        return {
+          revisionArgs: [namespace === "refs/heads" ? "--branches" : "--remotes"],
+          refs: [] as ReadonlyArray<string>,
+        };
+      }
+      return { revisionArgs: [] as ReadonlyArray<string>, refs: [...new Set(refs)] };
+    });
+    // With --walk-reflogs, --since compares each entry's own time. Walking many reflogs at once
+    // slows down quadratically with the refs passed, so --all is never walked whole.
+    const walkReflogs = (revisionArgs: ReadonlyArray<string>, refs: ReadonlyArray<string>) =>
+      listLines(
+        [
+          "log",
+          "--walk-reflogs",
+          ...revisionArgs,
+          `--since=@${capturedAt}`,
+          "--format=%H %gD %gs",
+          // A listed ref may be pruned before this walk reads it.
+          "--ignore-missing",
+          "--stdin",
+        ],
+        `${refs.join("\n")}\n`,
+      ).pipe(
+        Effect.map((lines) =>
+          lines.map((line) => {
+            const [commit = "", selector = "", ...subject] = line.split(" ");
+            return {
+              commit,
+              fetched: selector.startsWith("refs/remotes/"),
+              subject: subject.join(" "),
+            };
+          }),
+        ),
+      );
+
+    // A commit is an import when a fetch delivered it since the previous checkpoint and no reflog
+    // shows this repository creating it. Only refs containing a turn commit are read; a
+    // remote-tracking ref force-moved off one after the fetch is missed, which keeps that commit
+    // attributed to the turn.
+    const listImportedCommits = Effect.fnUntraced(function* (candidates: ReadonlySet<string>) {
+      const remote = yield* listRefsContaining(candidates, "refs/remotes");
+      if (remote.revisionArgs.length === 0 && remote.refs.length === 0) return new Set<string>();
       // A push records commits this repository already had.
       const fetchedTips = new Set(
-        entries
+        (yield* walkReflogs(remote.revisionArgs, remote.refs))
           .filter((entry) => entry.fetched && entry.subject !== "update by push")
           .map((entry) => entry.commit),
       );
       if (fetchedTips.size === 0) return fetchedTips;
-      // Fetching another branch can deliver a commit that was made here and pushed.
+      const fetched = new Set(
+        (yield* listLines(
+          ["rev-list", `--since=@${capturedAt}`, "--stdin"],
+          `${[...fetchedTips, `^${startHead}`].join("\n")}\n`,
+        )).filter((commit) => candidates.has(commit)),
+      );
+      if (fetched.size === 0) return fetched;
+      // Fetching another branch can deliver a commit that was made here and pushed. Every
+      // worktree's HEAD reflog is read, since a detached HEAD may have moved off the commit it
+      // made; --all with refs/* excluded yields exactly those HEADs.
+      const local = yield* listRefsContaining(fetched, "refs/heads");
       const createdHere = new Set(
-        entries
+        (yield* walkReflogs(["--exclude=refs/*", "--all", ...local.revisionArgs], local.refs))
           .filter((entry) => !entry.fetched && !REF_MOVE_REFLOG_SUBJECT.test(entry.subject))
           .map((entry) => entry.commit),
       );
-      const fetched = yield* listLines(
-        ["rev-list", `--since=@${capturedAt}`, "--stdin"],
-        `${[...fetchedTips, `^${startHead}`].join("\n")}\n`,
-      );
-      return new Set(fetched.filter((commit) => !createdHere.has(commit)));
+      return new Set([...fetched].filter((commit) => !createdHere.has(commit)));
     });
 
     // Commits HEAD left behind count as discarded work (reset, amend, rebase) unless the
@@ -1168,7 +1221,9 @@ const makeCheckpointStore = Effect.gen(function* () {
     const importedCommits =
       recentCommits.length === 0
         ? new Set<string>()
-        : yield* listImportedCommits.pipe(Effect.orElseSucceed(() => new Set<string>()));
+        : yield* listImportedCommits(new Set(recentCommits)).pipe(
+            Effect.orElseSucceed(() => new Set<string>()),
+          );
     const ownCommits = recentCommits.filter((commit) => !importedCommits.has(commit));
     const ownCommitPaths =
       ownCommits.length === 0
@@ -1203,7 +1258,6 @@ const makeCheckpointStore = Effect.gen(function* () {
     hasCheckpointRef,
     restoreCheckpoint,
     diffCheckpoints,
-    diffCheckpointPatch,
     listAuthoredPaths,
     deleteCheckpointRefs,
   } satisfies CheckpointStoreShape;

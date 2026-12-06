@@ -46,4 +46,11 @@ describe("splitForMiddleTruncate", () => {
     expect(markup).toContain(">My Document Final </span>");
     expect(markup.match(/whitespace-pre/g)).toHaveLength(2);
   });
+
+  it("keeps combining marks with their base letter", () => {
+    expect(splitForMiddleTruncate("t3/abcdefghijklmnopqrstuvwxye\u0301abcdefghi")?.tail).toBe(
+      "e\u0301abcdefghi",
+    );
+    expect(splitForMiddleTruncate("t3/परीक्षणशाखानयापेजबदलावक")?.tail).toBe("यापेजबदलावक");
+  });
 });

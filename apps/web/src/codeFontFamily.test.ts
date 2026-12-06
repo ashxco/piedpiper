@@ -18,14 +18,13 @@ function fakeStyle(initial: Record<string, string> = {}) {
 }
 
 describe("applyCodeFontFamilyVariables", () => {
-  it("sets code, Tailwind mono and diff fonts ahead of the default stack", () => {
+  it("sets code and Tailwind mono fonts ahead of the default stack", () => {
     const style = fakeStyle();
     applyCodeFontFamilyVariables(style, "JetBrains Mono, Iosevka");
     const expected = `"JetBrains Mono", Iosevka, ${DEFAULT_TERMINAL_FONT_STACK}`;
     expect(Object.fromEntries(style.properties)).toEqual({
       "--code-font-family": expected,
       "--font-mono": expected,
-      "--diffs-font-family": expected,
     });
   });
 
@@ -33,7 +32,6 @@ describe("applyCodeFontFamilyVariables", () => {
     const style = fakeStyle({
       "--code-font-family": "Iosevka",
       "--font-mono": "Iosevka",
-      "--diffs-font-family": "Iosevka",
       "--font-size-code": "14px",
     });
     applyCodeFontFamilyVariables(style, value);

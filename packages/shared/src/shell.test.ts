@@ -14,6 +14,7 @@ import {
   extractPathFromShellOutput,
   findFileOnPath,
   isNushell,
+  listExistingPosixCliDirs,
   preferGitForWindowsBinary,
   resolveGitExecutable,
   resolveGitExecutableCached,
@@ -132,6 +133,35 @@ describe("readPathFromLaunchctl", () => {
   });
 });
 
+describe("listExistingPosixCliDirs", () => {
+  it("lists the platform's CLI dirs that exist, with ~/.local/bin last", () => {
+    const env = { HOME: "/home/ada" };
+    expect(listExistingPosixCliDirs(env, "darwin", () => true)).toEqual([
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      "/home/ada/.local/bin",
+    ]);
+    expect(
+      listExistingPosixCliDirs(env, "linux", (dirPath) => dirPath !== "/usr/local/bin"),
+    ).toEqual(["/home/linuxbrew/.linuxbrew/bin", "/home/ada/.local/bin"]);
+    expect(listExistingPosixCliDirs({ HOME: " " }, "linux", () => true)).toEqual([
+      "/home/linuxbrew/.linuxbrew/bin",
+      "/usr/local/bin",
+    ]);
+  });
+
+  it("checks the file system by default", () => {
+    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "pp-cli-dirs-"));
+    try {
+      expect(listExistingPosixCliDirs({ HOME: home }, "linux")).not.toContain(`${home}/.local/bin`);
+      NodeFS.mkdirSync(NodePath.join(home, ".local", "bin"), { recursive: true });
+      expect(listExistingPosixCliDirs({ HOME: home }, "linux")).toContain(`${home}/.local/bin`);
+    } finally {
+      NodeFS.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("readEnvironmentFromLoginShell", () => {
   it("extracts multiple environment variables from a login shell command", () => {
     const execFile = vi.fn<ExecFileSyncLike>(() =>
@@ -150,6 +180,34 @@ describe("readEnvironmentFromLoginShell", () => {
       SSH_AUTH_SOCK: "/tmp/secretive.sock",
     });
     expect(execFile).toHaveBeenCalledTimes(1);
+  });
+
+  it.runIf(NodeFS.existsSync("/bin/bash"))(
+    "keeps PATH entries that contain the capture end marker",
+    () => {
+      const path = "/opt/__PIEDPIPER_ENV_PATH_END__/bin:/usr/bin:/bin";
+      expect(
+        readEnvironmentFromLoginShell("/bin/bash", ["PATH"], (file, [, command = ""], options) =>
+          NodeChildProcess.execFileSync(file, ["--noprofile", "--norc", "-c", command], {
+            ...options,
+            env: { PATH: path },
+          }),
+        ),
+      ).toEqual({ PATH: path });
+    },
+  );
+
+  it("reads CRLF-framed values that contain the capture end marker", () => {
+    const output = [
+      "__PIEDPIPER_ENV_PATH_START__",
+      "/opt/__PIEDPIPER_ENV_PATH_END__/bin:/usr/bin",
+      "__PIEDPIPER_ENV_PATH_END__",
+      "",
+    ].join("\r\n");
+
+    expect(readEnvironmentFromLoginShell("/bin/zsh", ["PATH"], () => output)).toEqual({
+      PATH: "/opt/__PIEDPIPER_ENV_PATH_END__/bin:/usr/bin",
+    });
   });
 
   it("omits environment variables that are missing or empty", () => {

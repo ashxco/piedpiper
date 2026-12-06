@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BoundedTerminalHistory } from "./BoundedTerminalHistory";
-import { terminalSequenceEnd, terminalSequenceStateAfter } from "./TerminalSequenceState";
+import { clippedTerminalSequenceEnd, terminalSequenceStateAfter } from "./TerminalSequenceState";
 
 // Apply the line policy, then keep the longest code-point-aligned byte tail.
 function retainedHistory(text: string, maxLines: number, maxBytes = Infinity): string {
@@ -21,9 +21,9 @@ function retainedHistory(text: string, maxLines: number, maxBytes = Infinity): s
   }
   const kept = points.slice(start).join("");
   if (maxLines <= 0 || maxBytes <= 0) return kept;
-  // A cut inside a control sequence drops the rest of that sequence too.
+  // A cut inside a control sequence drops the rest of that sequence too, up to the next ESC.
   const state = terminalSequenceStateAfter(0, text, 0, text.length - kept.length);
-  return kept.slice(terminalSequenceEnd(state, kept));
+  return kept.slice(clippedTerminalSequenceEnd(state, kept));
 }
 
 describe("BoundedTerminalHistory", () => {
@@ -88,6 +88,45 @@ describe("BoundedTerminalHistory", () => {
     ] as const) {
       expect(new BoundedTerminalHistory(5_000, text, maxBytes).value()).toBe(retained);
     }
+  });
+
+  it("keeps a new escape sequence after a clipped sequence and still consumes ST", () => {
+    for (const [text, maxBytes, retained] of [
+      ["\u001b]0;title\u001b[?2004hREADY", 15, "\u001b[?2004hREADY"],
+      ["\u001b[3\r\n1\u001b[mREADY", 11, "\u001b[mREADY"],
+      ["\u001b[3\r\n1\u001b", 4, "\u001b"],
+      ["\u001b]0;title\u001b\\READY", 10, "READY"],
+    ] as const) {
+      expect(new BoundedTerminalHistory(5_000, text, maxBytes).value()).toBe(retained);
+      // The same text arriving one code unit at a time retains the same history.
+      const history = new BoundedTerminalHistory(5_000, "", maxBytes);
+      for (const unit of text) history.append(unit);
+      expect(history.value()).toBe(retained);
+    }
+  });
+
+  it("finds the end of a clipped sequence at its terminator or the next ESC", () => {
+    const osc = terminalSequenceStateAfter(0, "\u001b]0;ti");
+    expect(clippedTerminalSequenceEnd(0, "text")).toBe(0);
+    expect(clippedTerminalSequenceEnd(osc, "tle\u0007OK")).toBe(4);
+    expect(clippedTerminalSequenceEnd(osc, "tle\u001b[?2004hREADY")).toBe(3);
+    expect(clippedTerminalSequenceEnd(osc, "tle\u001b\\READY")).toBe(5);
+    expect(clippedTerminalSequenceEnd(osc, "tle\u001b")).toBe(3);
+  });
+
+  it("resolves an ESC that ended the retained text once the next output arrives", () => {
+    const terminated = new BoundedTerminalHistory(5_000, "\u001b]0;title\u001b", 4);
+    expect(terminated.value()).toBe("\u001b");
+    terminated.append("\\");
+    expect(terminated.value()).toBe("");
+    terminated.append("OK");
+    expect(terminated.value()).toBe("OK");
+
+    const restarted = new BoundedTerminalHistory(5_000, "\u001b]0;title\u001b", 4);
+    restarted.append("[m");
+    expect(restarted.value()).toBe("\u001b[m");
+    restarted.append("X");
+    expect(restarted.value()).toBe("\u001b[mX");
   });
 
   it("bounds long partial lines and joins surrogate pairs across chunk boundaries", () => {

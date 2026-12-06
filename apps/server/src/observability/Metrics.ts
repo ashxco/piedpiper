@@ -7,8 +7,10 @@ import {
   outcomeFromExit,
 } from "./Attributes.ts";
 
+// Running totals only ever go up: `incremental` makes OTLP export them as monotonic sums.
 export const rpcRequestsTotal = Metric.counter("piedpiper_rpc_requests_total", {
   description: "Total RPC requests handled by the websocket RPC server.",
+  incremental: true,
 });
 
 export const rpcRequestDuration = Metric.timer("piedpiper_rpc_request_duration", {
@@ -17,6 +19,7 @@ export const rpcRequestDuration = Metric.timer("piedpiper_rpc_request_duration",
 
 export const orchestrationCommandsTotal = Metric.counter("piedpiper_orchestration_commands_total", {
   description: "Total orchestration commands dispatched.",
+  incremental: true,
 });
 
 export const orchestrationCommandDuration = Metric.timer(
@@ -38,15 +41,18 @@ export const orchestrationEventsProcessedTotal = Metric.counter(
   "piedpiper_orchestration_events_processed_total",
   {
     description: "Total orchestration intent events processed by runtime reactors.",
+    incremental: true,
   },
 );
 
 export const providerSessionsTotal = Metric.counter("piedpiper_provider_sessions_total", {
   description: "Total provider session lifecycle operations.",
+  incremental: true,
 });
 
 export const providerTurnsTotal = Metric.counter("piedpiper_provider_turns_total", {
   description: "Total provider turn lifecycle operations.",
+  incremental: true,
 });
 
 export const providerTurnDuration = Metric.timer("piedpiper_provider_turn_duration", {
@@ -57,11 +63,13 @@ export const providerRuntimeEventsTotal = Metric.counter(
   "piedpiper_provider_runtime_events_total",
   {
     description: "Total canonical provider runtime events processed.",
+    incremental: true,
   },
 );
 
 export const gitCommandsTotal = Metric.counter("piedpiper_git_commands_total", {
   description: "Total git commands executed by the server runtime.",
+  incremental: true,
 });
 
 export const gitCommandDuration = Metric.timer("piedpiper_git_command_duration", {
@@ -70,10 +78,12 @@ export const gitCommandDuration = Metric.timer("piedpiper_git_command_duration",
 
 export const terminalSessionsTotal = Metric.counter("piedpiper_terminal_sessions_total", {
   description: "Total terminal sessions started.",
+  incremental: true,
 });
 
 export const terminalRestartsTotal = Metric.counter("piedpiper_terminal_restarts_total", {
   description: "Total terminal restart requests handled.",
+  incremental: true,
 });
 
 export const metricAttributes = (

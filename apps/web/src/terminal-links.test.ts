@@ -330,6 +330,141 @@ describe("extractTerminalLinks edge cases", () => {
   });
 });
 
+describe("extractTerminalLinks closing delimiters and fallbacks", () => {
+  it.each([
+    ["[(https://example.com/path)]", "https://example.com/path", 2],
+    ["[(https://example.com/wiki/Dune_(2021))]", "https://example.com/wiki/Dune_(2021)", 2],
+    ["{[(/tmp/docs)]}", "/tmp/docs", 3],
+  ])("trims mixed nested wrapper delimiters from %s", (raw, text, start) => {
+    expect(extractTerminalLinks(raw)).toEqual([
+      { kind: isTerminalUrl(text) ? "url" : "path", text, start, end: start + text.length },
+    ]);
+  });
+
+  it.each([
+    ["https://example.com/a(b)c)", "https://example.com/a(b)c"],
+    ["https://example.com/(docs)", "https://example.com/(docs)"],
+    ["https://example.com/wiki/Dune_(2021)", "https://example.com/wiki/Dune_(2021)"],
+    ["https://example.com/docs)}])", "https://example.com/docs"],
+    ["https://example.com/docs):", "https://example.com/docs):"],
+    ["https://example.com/docs.)", "https://example.com/docs"],
+    ["/tmp/a[b]c]", "/tmp/a[b]c"],
+    ["/tmp/docs)}])", "/tmp/docs"],
+    ["/tmp/docs):", "/tmp/docs"],
+    ["./src/index.ts:12.)", "./src/index.ts:12"],
+    ["/(60)", "/(60)"],
+    ["https://example.com/docs。", "https://example.com/docs"],
+    ["/tmp/a.txt:12，然后", "/tmp/a.txt:12"],
+    ["https://example.com/文档。", "https://example.com/文档。"],
+  ])("trims only unbalanced closing delimiters from %s", (raw, text) => {
+    expect(extractTerminalLinks(`see ${raw}`)).toEqual([
+      { kind: isTerminalUrl(text) ? "url" : "path", text, start: 4, end: 4 + text.length },
+    ]);
+  });
+
+  it.each([
+    ["./src/a.js:1:function inner() {", "./src/a.js:1:function", "./src/a.js:1"],
+    ["./src/a.js:4:1:function outer() {", "./src/a.js:4:1:function", "./src/a.js:4:1"],
+    ["/app/top.rb:2:in `f': boom (RuntimeError)", "/app/top.rb:2:in", "/app/top.rb:2"],
+    ["./data.csv:5:2024-01-01 ok", "./data.csv:5:2024-01-01", "./data.csv:5"],
+    ["./src/a.js:7:process.exit(1)", "./src/a.js:7:process.exit(1)", "./src/a.js:7"],
+    [
+      "/var/lib/bluetooth/AA:BB:CC:11:22:DD",
+      "/var/lib/bluetooth/AA:BB:CC:11:22:DD",
+      "/var/lib/bluetooth/AA:BB:CC:11:22",
+    ],
+  ])("keeps %s whole and offers its location as the fallback", (line, text, fallback) => {
+    expect(extractTerminalLinks(line)).toEqual([
+      {
+        kind: "path",
+        text,
+        start: 0,
+        end: text.length,
+        fallback: { text: fallback, end: fallback.length },
+      },
+    ]);
+  });
+
+  it("keeps the column of a location that no text follows", () => {
+    expect(extractTerminalLinks("./main.c:10:5")).toEqual([
+      { kind: "path", text: "./main.c:10:5", start: 0, end: 13 },
+    ]);
+  });
+
+  it.each([
+    [
+      "/app/src/Program.cs(12,5): error CS1002: ; expected",
+      "/app/src/Program.cs(12,5)",
+      "/app/src/Program.cs:12:5",
+    ],
+    [
+      String.raw`C:\app\UnitTest1.cs(12): error VSTEST1: Assert.True() Failure`,
+      String.raw`C:\app\UnitTest1.cs(12)`,
+      String.raw`C:\app\UnitTest1.cs:12`,
+    ],
+    [
+      "#0 /var/www/html/index.php(110): handle()",
+      "/var/www/html/index.php(110)",
+      "/var/www/html/index.php:110",
+    ],
+  ])("offers the parenthesized location in %s as the fallback", (line, text, fallback) => {
+    const start = line.indexOf(text);
+    const end = start + text.length;
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "path", text, start, end, fallback: { text: fallback, end } },
+    ]);
+  });
+
+  it("rewrites an absolute TypeScript diagnostic location without a fallback", () => {
+    expect(extractTerminalLinks("/app/src/foo.ts(3,10): error TS2304: Cannot find name")).toEqual([
+      { kind: "path", text: "/app/src/foo.ts:3:10", start: 0, end: 21 },
+    ]);
+  });
+
+  it.each([
+    ['  File "/home/dev/app/x.py", line 12, in f', "/home/dev/app/x.py"],
+    [String.raw`  File "C:\app\x.py", line 12, in <module>`, String.raw`C:\app\x.py`],
+  ])("opens the quoted path at the line that follows it in %s", (line, path) => {
+    const start = line.indexOf(path);
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "path", text: `${path}:12`, start, end: start + path.length },
+    ]);
+  });
+
+  it("keeps the position a quoted traceback path already carries", () => {
+    expect(extractTerminalLinks('  File "/home/dev/app/x.py:5", line 12')).toEqual([
+      { kind: "path", text: "/home/dev/app/x.py:5", start: 8, end: 28 },
+    ]);
+  });
+
+  it.each([
+    ["**https://example.com/docs**", "https://example.com/docs", 2],
+    ["see **https://example.com/docs**.", "https://example.com/docs", 6],
+    ["https://example.com/search?q=*", "https://example.com/search?q=*", 0],
+    ["**https://example.com/files/***", "https://example.com/files/*", 2],
+    ["(**https://example.com/docs**)", "https://example.com/docs", 3],
+    ["**https://example.com/search?q=**)**", "https://example.com/search?q=**", 2],
+  ])(
+    "ends a URL before the Markdown emphasis marks around it, and only those, in %s",
+    (line, text, start) => {
+      expect(extractTerminalLinks(line)).toEqual([
+        { kind: "url", text, start, end: start + text.length },
+      ]);
+    },
+  );
+
+  it.each([
+    ["see **/etc/hosts** now", "/etc/hosts", 6],
+    ["(**./src/main.ts:12:3**)", "./src/main.ts:12:3", 3],
+    ["**~/notes/todo.md**.", "~/notes/todo.md", 2],
+    ["ls ./src/** now", "./src/**", 3],
+  ])("ends a path before the Markdown emphasis marks around it in %s", (line, text, start) => {
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "path", text, start, end: start + text.length },
+    ]);
+  });
+});
+
 describe("collectWrappedTerminalLinkLine", () => {
   it("reconstructs a wrapped line from any physical row", () => {
     const firstSegment = "see https://example.com/a";

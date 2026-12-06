@@ -1,6 +1,7 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import * as Path from "node:path";
 
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { resolveWindowsExecutable } from "@piedpiper/shared/windowsCommand";
 
 import { expandCodexHomePath } from "../../codex/homePath";
@@ -23,12 +24,39 @@ const PACKAGE_ENTRY_CANDIDATES = [
   ["..", "Packages", "Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe", "claude.exe"],
 ] as const;
 
+/**
+ * pnpm installs global packages under a content-hashed directory, so only its launcher
+ * records where the package lives: a line `@"%~dp0\..\global\v11\<hash>\node_modules\...\claude.exe"  %*`.
+ */
+const PNPM_LAUNCHER_TARGET = /^@"%~dp0\\([^"%\r\n]+)"[ \t]+%\*[ \t]*\r?$/m;
+const CLAUDE_PACKAGE_EXECUTABLE_SUFFIX =
+  "\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe";
+
+function defaultReadFile(filePath: string): string | undefined {
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+function launcherTarget(shimPath: string, contents: string | undefined): string | undefined {
+  const target = contents === undefined ? undefined : PNPM_LAUNCHER_TARGET.exec(contents)?.[1];
+  if (target === undefined) return undefined;
+  const executable = Path.win32.join(Path.win32.dirname(shimPath), target);
+  return executable.toLowerCase().endsWith(CLAUDE_PACKAGE_EXECUTABLE_SUFFIX)
+    ? executable
+    : undefined;
+}
+
 export interface ResolveClaudeSdkExecutableOptions {
   readonly platform?: NodeJS.Platform | undefined;
   readonly env?: NodeJS.ProcessEnv | undefined;
   /** File probe; replaced in tests. */
   readonly isFile?: ((filePath: string) => boolean) | undefined;
-  /** Called when a launcher shim was found but no package entry point sits next to it. */
+  /** Reads a launcher shim's text, undefined when unreadable; replaced in tests. */
+  readonly readFile?: ((filePath: string) => string | undefined) | undefined;
+  /** Called when a launcher shim was found but no package entry point could be found from it. */
   readonly onUnresolvedShim?: ((shimPath: string) => void) | undefined;
 }
 
@@ -46,7 +74,7 @@ function defaultIsFile(filePath: string): boolean {
  *
  * The SDK spawns without a shell and without PATH/PATHEXT lookup, so on
  * Windows a bare `claude` is "not found" and an npm `claude.cmd` shim fails
- * with `spawn EINVAL`. This walks PATH/PATHEXT and follows an npm or WinGet shim to the
+ * with `spawn EINVAL`. This walks PATH/PATHEXT and follows an npm, pnpm or WinGet shim to the
  * packaged entry point. Elsewhere, or when nothing better is found, the
  * configured value is returned unchanged.
  */
@@ -69,6 +97,8 @@ export function resolveClaudeSdkExecutablePath(
     const candidate = Path.win32.join(shimDirectory, ...segments);
     if (isFile(candidate)) return candidate;
   }
+  const pnpmTarget = launcherTarget(resolved, (options.readFile ?? defaultReadFile)(resolved));
+  if (pnpmTarget !== undefined && isFile(pnpmTarget)) return pnpmTarget;
   options.onUnresolvedShim?.(resolved);
   return binaryPath;
 }
@@ -112,7 +142,8 @@ export function buildClaudeChildEnv(
   options?: { readonly homePath?: string | undefined },
 ): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [name, value] of Object.entries(source)) {
+  // Commands the agent runs inherit this env; the AppImage mount's libraries would shadow the system's.
+  for (const [name, value] of Object.entries(stripAppImageRuntimeEnv(source))) {
     if (typeof value !== "string") continue;
     // Windows env names are case-insensitive, so compare upper-cased.
     const upper = name.toUpperCase();

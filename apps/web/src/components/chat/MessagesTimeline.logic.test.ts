@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EventId, MessageId, type OrchestrationThreadActivity, TurnId } from "@piedpiper/contracts";
-import { CHANGED_FILES_MORE_BUTTON_HEIGHT_PX } from "../../lib/checkpointFileTotals";
+import { CHANGED_FILES_MORE_LABEL_HEIGHT_PX } from "../../lib/checkpointFileTotals";
 import { type TurnDiffSummary } from "../../types";
 import { type TimelineEntry, type WorkLogEntry } from "../../session-logic";
 import {
@@ -828,7 +828,7 @@ describe("estimateMessagesTimelineRowHeight changed-files cards", () => {
         timelineWidthPx: 800,
         turnDiffSummaryByAssistantMessageId: capped,
       }),
-    ).toBe(uncapped + CHANGED_FILES_MORE_BUTTON_HEIGHT_PX);
+    ).toBe(uncapped + CHANGED_FILES_MORE_LABEL_HEIGHT_PX);
     const collapsedHeight = (summaries: typeof turnDiffSummaryByAssistantMessageId) =>
       estimateMessagesTimelineRowHeight(row!, {
         timelineWidthPx: 800,
@@ -1484,6 +1484,8 @@ describe("shouldPreserveAssistantLineBreaks", () => {
     ["a backticked header", "`★ Insight ─────────────`\nfirst\nsecond"],
     ["a backticked bare header", "`★ Insight`\nfirst"],
     ["a header after other text", "Done.\n\n`★ Insight ───`\nfirst"],
+    ["a header after a byte-order mark", "\uFEFF★ Insight ─────────────\nfirst\nsecond"],
+    ["a backticked header after a byte-order mark", "\uFEFF`★ Insight ───`\nfirst"],
   ])("is true for %s", (_name, text) => {
     expect(shouldPreserveAssistantLineBreaks(text)).toBe(true);
   });

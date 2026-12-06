@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 
 import { resolveAndPersistPreferredEditor } from "../../editorPreferences";
 import { isElectron } from "../../env";
+import { isImeComposingKeyboardEvent } from "../../lib/imeComposition";
 import { formatShortcutLabel } from "../../keybindings";
 import { ensureNativeApi } from "../../nativeApi";
 import {
@@ -80,6 +81,13 @@ function readWhenDraft(draft: string) {
   };
 }
 
+// Esc with a modifier is not a cancel: the recorder records it and the search leaves it alone.
+function isBareEscape(event: KeyboardEvent<HTMLInputElement>): boolean {
+  return (
+    event.key === "Escape" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+  );
+}
+
 function KeybindingCaptureInput({
   label,
   value,
@@ -102,10 +110,10 @@ function KeybindingCaptureInput({
   onSubmit: () => void;
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      // An unhandled Escape closes the settings page.
+    // An unhandled Escape closes the settings page.
+    if (event.key === "Escape") event.stopPropagation();
+    if (isBareEscape(event)) {
       event.preventDefault();
-      event.stopPropagation();
       onCancel(event.currentTarget);
       return;
     }
@@ -543,19 +551,23 @@ export function KeybindingsSettingsPanel() {
             aria-hidden
             className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
           />
+          {/* Native search inputs clear on Escape even during IME composition. */}
           <Input
-            type="search"
+            type="text"
+            role="searchbox"
+            enterKeyHint="search"
             value={query}
             placeholder="Search keybindings"
             aria-label="Search keybindings"
             className="[&_input]:pl-8"
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
+              if (!isBareEscape(event) || isImeComposingKeyboardEvent(event.nativeEvent)) return;
               // An unhandled Escape closes the settings page.
               event.preventDefault();
               event.stopPropagation();
-              if (query.length > 0) setQuery("");
+              // A held Escape that already cleared the query must not go on to blur the field.
+              if (query.length > 0 || event.repeat) setQuery("");
               else event.currentTarget.blur();
             }}
           />

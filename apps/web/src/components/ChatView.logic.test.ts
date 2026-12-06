@@ -79,17 +79,6 @@ import {
 } from "./ChatView.logic";
 
 describe("deriveComposerSendState", () => {
-  it("treats a draft holding only review comments as sendable", () => {
-    const input = { prompt: "  ", imageCount: 0, terminalContexts: [] };
-    expect(deriveComposerSendState(input).hasSendableContent).toBe(false);
-    expect(deriveComposerSendState({ ...input, reviewCommentCount: 0 }).hasSendableContent).toBe(
-      false,
-    );
-    expect(deriveComposerSendState({ ...input, reviewCommentCount: 2 }).hasSendableContent).toBe(
-      true,
-    );
-  });
-
   it("treats expired terminal pills as non-sendable content", () => {
     const state = deriveComposerSendState({
       prompt: "\uFFFC",
@@ -1284,47 +1273,6 @@ describe("send preparation", () => {
     );
   });
 
-  it("sends review comments alone, and ahead of the terminal block", () => {
-    const common = {
-      provider: "claudeAgent" as const,
-      model: "claude-opus-4-6",
-      models: ultrathinkModels,
-      effort: null,
-    };
-    const comment = {
-      id: "comment-1",
-      sectionId: "uncommitted",
-      sectionTitle: "Uncommitted",
-      filePath: "src/app.ts",
-      startIndex: 0,
-      endIndex: 1,
-      rangeLabel: "L1",
-      text: "rename this",
-      diff: "+const a = 1;",
-    };
-    const commentOnly = buildComposerOutgoingMessageText({
-      ...common,
-      prompt: "",
-      terminalContexts: [],
-      reviewComments: [comment],
-    });
-    expect(commentOnly).toContain("<review_comment");
-    expect(commentOnly).toContain("rename this");
-    expect(commentOnly).not.toContain(IMAGE_ONLY_BOOTSTRAP_PROMPT);
-
-    const combined = buildComposerOutgoingMessageText({
-      ...common,
-      prompt: "why does this fail?",
-      terminalContexts: [terminalContext],
-      reviewComments: [comment],
-    });
-    const positions = ["why does this fail?", "<review_comment", "<terminal_context>"].map((part) =>
-      combined.indexOf(part),
-    );
-    expect(positions.every((position) => position >= 0)).toBe(true);
-    expect(positions).toEqual([...positions].toSorted((a, b) => a - b));
-  });
-
   it("only plans a worktree for the first message of a new-worktree thread", () => {
     const base = { isFirstMessage: true, envMode: "worktree" as const, branch: "main" };
     expect(resolveWorktreeSendPlan({ ...base, worktreePath: null })).toEqual({
@@ -1344,6 +1292,27 @@ describe("send preparation", () => {
     expect(resolveWorktreeSendPlan({ ...base, envMode: "local", worktreePath: null })).toEqual({
       shouldCreateWorktree: false,
       baseBranchForWorktree: null,
+    });
+  });
+
+  it("runs a new-worktree thread in the folder when the project is a plain folder", () => {
+    const base = {
+      isFirstMessage: true,
+      envMode: "worktree" as const,
+      branch: null,
+      worktreePath: null,
+    };
+    expect(resolveWorktreeSendPlan({ ...base, projectIsGitRepo: false })).toEqual({
+      shouldCreateWorktree: false,
+      baseBranchForWorktree: null,
+    });
+    // Until Git status loads the folder still counts as a repository.
+    expect(
+      resolveWorktreeSendPlan({ ...base, projectIsGitRepo: undefined }).shouldCreateWorktree,
+    ).toBe(true);
+    expect(resolveWorktreeSendPlan({ ...base, branch: "main", projectIsGitRepo: true })).toEqual({
+      shouldCreateWorktree: true,
+      baseBranchForWorktree: "main",
     });
   });
 
@@ -1399,31 +1368,6 @@ describe("send preparation", () => {
     expect(
       deriveSendThreadTitle({ trimmedPrompt: "", images: [], terminalContexts: [terminalContext] }),
     ).toBe("Terminal 1 lines 2-3");
-    const reviewComments = [{ filePath: "src/app.ts", rangeLabel: "L1-L3" }];
-    expect(
-      deriveSendThreadTitle({
-        trimmedPrompt: "",
-        images: [],
-        terminalContexts: [],
-        reviewComments,
-      }),
-    ).toBe("Comment on src/app.ts L1-L3");
-    expect(
-      deriveSendThreadTitle({
-        trimmedPrompt: "",
-        images: [],
-        terminalContexts: [terminalContext],
-        reviewComments,
-      }),
-    ).toBe("Terminal 1 lines 2-3");
-    expect(
-      deriveSendThreadTitle({
-        trimmedPrompt: "",
-        images: [],
-        terminalContexts: [],
-        reviewComments: [],
-      }),
-    ).toBe("New thread");
     expect(deriveSendThreadTitle({ trimmedPrompt: "", images: [], terminalContexts: [] })).toBe(
       "New thread",
     );

@@ -31,7 +31,7 @@ export function showContextMenuFallback<T extends string>(
     const enabledButtons: HTMLButtonElement[] = [];
 
     function cleanup(result: T | null) {
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
       overlay.remove();
       menu.remove();
       if (previouslyFocused?.isConnected && typeof previouslyFocused.focus === "function") {
@@ -49,6 +49,8 @@ export function showContextMenuFallback<T extends string>(
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
+        // Layers beneath that do not check defaultPrevented must stay open.
+        e.stopPropagation();
         cleanup(null);
         return;
       }
@@ -71,7 +73,8 @@ export function showContextMenuFallback<T extends string>(
     overlay.addEventListener("mousedown", () => {
       if (canDismissFromPointer) cleanup(null);
     });
-    document.addEventListener("keydown", onKeyDown);
+    // Capture phase, so the menu takes Escape before any layer beneath it (dialogs, the chat view).
+    document.addEventListener("keydown", onKeyDown, true);
 
     for (const item of items) {
       const btn = document.createElement("button");

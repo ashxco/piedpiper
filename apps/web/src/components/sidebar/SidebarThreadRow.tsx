@@ -47,7 +47,7 @@ import { PrStatusIcon } from "./PrStatusIcon";
 import { ThreadSnoozeSubmenu } from "./ThreadSnoozeMenu";
 import { wakeSnoozedThread } from "./threadSnoozeActions";
 import { ThreadTitleCard } from "./ThreadTitleCard";
-import { UnicodeSpinner } from "./UnicodeSpinner";
+import { WorkingMark } from "../WorkingMark";
 import { cn } from "~/lib/utils";
 import { enqueueThreadFiles } from "../../pendingThreadFiles";
 import { textDirection } from "~/markdown-text-direction";
@@ -362,7 +362,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             onMouseLeave={() => setDotHovered(false)}
           >
             {threadStatus?.label === "Working" ? (
-              <UnicodeSpinner colorClass="bg-foreground" />
+              <WorkingMark seedKey={thread.id} className="text-foreground" />
             ) : threadStatus?.pulse ? (
               <span className="relative flex size-3 items-center justify-center">
                 <span

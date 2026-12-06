@@ -65,6 +65,8 @@ export function splitForMiddleTruncate(
     }
   }
   if (keep <= 0 || chars.length <= keep + 4) return null;
-  const cut = chars.length - keep;
+  let cut = chars.length - keep;
+  // Never start the tail on a combining mark cut off its base letter.
+  while (cut > 0 && /\p{M}/u.test(chars[cut]!)) cut -= 1;
   return { head: chars.slice(0, cut).join(""), tail: chars.slice(cut).join("") };
 }

@@ -79,39 +79,75 @@ const ICON_SOURCE_FILES = [
 // Tags are scanned one at a time (rel/href in any order); per-tag lookaheads over `[^>]*` were quadratic.
 const LINK_TAG_START_RE = /<link\b/gi;
 const LINK_TAG_MAX_LENGTH = 4096;
-const LINK_REL_ICON_RE = /\brel=["'](?:icon|shortcut icon)["']/i;
-const LINK_HREF_RE = /\bhref=["']([^"'?>]+)/i;
+// HTML attribute syntax: a name, then an optional double-quoted, single-quoted, or unquoted value.
+const HTML_ATTRIBUTE_RE =
+  /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r >]+)))?/g;
+const HTML_WHITESPACE_RE = /[\t\n\f\r ]+/;
+// `rel` is an unordered, whitespace-separated token list; any `icon` token marks an icon link.
+const ICON_REL_VALUE = String.raw`(?:"(?:[^"]*[\t\n\f\r ])?icon(?=[\t\n\f\r "])|'(?:[^']*[\t\n\f\r ])?icon(?=[\t\n\f\r ']))`;
 // Object metadata is matched per brace-free run: one unanchored pattern would rescan from every offset.
-const ICON_REL_RE = /\brel\s*:\s*["'](?:icon|shortcut icon)["']/i;
-const ICON_HREF_RE = /\bhref\s*:\s*["']([^"'?]+)/i;
+// Property names may be bare or quoted; a value keeps the other quote style's character.
+const ICON_REL_RE = new RegExp(
+  String.raw`(?:^|[\s,{]|\*\/)(?:"rel"|'rel'|rel)\s*:\s*${ICON_REL_VALUE}`,
+  "i",
+);
+const ICON_HREF_RE = /(?:^|[\s,{]|\*\/)(?:"href"|'href'|href)\s*:\s*(?:"([^"?#]+)|'([^'?#]+))/i;
+// `data:`, `https:` and `//host` icons name no project file.
+const NON_LOCAL_HREF_RE = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
 
-function extractLinkIconHref(source: string): string | null {
+function extractLinkIconHrefs(source: string): string[] {
+  const hrefs: string[] = [];
   LINK_TAG_START_RE.lastIndex = 0;
   for (let match = LINK_TAG_START_RE.exec(source); match; match = LINK_TAG_START_RE.exec(source)) {
     const end = source.indexOf(">", match.index);
     // Unterminated tags never matched before, and nothing later can close.
-    if (end === -1) return null;
+    if (end === -1) break;
     const tag = source.slice(match.index, Math.min(end, match.index + LINK_TAG_MAX_LENGTH));
-    if (LINK_REL_ICON_RE.test(tag)) {
-      const href = tag.match(LINK_HREF_RE)?.[1];
-      if (href) return href;
+    // The first occurrence of an attribute wins, as in a browser.
+    const attributes = new Map<string, { value: string; quoted: boolean }>();
+    for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag
+      .slice("<link".length)
+      .matchAll(HTML_ATTRIBUTE_RE)) {
+      const key = name!.toLowerCase();
+      if (attributes.has(key)) continue;
+      const quotedValue = doubleQuoted ?? singleQuoted;
+      attributes.set(key, {
+        value: quotedValue ?? unquoted ?? "",
+        quoted: quotedValue !== undefined,
+      });
+    }
+    const rel = attributes.get("rel")?.value.toLowerCase().split(HTML_WHITESPACE_RE);
+    const href = attributes.get("href");
+    // An unquoted `{...}` is a JSX expression, not a path.
+    if (rel?.includes("icon") && href && (href.quoted || !href.value.startsWith("{"))) {
+      const hrefPath = href.value.split(/[?#]/, 1)[0];
+      if (hrefPath) hrefs.push(hrefPath);
     }
     // A `<link` nested before this `>` sees a suffix of the same tag, so skip past it.
     LINK_TAG_START_RE.lastIndex = end + 1;
   }
-  return null;
+  return hrefs;
 }
 
-export function extractIconHref(source: string): string | null {
-  const htmlHref = extractLinkIconHref(source);
-  if (htmlHref) return htmlHref;
+// Every declared icon href in document order: an earlier one may be remote or missing.
+export function extractIconHrefs(source: string): string[] {
+  const hrefs = extractLinkIconHrefs(source);
   // A run holding `rel` but no href falls through to the next run.
   for (const run of source.split("}")) {
     if (!ICON_REL_RE.test(run)) continue;
     const hrefMatch = run.match(ICON_HREF_RE);
-    if (hrefMatch?.[1]) return hrefMatch[1];
+    const href = hrefMatch?.[1] ?? hrefMatch?.[2];
+    if (href) hrefs.push(href);
   }
-  return null;
+  return hrefs;
+}
+
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export const makeProjectFaviconResolver = Effect.gen(function* () {
@@ -119,10 +155,21 @@ export const makeProjectFaviconResolver = Effect.gen(function* () {
   const path = yield* Path.Path;
   const projectConfigFileLoader = yield* makeProjectConfigFileLoader;
 
-  const resolveIconHref = (projectCwd: string, href: string): string[] => {
+  const resolveIconHref = (projectCwd: string, href: string, sourceFile: string): string[] => {
     // Browsers strip surrounding whitespace from URL attributes; file paths keep theirs.
-    const clean = href.trim().replace(/^\//, "");
-    return [path.join(projectCwd, "public", clean), path.join(projectCwd, clean)];
+    const trimmed = href.trim();
+    if (NON_LOCAL_HREF_RE.test(trimmed)) return [];
+    const clean = safeDecodeURIComponent(trimmed.replace(/^\//, ""));
+    // A decoded NUL makes `stat` throw instead of miss.
+    if (clean.includes("\0")) return [];
+    const relativeCandidates = [path.join("public", clean), clean];
+    // A relative href in HTML resolves against that file's directory (e.g. Vite `root: "src"`).
+    const htmlDir = sourceFile.endsWith(".html") ? path.dirname(sourceFile) : ".";
+    if (htmlDir !== "." && !trimmed.startsWith("/")) {
+      relativeCandidates.push(path.join(htmlDir, clean));
+    }
+    // `resolve` drops the trailing slash an unquoted `href=icon.svg/>` leaves behind.
+    return relativeCandidates.map((candidate) => path.resolve(path.join(projectCwd, candidate)));
   };
 
   const isPathWithinProject = (projectCwd: string, candidatePath: string): boolean => {
@@ -167,11 +214,10 @@ export const makeProjectFaviconResolver = Effect.gen(function* () {
     if (!source) {
       return null;
     }
-    const href = extractIconHref(source);
-    if (!href) {
-      return null;
-    }
-    return yield* findExistingFile(cwd, resolveIconHref(cwd, href));
+    const candidates = extractIconHrefs(source).flatMap((href) =>
+      resolveIconHref(cwd, href, sourceFile),
+    );
+    return yield* findExistingFile(cwd, candidates);
   });
 
   // Starts every probe at once and joins in list order, so a miss costs one round of

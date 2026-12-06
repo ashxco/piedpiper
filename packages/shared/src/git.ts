@@ -134,9 +134,16 @@ export function flattenTemporaryWorktreeBranchName(branch: string): string {
 }
 
 /**
- * Strip the remote prefix from a remote ref such as `origin/feature/demo`.
+ * Strip the remote prefix from a remote ref such as `origin/feature/demo`. A remote name can itself
+ * contain slashes, so the known remote name beats guessing at the first one.
  */
-export function deriveLocalBranchNameFromRemoteRef(branchName: string): string {
+export function deriveLocalBranchNameFromRemoteRef(
+  branchName: string,
+  remoteName?: string,
+): string {
+  if (remoteName && branchName.startsWith(`${remoteName}/`)) {
+    return branchName.slice(remoteName.length + 1);
+  }
   const firstSeparatorIndex = branchName.indexOf("/");
   if (firstSeparatorIndex <= 0 || firstSeparatorIndex === branchName.length - 1) {
     return branchName;
@@ -162,6 +169,11 @@ function deriveLocalBranchNameCandidatesFromRemoteRef(
   }
 
   return [...candidates];
+}
+
+// Lowercasing a query that ends in Σ yields final ς, while the longer ref name keeps σ.
+export function foldRefSearchText(value: string): string {
+  return value.toLowerCase().replace(/ς/g, "σ");
 }
 
 /**

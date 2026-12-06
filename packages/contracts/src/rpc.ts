@@ -15,10 +15,6 @@ import {
   GitCreateWorktreeInput,
   GitCreateWorktreeProgressEvent,
   GitCreateWorktreeResult,
-  GitListCommitsInput,
-  GitListCommitsResult,
-  GitDiffPreviewInput,
-  GitDiffPreviewResult,
   GitGitHubCliStatus,
   GitGitHubCliStatusInput,
   GitGitHubCreateRepoInput,
@@ -45,14 +41,8 @@ import {
   OrchestrationEvent,
   ORCHESTRATION_WS_METHODS,
   OrchestrationDispatchCommandError,
-  OrchestrationGetFullThreadDiffError,
-  OrchestrationGetFullThreadDiffInput,
   OrchestrationGetSnapshotError,
   OrchestrationGetSnapshotInput,
-  OrchestrationGetTurnDiffError,
-  OrchestrationGetTurnDiffFileContentsError,
-  OrchestrationGetTurnDiffFileContentsInput,
-  OrchestrationGetTurnDiffInput,
   OrchestrationReplayEventsError,
   OrchestrationReplayEventsInput,
   OrchestrationRpcSchemas,
@@ -134,8 +124,6 @@ export const WS_METHODS = {
   // Git methods
   gitPull: "git.pull",
   gitStatus: "git.status",
-  gitDiffPreview: "git.diffPreview",
-  gitListCommits: "git.listCommits",
   gitRunStackedAction: "git.runStackedAction",
   gitListBranches: "git.listBranches",
   gitCreateWorktree: "git.createWorktree",
@@ -324,18 +312,6 @@ const WsGitStatusRpc = Rpc.make(WS_METHODS.gitStatus, {
   error: GitManagerServiceError,
 });
 
-const WsGitListCommitsRpc = Rpc.make(WS_METHODS.gitListCommits, {
-  payload: GitListCommitsInput,
-  success: GitListCommitsResult,
-  error: GitCommandError,
-});
-
-const WsGitDiffPreviewRpc = Rpc.make(WS_METHODS.gitDiffPreview, {
-  payload: GitDiffPreviewInput,
-  success: GitDiffPreviewResult,
-  error: GitCommandError,
-});
-
 const WsGitPullRpc = Rpc.make(WS_METHODS.gitPull, {
   payload: GitPullInput,
   success: GitPullResult,
@@ -474,27 +450,6 @@ const WsOrchestrationDispatchCommandRpc = Rpc.make(ORCHESTRATION_WS_METHODS.disp
   error: OrchestrationDispatchCommandError,
 });
 
-const WsOrchestrationGetTurnDiffRpc = Rpc.make(ORCHESTRATION_WS_METHODS.getTurnDiff, {
-  payload: OrchestrationGetTurnDiffInput,
-  success: OrchestrationRpcSchemas.getTurnDiff.output,
-  error: OrchestrationGetTurnDiffError,
-});
-
-const WsOrchestrationGetFullThreadDiffRpc = Rpc.make(ORCHESTRATION_WS_METHODS.getFullThreadDiff, {
-  payload: OrchestrationGetFullThreadDiffInput,
-  success: OrchestrationRpcSchemas.getFullThreadDiff.output,
-  error: OrchestrationGetFullThreadDiffError,
-});
-
-const WsOrchestrationGetTurnDiffFileContentsRpc = Rpc.make(
-  ORCHESTRATION_WS_METHODS.getTurnDiffFileContents,
-  {
-    payload: OrchestrationGetTurnDiffFileContentsInput,
-    success: OrchestrationRpcSchemas.getTurnDiffFileContents.output,
-    error: OrchestrationGetTurnDiffFileContentsError,
-  },
-);
-
 const WsOrchestrationReplayEventsRpc = Rpc.make(ORCHESTRATION_WS_METHODS.replayEvents, {
   payload: OrchestrationReplayEventsInput,
   success: OrchestrationRpcSchemas.replayEvents.output,
@@ -563,8 +518,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsScanAgentSessionsRpc,
   WsShellOpenInEditorRpc,
   WsGitStatusRpc,
-  WsGitDiffPreviewRpc,
-  WsGitListCommitsRpc,
   WsGitPullRpc,
   WsGitRunStackedActionRpc,
   WsGitResolvePullRequestRpc,
@@ -595,8 +548,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeToolInputPreviewRpc,
   WsOrchestrationGetSnapshotRpc,
   WsOrchestrationDispatchCommandRpc,
-  WsOrchestrationGetTurnDiffRpc,
-  WsOrchestrationGetFullThreadDiffRpc,
-  WsOrchestrationGetTurnDiffFileContentsRpc,
   WsOrchestrationReplayEventsRpc,
 );

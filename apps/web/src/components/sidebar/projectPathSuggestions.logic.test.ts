@@ -19,7 +19,8 @@ describe("isBrowsableProjectPath", () => {
     for (const path of ["", "code", "./code", "~other", "\\\\host\\s", "//host/s"]) {
       expect(isBrowsableProjectPath(path)).toBe(false);
     }
-    expect(isBrowsableProjectPath(`/${"a".repeat(512)}`)).toBe(false);
+    expect(isBrowsableProjectPath(`/${"a".repeat(4095)}`)).toBe(true);
+    expect(isBrowsableProjectPath(`/${"a".repeat(4096)}`)).toBe(false);
   });
 });
 

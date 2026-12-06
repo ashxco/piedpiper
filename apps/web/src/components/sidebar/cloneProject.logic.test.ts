@@ -61,6 +61,19 @@ describe("getCloneDirectoryName", () => {
     expect(getCloneDirectoryName("https://tok@x.dev:8443")).toBe("");
   });
 
+  it("keeps # in the folder for an SCP-style remote", () => {
+    expect(getCloneDirectoryName("git@forge.example:team/spec#2026.git")).toBe("spec#2026");
+    expect(getCloneDirectoryName("git@forge.example:team#1/spec#2026.git")).toBe("spec#2026");
+    expect(getCloneDirectoryName("git@forge.example:team/spec.git?ref=main")).toBe("spec");
+    expect(getCloneDirectoryName("github.com:owner/repo.git?ref=main")).toBe("repo");
+  });
+
+  it("keeps the clone folder for a file URL at the filesystem root", () => {
+    expect(getCloneDirectoryName("file:///repo.git")).toBe("repo");
+    expect(getCloneDirectoryName("file:///")).toBe("");
+    expect(getCloneDirectoryName("https://github.com")).toBe("");
+  });
+
   it("keeps a numeric repository but not a host or a port", () => {
     expect(getCloneDirectoryName("https://x.dev/acme/123")).toBe("123");
     expect(getCloneDirectoryName("https://x.dev")).toBe("");

@@ -1536,6 +1536,17 @@ describe("multi-select archive", () => {
     ).toMatchObject({ id: "archive", disabled: true });
   });
 
+  it("counts only the threads that can be marked unread, and omits the item at none", () => {
+    const build = (markUnreadCount: number) =>
+      buildMultiSelectThreadContextMenuItems({
+        count: 3,
+        hasRunningThread: false,
+        markUnreadCount,
+      });
+    expect(build(2).find((item) => item.id === "mark-unread")?.label).toBe("Mark unread (2)");
+    expect(build(0).map((item) => item.id)).not.toContain("mark-unread");
+  });
+
   it("adds the snooze items before Archive only when given", () => {
     const items = buildMultiSelectThreadContextMenuItems({
       count: 2,
@@ -2200,6 +2211,27 @@ describe("buildThreadSearchSnippet", () => {
   });
 });
 
+describe("buildThreadSearchSnippet around emoji", () => {
+  const emoji = "\u{1F600}";
+  const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  it("does not start the window on the second half of an emoji", () => {
+    // The hit sits at 30 and leadContext is 9, so the ideal start (21) is the emoji's low half.
+    const text = `${"a".repeat(20)}${emoji}${"b".repeat(8)}needle ${"c".repeat(300)}`;
+    const snippet = buildThreadSearchSnippet(text, "needle", { maxLength: 40, leadContext: 9 });
+    expect(snippet).not.toMatch(loneSurrogate);
+    expect(snippet.startsWith(`…${"b".repeat(8)}needle`)).toBe(true);
+  });
+
+  it("does not end the window on the first half of an emoji", () => {
+    // The body is 36 units from 0, so the cut lands inside the emoji at 35-36.
+    const text = `needle ${"a".repeat(28)}${emoji}${"b".repeat(300)}`;
+    const snippet = buildThreadSearchSnippet(text, "needle", { maxLength: 40, leadContext: 9 });
+    expect(snippet).not.toMatch(loneSurrogate);
+    expect(snippet).toBe(`needle ${"a".repeat(28)}…`);
+  });
+});
+
 describe("buildThreadSearchSnippet with tokens", () => {
   it("windows around the earliest token, past accents", () => {
     const text = `${"a".repeat(300)} résumé ${"b".repeat(100)} needle ${"c".repeat(300)}`;
@@ -2218,6 +2250,14 @@ describe("foldSearchText", () => {
     expect(foldSearchText("Re\u0301sume\u0301")).toBe("resume");
     expect(foldSearchText("ﬁx")).toBe("fix");
     expect(foldSearchText("ΟΔΟΣ")).toBe(foldSearchText("οδοσ"));
+  });
+
+  it("folds stroke letters, which have no accent mark to strip, to their plain look-alike", () => {
+    expect(foldSearchText("Łódź")).toBe("lodz");
+    expect(foldSearchText("København")).toBe("kobenhavn");
+    expect(foldSearchText("Đà Nẵng")).toBe("da nang");
+    expect(foldSearchText("Ağrı")).toBe("agri");
+    expect(foldSearchText("ð ħ")).toBe("d h");
   });
 
   it("folds curly apostrophes to straight ones and keeps the final sigma fold", () => {

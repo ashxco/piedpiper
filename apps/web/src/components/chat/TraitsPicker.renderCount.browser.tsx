@@ -72,8 +72,8 @@ function ComposerTraitsHarness() {
         modelOptions={MODEL_OPTIONS}
         promptUltrathink={readPromptUltrathink(prompt)}
         onPromptEdit={onPromptEdit}
-        open={openMenu === "effort"}
-        onOpenChange={menuOpenChangeHandlers.effort}
+        open={openMenu === "actions"}
+        onOpenChange={menuOpenChangeHandlers.actions}
       />
     </>
   );

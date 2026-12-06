@@ -101,16 +101,25 @@ Concrete examples:
 - `components/chat/ChatPlanPanel.tsx` — plan sidebar with imperative handle (extracted from ChatView)
 - `components/chat/MissingCwdBanner.tsx` — inline banner for missing project folders
 - `components/chat/ToolInputCodePreview.tsx` — streaming tool input preview with diff view and bash syntax highlighting
-- `components/office-mode/OfficeMode.tsx` — virtual office with NPC tiles, agent seats, floating card (quote/swap modes)
-- `components/office-mode/seatLayout.ts`, `npcCharacters.ts`, `characterLines.ts` — static data modules for the office
+- `components/office-mode/OfficeMode.tsx` — virtual office: maps threads to agent seats and NPCs, owns the HUD (zoom, time of day) and the floating card (quote/swap modes)
+- `components/office-mode/officeRenderer.ts` — canvas renderer for the office (camera, building, skyline, furniture, shadows, time of day, agents walking to gatherings, pointer handling). No React.
+- `components/office-mode/officeLayout.ts` — pure layout: furniture per tile, desks and seats, gathering spots, walking routes, light per hour
+- `components/office-mode/seatLayout.ts`, `officeKit.ts`, `npcCharacters.ts`, `characterLines.ts` — static data modules for the office
+
+### Office art (`apps/web/public/office/`)
+
+WebP pictures for the office: `shell-*.webp` (the empty building per time of day, window glass cut out), `sky-*.webp` (the panorama behind the glass), `kit-*.webp` (furniture sprite sheets; piece rectangles are in `officeKit.ts`) and `desk-kit.webp` (desk cluster and chairs).
 
 ### Character images (`apps/web/public/characters/`)
 
 ```
 characters/
-  npcs/              — NPC character images (540×640 PNG, transparent-padded, uniform dimensions)
-  base-agents/       — source agent images
-  resized-agents/    — resized agent images
+  sheets/            — one WebP sprite sheet per character, drawn by the office renderer
+                       agents: 5×2 grid of 288×400 cells: S, SE, E, NE, N, NW, W, SW, then asleep
+                       NPCs: 5×5 grid of 224×304 cells: a row per direction (S, SE, E, NE, N; the
+                       other three are mirrored), 4 walk frames then a standing pose per row
+  npcs/              — NPC stills for the quote card and swap picker (224×304 PNG, standing, from the front)
+  resized-agents/    — agent stills for the quote card (288×400 PNG, from the front)
 ```
 
 ## Coding Standards

@@ -12,7 +12,7 @@ I needed a nice way to run multiple Claude instances. Most of the other apps wer
 
 **Office mode** is a visual overview where you can see all your agents, who's working, who's done, and what's happening across threads. Makes the whole thing feel less like a chat app and more like a war room. Future iterations will build on this so I can do everything from this view. Makes coding feel more like a game.
 
-![Office NPCs](assets/piedpiper-office-npcs.png)
+![The virtual office, with agents at their desks](assets/piedpiper-office.jpg)
 
 ## How to run
 

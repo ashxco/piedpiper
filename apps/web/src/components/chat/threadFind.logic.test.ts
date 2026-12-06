@@ -330,6 +330,9 @@ describe("deriveThreadFindMatches", () => {
 
   it("matches an empty reply by its placeholder text", () => {
     expect(deriveThreadFindMatches([messageRow("a", "assistant", "")], "empty")).toHaveLength(1);
+    expect(deriveThreadFindMatches([messageRow("a", "assistant", "\n  ")], "empty")).toHaveLength(
+      1,
+    );
   });
 
   it("does not match the placeholder of an image-only reply, which never shows it", () => {

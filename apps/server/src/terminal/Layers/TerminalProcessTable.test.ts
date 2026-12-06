@@ -94,6 +94,10 @@ describe("TerminalProcessTable", () => {
 
   it("caps a command name at the wire label length", () => {
     expect(normalizeChildCommandName("x".repeat(300), "linux")).toHaveLength(128);
+    // A cut through an astral character drops the whole pair, not half of it.
+    expect(normalizeChildCommandName(`${"x".repeat(127)}\u{1f600}tail`, "linux")).toBe(
+      "x".repeat(127),
+    );
   });
 
   it.each<[string, ReadonlyArray<TerminalProcessTableEntry>, boolean, string | null]>([
@@ -200,11 +204,24 @@ describe("TerminalProcessTable", () => {
       null,
     ],
   ])("resolves %s", (_name, entries, hasRunningSubprocess, childCommand) => {
-    expect(stateOf(entries)).toEqual({ hasRunningSubprocess, childCommand });
+    expect(stateOf(entries)).toMatchObject({ hasRunningSubprocess, childCommand });
+  });
+
+  it("lists every process under the shell in ascending order", () => {
+    expect(
+      stateOf([
+        { pid: 9000, ppid: 1, name: "zsh" },
+        { pid: 300, ppid: 9000, name: "node" },
+        { pid: 301, ppid: 300, name: "esbuild" },
+        { pid: 100, ppid: 9000, name: "sleep" },
+        { pid: 50, ppid: 1, name: "launchd" },
+      ]).processIds,
+    ).toEqual([100, 300, 301]);
+    expect(stateOf([{ pid: 9000, ppid: 1, name: "zsh" }]).processIds).toEqual([]);
   });
 
   it("counts every Windows child because the query does not list the shell", () => {
-    expect(stateOf([{ pid: 100, ppid: 9000, name: "pwsh.exe" }], 9000, "win32")).toEqual({
+    expect(stateOf([{ pid: 100, ppid: 9000, name: "pwsh.exe" }], 9000, "win32")).toMatchObject({
       hasRunningSubprocess: true,
       childCommand: "pwsh",
     });

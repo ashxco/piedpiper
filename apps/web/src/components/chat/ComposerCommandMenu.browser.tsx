@@ -1,5 +1,6 @@
 import "../../index.css";
 
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 
@@ -27,6 +28,7 @@ const ITEMS: ComposerCommandItem[] = [
 
 describe("ComposerCommandMenu", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
@@ -88,5 +90,39 @@ describe("ComposerCommandMenu", () => {
     expect(option?.querySelector("svg")).not.toBeNull();
     option?.click();
     expect(onSelect).toHaveBeenCalledWith(item);
+  });
+
+  it("scrolls a row into view for the keyboard, but not for a pointer highlight", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    function HoverMenu(props: { activeItemId?: string }) {
+      const [activeItemId, setActiveItemId] = useState<string | null>(ITEMS[0]!.id);
+      return (
+        <ComposerCommandMenu
+          listId="composer-suggestions"
+          items={ITEMS}
+          resolvedTheme="light"
+          isLoading={false}
+          triggerKind="path"
+          activeItemId={props.activeItemId ?? activeItemId}
+          onHighlightedItemChange={setActiveItemId}
+          onSelect={vi.fn()}
+        />
+      );
+    }
+    const screen = await render(<HoverMenu />);
+    const option = (index: number) =>
+      document.getElementById(
+        composerSuggestionOptionId("composer-suggestions", ITEMS[index]!.id),
+      )!;
+    scrollIntoView.mockClear();
+
+    // The pointer may rest on a row the list clips; scrolling would move it from under the pointer.
+    option(1).dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    await expect.poll(() => option(1).getAttribute("aria-selected")).toBe("true");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    await screen.rerender(<HoverMenu activeItemId={ITEMS[0]!.id} />);
+    await expect.poll(() => option(0).getAttribute("aria-selected")).toBe("true");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 });

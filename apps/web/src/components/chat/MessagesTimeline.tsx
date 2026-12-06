@@ -63,7 +63,7 @@ import { Button } from "../ui/button";
 import { clamp } from "effect/Number";
 import { buildExpandedImagePreview, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ProposedPlanCard } from "./ProposedPlanCard";
-import { ChangedFilesMoreButton } from "./ChangedFilesMoreButton";
+import { ChangedFilesMoreLabel } from "./ChangedFilesMoreLabel";
 import { ChangedFilesTree } from "./ChangedFilesTree";
 import { DiffStatLabel, hasNonZeroStat } from "./DiffStatLabel";
 import {
@@ -164,8 +164,6 @@ interface MessagesTimelineProps {
   turnDiffSummaryByAssistantMessageId: Map<MessageId, TurnDiffSummary>;
   expandedWorkGroups: Record<string, boolean>;
   onToggleWorkGroup: (groupId: string) => void;
-  onOpenTurnDiff: (turnId: TurnId, filePath?: string) => void;
-  onOpenToolDiff?: ((toolId: string, stream: ToolInputStream) => void) | undefined;
   revertTurnCountByUserMessageId: Map<MessageId, number>;
   onRevertUserMessage: (messageId: MessageId) => void;
   isRevertingCheckpoint: boolean;
@@ -207,8 +205,6 @@ interface TimelineRowSharedState {
   resolvedTheme: "light" | "dark";
   onImageExpand: (preview: ExpandedImagePreview) => void;
   onToggleWorkGroup: (groupId: string) => void;
-  onOpenTurnDiff: (turnId: TurnId, filePath?: string) => void;
-  onOpenToolDiff?: ((toolId: string, stream: ToolInputStream) => void) | undefined;
   onRevertUserMessage: (messageId: MessageId) => void;
   onTimelineImageLoad: () => void;
   onToggleAllDirectories: (turnId: TurnId, currentlyExpanded: boolean) => void;
@@ -260,8 +256,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   turnDiffSummaryByAssistantMessageId,
   expandedWorkGroups,
   onToggleWorkGroup,
-  onOpenTurnDiff,
-  onOpenToolDiff,
   revertTurnCountByUserMessageId,
   onRevertUserMessage,
   isRevertingCheckpoint,
@@ -583,11 +577,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Parent callbacks may change identity on every streaming chunk; keep the row context stable.
   const stableOnImageExpand = useStableCallback(onImageExpand);
   const stableOnToggleWorkGroup = useStableCallback(onToggleWorkGroup);
-  const stableOnOpenTurnDiff = useStableCallback(onOpenTurnDiff);
-  const stableOnOpenToolDiff = useStableCallback((toolId: string, stream: ToolInputStream) =>
-    onOpenToolDiff?.(toolId, stream),
-  );
-  const hasOpenToolDiff = onOpenToolDiff !== undefined;
   const stableOnRevertUserMessage = useStableCallback(onRevertUserMessage);
   const stableOnRunShellCommand = useStableCallback(onRunShellCommand ?? NOOP_RUN_SHELL_COMMAND);
   const hasRunShellCommand = onRunShellCommand !== undefined;
@@ -600,8 +589,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       resolvedTheme,
       onImageExpand: stableOnImageExpand,
       onToggleWorkGroup: stableOnToggleWorkGroup,
-      onOpenTurnDiff: stableOnOpenTurnDiff,
-      onOpenToolDiff: hasOpenToolDiff ? stableOnOpenToolDiff : undefined,
       onRevertUserMessage: stableOnRevertUserMessage,
       onTimelineImageLoad,
       onToggleAllDirectories,
@@ -613,8 +600,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [
       assistantLabel,
       hasRunShellCommand,
-      hasOpenToolDiff,
-      stableOnOpenToolDiff,
       isToolRowExpanded,
       markdownCwd,
       onTimelineImageLoad,
@@ -622,7 +607,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       resolvedTheme,
       setToolRowExpanded,
       stableOnImageExpand,
-      stableOnOpenTurnDiff,
       stableOnRevertUserMessage,
       stableOnRunShellCommand,
       stableOnToggleWorkGroup,
@@ -1588,9 +1572,12 @@ function AssistantMessageRow({
     useTimelineRowContext();
   const dayStartMs = useLocalDayStart();
   const { images: messageImages } = partitionMessageAttachments(row.message.attachments ?? []);
-  const messageText = row.message.text || (row.message.streaming ? "" : "(empty response)");
+  // A whitespace-only reply renders nothing, so it counts as empty once it stops streaming.
+  const hasMessageText = row.message.text.trim().length > 0;
+  const messageText =
+    !row.message.streaming && !hasMessageText ? "(empty response)" : row.message.text;
   // An image-only reply is not an empty one.
-  const showMessageText = row.message.text.length > 0 || messageImages.length === 0;
+  const showMessageText = hasMessageText || messageImages.length === 0;
   const checkpointFiles = turnSummary?.files ?? [];
   return (
     <div className="group">
@@ -1686,7 +1673,7 @@ function ChangedFilesCard({
   turnSummary: TurnDiffSummary;
   allDirectoriesExpanded: boolean;
 }) {
-  const { threadId, onOpenTurnDiff, onToggleAllDirectories, resolvedTheme, workspaceRoot } =
+  const { threadId, onToggleAllDirectories, resolvedTheme, workspaceRoot } =
     useTimelineRowContext();
   const { latestTurnId } = use(TimelineRowActivityCtx);
   const { turnId, files } = turnSummary;
@@ -1737,47 +1724,32 @@ function ChangedFilesCard({
             </>
           )}
         </button>
-        <div className="flex items-center gap-1.5">
-          {expanded && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              data-scroll-anchor-ignore
-              onClick={() =>
-                keepStuckHeaderInPlace(headerRef.current, () =>
-                  onToggleAllDirectories(turnId, allDirectoriesExpanded),
-                )
-              }
-            >
-              {allDirectoriesExpanded ? "Collapse all" : "Expand all"}
-            </Button>
-          )}
+        {expanded && (
           <Button
             type="button"
             size="xs"
             variant="outline"
-            onClick={() => onOpenTurnDiff(turnId, files[0]?.path)}
+            data-scroll-anchor-ignore
+            onClick={() =>
+              keepStuckHeaderInPlace(headerRef.current, () =>
+                onToggleAllDirectories(turnId, allDirectoriesExpanded),
+              )
+            }
           >
-            View diff
+            {allDirectoriesExpanded ? "Collapse all" : "Expand all"}
           </Button>
-        </div>
+        )}
       </div>
       {expanded ? (
         <>
           <ChangedFilesTree
             key={`changed-files-tree:${turnId}`}
-            turnId={turnId}
             files={files}
             allDirectoriesExpanded={allDirectoriesExpanded}
             resolvedTheme={resolvedTheme}
-            onOpenTurnDiff={onOpenTurnDiff}
             workspaceRoot={workspaceRoot}
           />
-          <ChangedFilesMoreButton
-            hiddenFileCount={totals.hiddenFileCount}
-            onClick={() => onOpenTurnDiff(turnId, files[0]?.path)}
-          />
+          <ChangedFilesMoreLabel hiddenFileCount={totals.hiddenFileCount} />
         </>
       ) : (
         <ChangedFilesCompactSummary
@@ -2284,8 +2256,7 @@ const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: {
   workspaceRoot?: string | undefined;
 }) {
   const { workEntry, livePreview, showPreviewArea = false, workspaceRoot } = props;
-  const { timestampFormat, isToolRowExpanded, setToolRowExpanded, onOpenToolDiff } =
-    useTimelineRowContext();
+  const { timestampFormat, isToolRowExpanded, setToolRowExpanded } = useTimelineRowContext();
   const { isWorking, activeTurnId } = use(TimelineRowActivityCtx);
   // Lifecycle updates replace the entry id, and with it the row's key.
   const expansionKey = workEntry.providerItemId ?? workEntry.id;
@@ -2301,13 +2272,7 @@ const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: {
     (livePreview.text.length > 0 || (livePreview.oldString?.length ?? 0) > 0);
   if (showPreviewArea && hasPreviewContent) {
     const isStatic = livePreview === workEntry.staticPreview;
-    return (
-      <ToolInputCodePreview
-        stream={livePreview}
-        defaultCollapsed={isStatic}
-        onOpenDiff={onOpenToolDiff ? () => onOpenToolDiff(expansionKey, livePreview) : undefined}
-      />
-    );
+    return <ToolInputCodePreview stream={livePreview} defaultCollapsed={isStatic} />;
   }
 
   const friendlyText = buildFriendlyToolText({ workEntry, workspaceRoot });
@@ -2404,15 +2369,7 @@ const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: {
         <TimelineRowTimestamp createdAt={workEntry.createdAt} timestampFormat={timestampFormat} />
       </div>
       {showExpandedBody ? (
-        <ToolCallExpandedPanel
-          body={expandedBody}
-          workspaceRoot={workspaceRoot}
-          onOpenDiff={
-            onOpenToolDiff && expandedBody.preview
-              ? () => onOpenToolDiff(expansionKey, expandedBody.preview!)
-              : undefined
-          }
-        />
+        <ToolCallExpandedPanel body={expandedBody} workspaceRoot={workspaceRoot} />
       ) : (
         hasChangedFiles &&
         !previewIsChangedFiles &&
@@ -2456,11 +2413,9 @@ function ToolCallExpandedSection(props: { label: string; children: string }) {
 function ToolCallExpandedPanel({
   body,
   workspaceRoot,
-  onOpenDiff,
 }: {
   body: ToolCallExpandedBody;
   workspaceRoot: string | undefined;
-  onOpenDiff?: (() => void) | undefined;
 }) {
   return (
     <div
@@ -2477,13 +2432,7 @@ function ToolCallExpandedPanel({
           {withVisibleControlCharacters(formatToolInputJson(body.input), { keepLineBreaks: true })}
         </ToolCallExpandedSection>
       )}
-      {body.preview && (
-        <ToolInputCodePreview
-          stream={body.preview}
-          defaultCollapsed={false}
-          onOpenDiff={onOpenDiff}
-        />
-      )}
+      {body.preview && <ToolInputCodePreview stream={body.preview} defaultCollapsed={false} />}
       {body.detail && (
         <ToolCallExpandedSection label="Detail">
           {withVisibleControlCharacters(body.detail, { keepLineBreaks: true })}

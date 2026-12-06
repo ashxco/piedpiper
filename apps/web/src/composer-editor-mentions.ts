@@ -114,6 +114,17 @@ export function splitPromptIntoComposerSegments(
   return segments;
 }
 
+/**
+ * A mention is only read as a chip before whitespace, and sent text is trimmed. Returns `prompt`
+ * with the one space that turns a trailing `@path` back into a chip, or unchanged without one.
+ */
+export function restoreTrailingMentionSpace(prompt: string): string {
+  const mentionCount = (text: string) =>
+    splitPromptIntoComposerSegments(text).filter((segment) => segment.type === "mention").length;
+  const spaced = `${prompt} `;
+  return mentionCount(spaced) > mentionCount(prompt) ? spaced : prompt;
+}
+
 /** True when [start, end) covers the whitespace that delimits an `@` mention token. */
 export function selectionTouchesMentionBoundary(
   prompt: string,

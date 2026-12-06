@@ -13,6 +13,8 @@ import {
   resolveTimelineMinimapHeightStyle,
   resolveTimelineMinimapHighlightedIndices,
   resolveTimelineMinimapIndexFromPointer,
+  resolveTimelineMinimapMarkCount,
+  resolveTimelineMinimapMarkIndex,
   resolveTimelineMinimapNavigationIndex,
   resolveTimelineMinimapNeighborIndices,
   resolveTimelineMinimapPreview,
@@ -204,6 +206,18 @@ export function MessagesTimelineMinimap({
     return () => stopTimelineWheelGlide(scrollContainer);
   }, [scrollContainer]);
 
+  const [railElement, setRailElement] = useState<HTMLButtonElement | null>(null);
+  const [railHeight, setRailHeight] = useState(0);
+  useEffect(() => {
+    if (!railElement) return;
+    const measure = () => setRailHeight(railElement.getBoundingClientRect().height);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(railElement);
+    return () => observer.disconnect();
+  }, [railElement]);
+
   const portalTarget = scrollContainer?.parentElement ?? null;
   if (!visible || !portalTarget) return null;
 
@@ -217,6 +231,18 @@ export function MessagesTimelineMinimap({
       : resolveTimelineMinimapTopPercent(resolvedActiveIndex, items.length);
   const activeTooltipTranslate =
     resolvedActiveIndex === 0 ? "0%" : resolvedActiveIndex === items.length - 1 ? "-100%" : "-50%";
+
+  // A rail too short for every item groups neighbours onto one tick; the pointer and keyboard
+  // still resolve single items.
+  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
+  const markIndexOf = (itemIndex: number) =>
+    resolveTimelineMinimapMarkIndex(itemIndex, items.length, markCount);
+  const highlightedMarks = new Set(highlighted.map(markIndexOf));
+  const activeMarkIndex = resolvedActiveIndex === null ? null : markIndexOf(resolvedActiveIndex);
+  const markKeys =
+    markCount === items.length
+      ? items.map((item) => item.id)
+      : Array.from({ length: markCount }, (_, index) => `mark-${index}`);
 
   const indexFromPointer = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -265,6 +291,14 @@ export function MessagesTimelineMinimap({
             if (event.detail !== 0) event.currentTarget.blur();
           }}
           onFocus={() => setActiveIndex((current) => current ?? currentIndex ?? 0)}
+          // Capture so Escape dismisses the preview before listeners further down or up see it.
+          onKeyDownCapture={(event) => {
+            if (event.key !== "Escape" || activeItem === null || event.defaultPrevented) return;
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setActiveIndex(null);
+          }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
               event.preventDefault();
@@ -303,12 +337,13 @@ export function MessagesTimelineMinimap({
               forwardWheelToTimeline(event.nativeEvent, scrollContainer, onLeaveBottom);
             }
           }}
+          ref={setRailElement}
           type="button"
         >
           <span aria-hidden="true" className="absolute top-0 left-3 h-full w-px bg-border/15" />
-          {items.map((item, index) => {
+          {markKeys.map((markKey, index) => {
             const activeDistance =
-              resolvedActiveIndex === null ? null : Math.abs(index - resolvedActiveIndex);
+              activeMarkIndex === null ? null : Math.abs(index - activeMarkIndex);
             return (
               <span
                 aria-hidden="true"
@@ -322,10 +357,10 @@ export function MessagesTimelineMinimap({
                         ? "w-2.5"
                         : "w-2",
                 )}
-                data-in-view={highlighted.includes(index) ? "true" : "false"}
+                data-in-view={highlightedMarks.has(index) ? "true" : "false"}
                 data-minimap-tick
-                key={item.id}
-                style={{ top: `${resolveTimelineMinimapTopPercent(index, items.length)}%` }}
+                key={markKey}
+                style={{ top: `${resolveTimelineMinimapTopPercent(index, markCount)}%` }}
               />
             );
           })}

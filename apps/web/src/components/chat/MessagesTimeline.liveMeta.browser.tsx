@@ -106,7 +106,6 @@ function Harness(props: { messages: ChatMessage[]; onCommit?: () => void }) {
     turnDiffSummaryByAssistantMessageId: new Map(),
     expandedWorkGroups: {},
     onToggleWorkGroup: () => {},
-    onOpenTurnDiff: () => {},
     // Fresh identities every render, as ChatView produces on each streaming chunk.
     revertTurnCountByUserMessageId: new Map([[USER_MESSAGE.id, 1]]),
     onRevertUserMessage: () => {},

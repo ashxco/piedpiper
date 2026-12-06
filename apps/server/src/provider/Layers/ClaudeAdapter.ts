@@ -209,8 +209,9 @@ const CLAUDE_INTERRUPT_GRACE = "3 seconds";
 /** How long interruptTurn waits for the SDK to acknowledge an interrupt before failing. */
 const CLAUDE_INTERRUPT_ACK_TIMEOUT = "10 seconds";
 /**
- * Longest a turn may stay in one streak of API retries. Claude can announce a retry and never
- * resume, and a hung request can take many minutes per attempt, so counting attempts never ends it.
+ * Longest a streak of API retries may stay silent after its latest attempt. Claude can announce a
+ * retry and never resume, and a hung request can take many minutes per attempt. The CLI's own
+ * max_retries bounds a run of quick failed attempts.
  */
 const CLAUDE_RETRY_BUDGET = Duration.minutes(10);
 /**
@@ -307,7 +308,7 @@ interface ClaudeTurnState {
   readonly openThinkingText: Map<number, string>;
   /** Model of the root message being streamed. */
   rootStreamModel?: string | undefined;
-  /** The root's latest block, when it was non-empty thinking; a following tool call may promote it. */
+  /** The root's latest block, when it was thinking; a following tool call may promote it. */
   lastThinking?: ClaudeLastThinkingBlock | undefined;
   /** Per root message, so a snapshot only reports thinking the stream did not already deliver. */
   readonly thinkingByMessage: Map<string, ClaudeMessageThinkingState>;
@@ -324,7 +325,8 @@ interface ClaudeMessageThinkingState {
 
 interface ClaudeLastThinkingBlock {
   readonly messageId: string;
-  readonly itemId: string;
+  /** Absent for a blank block, which never gets an item and is never promoted itself. */
+  readonly itemId?: string;
   readonly text: string;
   readonly followsThinking: boolean;
 }
@@ -525,15 +527,13 @@ const noteThinkingBlock = (
   block: { readonly messageId: string; readonly itemId?: string; readonly text: string },
 ) => {
   const previous = turnState.lastThinking;
-  turnState.lastThinking =
-    block.itemId !== undefined && block.text.trim().length > 0
-      ? {
-          messageId: block.messageId,
-          itemId: block.itemId,
-          text: block.text,
-          followsThinking: previous?.messageId === block.messageId,
-        }
-      : undefined;
+  // Blank thinking (5.1+ in default display) still counts as the block ahead of a pre-tool update.
+  turnState.lastThinking = {
+    messageId: block.messageId,
+    ...(block.itemId !== undefined && block.text.trim().length > 0 ? { itemId: block.itemId } : {}),
+    text: block.text,
+    followsThinking: previous?.messageId === block.messageId,
+  };
 };
 
 const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
@@ -957,7 +957,10 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     }
   });
 
-  /** A tool call starts: on 5.1+, the second of two thinking blocks right before it is the update Claude wrote. */
+  /**
+   * A tool call starts: on 5.1+, the second of two thinking blocks right before it is the update
+   * Claude wrote. The first may be blank, as it is in default display.
+   */
   const promoteThinkingUpdate = Effect.fn("promoteThinkingUpdate")(function* (
     context: ClaudeSessionContext,
     input: {
@@ -973,7 +976,9 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     const update = turnState?.lastThinking;
     if (!turnState || !update) return;
     turnState.lastThinking = undefined;
+    const itemId = update.itemId;
     if (
+      itemId === undefined ||
       update.messageId !== input.messageId ||
       !update.followsThinking ||
       input.model === undefined ||
@@ -987,7 +992,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       input.rawPayload,
     );
     yield* emitThinkingCompleted(context, {
-      itemId: update.itemId,
+      itemId,
       detail: update.text,
       promotedToAssistantText: true,
       rawMethod: input.rawMethod,
@@ -997,7 +1002,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     yield* completeAssistantTextBlock(
       context,
       {
-        itemId: `${update.itemId}:update`,
+        itemId: `${itemId}:update`,
         blockIndex: turnState.nextSyntheticAssistantBlockIndex,
         emittedTextDelta: false,
         fallbackText: update.text,
@@ -1038,7 +1043,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const text = typeof thinking === "string" ? thinking : "";
         if (text.trim().length === 0) {
           if (!state.streamStarted && isNewBlock(JSON.stringify(block))) {
-            turnState.lastThinking = undefined;
+            noteThinkingBlock(turnState, { messageId, text });
           }
           continue;
         }
@@ -1432,8 +1437,8 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     );
   });
 
-  // Claude can announce a retry and never resume, or retry a hung request again and again;
-  // the budget spans the whole streak, so neither leaves the turn running forever.
+  // Claude can announce a retry and never resume. Each attempt re-arms the watch, so the budget
+  // is silence since the latest attempt and a turn still making attempts is left alone.
   const armRetryBudgetWatch = Effect.fn("armRetryBudgetWatch")(function* (
     context: ClaudeSessionContext,
     turn: ClaudeTurnState,
@@ -1454,7 +1459,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       });
       yield* failStalledTurn(
         context,
-        `Claude stopped responding while retrying the API request: it did not recover within ${Duration.toMinutes(CLAUDE_RETRY_BUDGET)} minutes (${claudeApiRetryingMessage(retry)}). Send the message again.`,
+        `Claude stopped responding while retrying the API request: no new attempt or response for ${Duration.toMinutes(CLAUDE_RETRY_BUDGET)} minutes (${claudeApiRetryingMessage(retry)}). Send the message again.`,
       );
     }).pipe(
       Effect.catchCause((cause) =>
@@ -1519,6 +1524,8 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       if (!startsRootTask) return;
     }
     delete turn.unansweredRequest;
+    // Otherwise the sleeping watch keeps this turn in memory until its timeout.
+    yield* stopUnansweredRequestWatch(context);
   });
 
   // Waits for the tail's last read so its output lands before the call settles.
@@ -1818,6 +1825,8 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
     const updatedAt = yield* nowIso;
     context.turnState = undefined;
+    // A watch that fired this failure has already let go of its fiber, so this never interrupts it.
+    yield* stopUnansweredRequestWatch(context);
     context.interruptAckTimedOut = false;
     if (context.interruptedTurnSettled) {
       yield* Deferred.succeed(context.interruptedTurnSettled, undefined);
@@ -2891,8 +2900,8 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           };
           turn.apiRetry = retry;
           yield* emitApiRetryRow(context, retry, "retrying");
-          // Only a streak's first frame starts the budget, so later frames cannot extend it.
-          if (previousRetry === undefined) yield* armRetryBudgetWatch(context, turn, retry.streak);
+          // Every attempt restarts the budget: the CLI is still working on the request.
+          yield* armRetryBudgetWatch(context, turn, retry.streak);
         }
         return;
       case "session_state_changed":

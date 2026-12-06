@@ -2,6 +2,7 @@ import * as OS from "node:os";
 import { posix as pathPosix, win32 as pathWin32 } from "node:path";
 import { Effect, Path } from "effect";
 import {
+  listExistingPosixCliDirs,
   listLoginShellCandidates,
   mergePathEntries,
   readEnvironmentFromLoginShell,
@@ -34,6 +35,8 @@ export function fixPath(
     readPath?: typeof readPathFromLoginShell;
     readEnvironment?: ShellEnvironmentReader;
     readLaunchctlPath?: typeof readPathFromLaunchctl;
+    /** Fallback CLI directories for when no PATH probe answers; replaced in tests. */
+    listCliDirs?: (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => ReadonlyArray<string>;
     userShell?: string;
     probeBudgetMs?: number;
     now?: () => number;
@@ -82,6 +85,15 @@ export function fixPath(
     const mergedPath = mergePathEntries(shellPath ?? launchctlPath, env.PATH, platform);
     if (mergedPath) {
       env.PATH = mergedPath;
+    }
+    if (!shellPath && !launchctlPath) {
+      // With no probed PATH, at least look where user CLIs usually live.
+      const withCliDirs = mergePathEntries(
+        env.PATH,
+        (options.listCliDirs ?? listExistingPosixCliDirs)(env, platform).join(":"),
+        platform,
+      );
+      if (withCliDirs) env.PATH = withCliDirs;
     }
     // mise's PATH delta must travel with the shell PATH or `mise x` wrappers re-exec forever.
     if (shellPath && shellEnvironment.__MISE_DIFF) {

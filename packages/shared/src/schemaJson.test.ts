@@ -38,6 +38,19 @@ describe("fromLenientJson", () => {
     });
   });
 
+  it("rejects a comma as the only array or object entry", () => {
+    for (const input of ["[,]", "[ /* note */ , ]", "{,}", '{"values":[,]}']) {
+      expect(() => decodeLenientJson(input)).toThrow();
+    }
+    expect(decodeLenientJson("[1, /* note */ ]")).toEqual([1]);
+  });
+
+  it("strips a leading UTF-8 BOM and keeps one inside a string", () => {
+    expect(decodeLenientJson('\uFEFF// comment\n{"value":"\uFEFFkeep",}')).toEqual({
+      value: "\uFEFFkeep",
+    });
+  });
+
   it("keeps tokens separated when a block comment sits between them", () => {
     expect(() => decodeLenientJson('{"a":1/**/2}')).toThrow();
   });

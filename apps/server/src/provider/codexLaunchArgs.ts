@@ -9,7 +9,7 @@ export const resolveCodexLaunchArgs = (
 ): string => {
   // Untrimmed: trimming would drop a trailing escaped space from the last argument.
   const override = environment[PIEDPIPER_CODEX_LAUNCH_ARGS_ENV];
-  return override?.trim() ? override : launchArgs?.trim() || "";
+  return override?.trim() ? override : launchArgs?.trim() ? launchArgs : "";
 };
 
 const codexLaunchArgv = (launchArgs?: string): ReadonlyArray<string> => tokenizeCliArgs(launchArgs);

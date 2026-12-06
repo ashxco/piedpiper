@@ -1,6 +1,7 @@
 import { Console, Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/unstable/http";
 
+import { AsarSafeFileSystemLive } from "./AsarSafeFileSystem.ts";
 import { ServerConfig } from "./config";
 import { createCwdFolder } from "./cwdArgument";
 import {
@@ -33,7 +34,6 @@ import { OrchestrationEngineLive } from "./orchestration/Layers/OrchestrationEng
 import { OrchestrationProjectionPipelineLive } from "./orchestration/Layers/ProjectionPipeline";
 import { OrchestrationEventStoreLive } from "./persistence/Layers/OrchestrationEventStore";
 import { OrchestrationCommandReceiptRepositoryLive } from "./persistence/Layers/OrchestrationCommandReceipts";
-import { CheckpointDiffQueryLive } from "./checkpointing/Layers/CheckpointDiffQuery";
 import { OrchestrationProjectionSnapshotQueryLive } from "./orchestration/Layers/ProjectionSnapshotQuery";
 import { CheckpointStoreLive } from "./checkpointing/Layers/CheckpointStore";
 import { GitCoreLive } from "./git/Layers/GitCore";
@@ -148,10 +148,7 @@ const OrchestrationLayerLive = Layer.mergeAll(
   OrchestrationEngineLive.pipe(Layer.provide(OrchestrationInfrastructureLayerLive)),
 );
 
-const CheckpointingLayerLive = Layer.empty.pipe(
-  Layer.provideMerge(CheckpointDiffQueryLive),
-  Layer.provideMerge(CheckpointStoreLive),
-);
+const CheckpointingLayerLive = Layer.empty.pipe(Layer.provideMerge(CheckpointStoreLive));
 
 const ProviderLayerLive = Layer.unwrap(
   Effect.gen(function* () {
@@ -303,6 +300,9 @@ export const makeServerLayer = Layer.unwrap(
 
     return serverApplicationLayer.pipe(
       Layer.provideMerge(RuntimeServicesLive),
+      // HttpServerLive and PlatformServicesLive each output the platform's own file system, so
+      // this sits above both: everything above deletes folders through it.
+      Layer.provideMerge(AsarSafeFileSystemLive),
       Layer.provideMerge(HttpServerLive),
       // provideMerge so the stall spans reach the local file tracer.
       Layer.provide(EventLoopMonitor.layer.pipe(Layer.provideMerge(ObservabilityLive))),

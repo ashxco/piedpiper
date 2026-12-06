@@ -4,6 +4,7 @@
  */
 
 import { TERMINAL_LABEL_MAX_LENGTH } from "@piedpiper/contracts";
+import { sliceSurrogateSafe } from "@piedpiper/shared/String";
 
 export interface TerminalProcessTableEntry {
   readonly pid: number;
@@ -26,6 +27,8 @@ export interface TerminalProcessTableIndex {
 export interface TerminalSubprocessState {
   readonly hasRunningSubprocess: boolean;
   readonly childCommand: string | null;
+  /** Every process under the terminal's shell that the table lists, in ascending order. */
+  readonly processIds: ReadonlyArray<number>;
 }
 
 export const MAX_SUBPROCESS_POLL_INTERVAL_MS = 60_000;
@@ -111,7 +114,7 @@ export function normalizeChildCommandName(raw: string, platform: NodeJS.Platform
   const base = (name.split(separators).at(-1) ?? name).trim().replace(/^-+/, "");
   const command =
     platform === "win32" && base.toLowerCase().endsWith(".exe") ? base.slice(0, -4) : base;
-  return command.length > 0 ? command.slice(0, TERMINAL_LABEL_MAX_LENGTH) : null;
+  return command.length > 0 ? sliceSurrogateSafe(command, TERMINAL_LABEL_MAX_LENGTH) : null;
 }
 
 export function indexProcessTable(
@@ -162,9 +165,28 @@ export function terminalSubprocessState(
       (table.childrenByPid.get(pid)?.length ?? 0) > 0 ||
       holdsShellTerminal(pid),
   );
+  const processIds = descendantProcessIds(table, terminalPid);
   return childPid === undefined
-    ? { hasRunningSubprocess: false, childCommand: null }
-    : { hasRunningSubprocess: true, childCommand: commandName(childPid) };
+    ? { hasRunningSubprocess: false, childCommand: null, processIds }
+    : { hasRunningSubprocess: true, childCommand: commandName(childPid), processIds };
+}
+
+function descendantProcessIds(
+  table: TerminalProcessTableIndex,
+  terminalPid: number,
+): ReadonlyArray<number> {
+  // The visited set guards against a parent cycle in a table read while pids were being reused.
+  const seen = new Set<number>([terminalPid]);
+  const pending = [terminalPid];
+  for (let pid = pending.pop(); pid !== undefined; pid = pending.pop()) {
+    for (const child of table.childrenByPid.get(pid) ?? []) {
+      if (seen.has(child)) continue;
+      seen.add(child);
+      pending.push(child);
+    }
+  }
+  seen.delete(terminalPid);
+  return [...seen].toSorted((left, right) => left - right);
 }
 
 /**

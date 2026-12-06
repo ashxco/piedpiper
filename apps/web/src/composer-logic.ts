@@ -32,13 +32,8 @@ function clampCursor(text: string, cursor: number): number {
 }
 
 function isWhitespace(char: string): boolean {
-  return (
-    char === " " ||
-    char === "\n" ||
-    char === "\t" ||
-    char === "\r" ||
-    char === INLINE_TERMINAL_CONTEXT_PLACEHOLDER
-  );
+  // \s also covers the full-width space (U+3000) and NBSP that CJK input methods insert.
+  return /\s/.test(char) || char === INLINE_TERMINAL_CONTEXT_PLACEHOLDER;
 }
 
 function tokenStartForCursor(text: string, cursor: number): number {

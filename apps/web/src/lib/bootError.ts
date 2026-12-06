@@ -1,3 +1,5 @@
+import { sliceSurrogateSafe } from "@piedpiper/shared/String";
+
 import { APP_BASE_NAME, APP_VERSION } from "../branding";
 import { isElectron } from "../env";
 import { errorDetails, redactErrorReportText } from "./rootErrorReport";
@@ -42,7 +44,7 @@ export function buildBootErrorReport(error: unknown, environment: BootErrorEnvir
   }
   let details = redactBootErrorText(parts.join("\n") || "(no error message)");
   if (details.length > MAX_ERROR_CHARS) {
-    details = `${details.slice(0, MAX_ERROR_CHARS)}\n[truncated]`;
+    details = `${sliceSurrogateSafe(details, MAX_ERROR_CHARS)}\n[truncated]`;
   }
   return [
     details,

@@ -610,11 +610,13 @@ describe("handleTerminalCustomKeyEvent buffer shortcuts", () => {
       scrollToTop: vi.fn(),
       scrollToBottom: vi.fn(),
     };
+    const sendInput = vi.fn();
     const press = (overrides: {
       key: string;
       metaKey?: boolean;
       ctrlKey?: boolean;
       shiftKey?: boolean;
+      altKey?: boolean;
     }) =>
       handleTerminalCustomKeyEvent(
         {
@@ -628,12 +630,12 @@ describe("handleTerminalCustomKeyEvent buffer shortcuts", () => {
           ...overrides,
         },
         [],
-        vi.fn(),
+        sendInput,
         platform,
         undefined,
         buffer,
       );
-    return { buffer, press };
+    return { buffer, press, sendInput };
   }
 
   it("selects all with Ctrl+Shift+A on Linux and leaves Ctrl+A to the shell", () => {
@@ -670,5 +672,17 @@ describe("handleTerminalCustomKeyEvent buffer shortcuts", () => {
     expect(buffer.scrollToBottom).not.toHaveBeenCalled();
     expect(press({ key: "A", ctrlKey: true, shiftKey: true })).toBe(false);
     expect(buffer.selectAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends Option and Cmd arrows as shell motions only outside the alternate screen", () => {
+    const shell = setup("MacIntel");
+    expect(shell.press({ key: "ArrowLeft", altKey: true })).toBe(false);
+    expect(shell.press({ key: "ArrowRight", metaKey: true })).toBe(false);
+    expect(shell.sendInput).toHaveBeenCalledTimes(2);
+
+    const fullScreen = setup("MacIntel", true);
+    expect(fullScreen.press({ key: "ArrowLeft", altKey: true })).toBe(true);
+    expect(fullScreen.press({ key: "ArrowRight", metaKey: true })).toBe(true);
+    expect(fullScreen.sendInput).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,6 @@ import {
   type ServerProvider,
   type TerminalEvent,
   type TerminalMetadataStreamEvent,
-  ThreadId,
 } from "@piedpiper/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,7 +61,6 @@ const rpcClientMock = {
   git: {
     pull: vi.fn(),
     status: vi.fn(),
-    diffPreview: vi.fn(),
     runStackedAction: vi.fn(),
     listBranches: vi.fn(),
     createWorktree: vi.fn(),
@@ -93,9 +91,6 @@ const rpcClientMock = {
   orchestration: {
     getSnapshot: vi.fn(),
     dispatchCommand: vi.fn(),
-    getTurnDiff: vi.fn(),
-    getFullThreadDiff: vi.fn(),
-    getTurnDiffFileContents: vi.fn(),
     replayEvents: vi.fn(),
     onDomainEvent: vi.fn((listener: (event: OrchestrationEvent) => void) =>
       registerListener(orchestrationEventListeners, listener),
@@ -344,33 +339,6 @@ describe("wsNativeApi", () => {
       cwd: "/tmp/project/b.ts",
       editor: "file-manager",
     });
-  });
-
-  it("forwards full-thread diff requests to the orchestration RPC", async () => {
-    rpcClientMock.orchestration.getFullThreadDiff.mockResolvedValue({ diff: "patch" });
-    const { createWsNativeApi } = await import("./wsNativeApi");
-
-    const api = createWsNativeApi();
-    await api.orchestration.getFullThreadDiff({
-      threadId: ThreadId.makeUnsafe("thread-1"),
-      toTurnCount: 1,
-    });
-
-    expect(rpcClientMock.orchestration.getFullThreadDiff).toHaveBeenCalledWith({
-      threadId: "thread-1",
-      toTurnCount: 1,
-    });
-  });
-
-  it("forwards the diff preview and turn file contents calls to the RPC client", async () => {
-    const { createWsNativeApi } = await import("./wsNativeApi");
-
-    const api = createWsNativeApi();
-
-    expect(api.git.diffPreview).toBe(rpcClientMock.git.diffPreview);
-    expect(api.orchestration.getTurnDiffFileContents).toBe(
-      rpcClientMock.orchestration.getTurnDiffFileContents,
-    );
   });
 
   it("forwards the subscribed handler with terminal event subscriptions", async () => {

@@ -17,6 +17,7 @@ import {
 } from "../components/sidebar/threadSnoozeActions";
 import {
   buildThreadActionMenuItems,
+  canMarkLatestTurnUnread,
   resolveThreadWorkspacePath,
 } from "../components/threadActionMenu.logic";
 import { openThreadFind } from "../components/chat/threadFindStore";
@@ -139,6 +140,7 @@ export function useThreadActionMenu(options: {
           }),
           archiveBlocked: isThreadArchiveBlocked(thread) || thread.archivedAt !== null,
           canFindInThread,
+          canMarkUnread: canMarkLatestTurnUnread(thread.latestTurn),
         }),
         position,
       );

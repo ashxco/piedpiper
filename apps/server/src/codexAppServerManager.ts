@@ -28,6 +28,7 @@ import type {
   ProviderGoalResponse,
 } from "./provider/Services/ProviderAdapter";
 import { CODEX_GOAL_UNSUPPORTED_MESSAGE, codexGoalToProviderGoal } from "./codex/codexGoalCommand";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { codexHomeEnv } from "./codex/homePath";
 import { codexAppServerArgs } from "./provider/codexLaunchArgs";
 import { codexGoalObjectiveError } from "./provider/goalObjective.ts";
@@ -249,7 +250,8 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
       // dispose it in the same tick as the spawn below so the slot cannot be raced again.
       void this.disposeExistingSession(threadId);
       const env = {
-        ...process.env,
+        // Commands codex runs inherit this env; an AppImage mount's libraries would shadow the system's.
+        ...stripAppImageRuntimeEnv(process.env),
         ...codexHomeEnv(codexHomePath),
       };
       // Windows: a real codex.exe spawns directly; a .cmd shim gets one escaped cmd.exe line.

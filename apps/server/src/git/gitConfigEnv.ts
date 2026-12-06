@@ -45,6 +45,29 @@ export function explicitBareRepositoryEnv(
   return gitConfigEnv(env, "safe.bareRepository", "explicit", platform);
 }
 
+// A failing `gc --auto` (say, missing objects) reruns after every fetch and strands a full-size
+// `tmp_pack_*` each time, so the server's frequent background git calls could fill the disk.
+const SERVER_GIT_CONFIG = [
+  ["safe.bareRepository", "explicit"],
+  ["maintenance.auto", "false"],
+  ["gc.auto", "0"],
+] as const;
+
+/**
+ * Config for every git (and gh) the server starts: {@link explicitBareRepositoryEnv} plus Git's
+ * automatic maintenance turned off.
+ */
+export function serverGitConfigEnv(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): NodeJS.ProcessEnv {
+  const added: NodeJS.ProcessEnv = {};
+  for (const [key, value] of SERVER_GIT_CONFIG) {
+    Object.assign(added, gitConfigEnv({ ...env, ...added }, key, value, platform));
+  }
+  return added;
+}
+
 const REPOSITORY_SELECTORS = new Set([
   "GIT_DIR",
   "GIT_WORK_TREE",

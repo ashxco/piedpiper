@@ -146,6 +146,35 @@ describe("PullRequestThreadDialog", () => {
     );
   });
 
+  it("hides the previous reference's resolve error while an edited one resolves", async () => {
+    resolvePullRequestSpy.mockImplementation(({ reference }: { reference: string }) =>
+      reference === "#99999"
+        ? Promise.reject(new Error("Pull request #99999 not found."))
+        : new Promise(() => undefined),
+    );
+    await render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <PullRequestThreadDialog
+          open
+          cwd="/repo"
+          initialReference="#99999"
+          onOpenChange={() => undefined}
+          onPrepared={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+    const staleError = page.getByText("Pull request #99999 not found.");
+    await expect.element(staleError).toBeVisible();
+
+    await userEvent.fill(page.getByRole("textbox"), "#123");
+
+    // Checked at once: the debounce has not fired, so the query still holds the old error.
+    expect(staleError.query()).toBeNull();
+    await expect.element(page.getByText("Resolving pull request...")).toBeVisible();
+  });
+
   it.each([[{ isOnPullRequestHead: true, checkoutChanged: true }], [{}]])(
     "does not warn for %j",
     async (prepared) => {

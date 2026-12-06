@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_COMPRESSIBLE_SOURCE_BYTES } from "~/lib/imageCompression";
 import {
+  checkHeicImageDimensions,
   isComposerImageFile,
   isHeicImageFile,
   prepareComposerImageAttachment,
@@ -17,6 +18,7 @@ function makeHeicFile(options?: {
   width?: number;
   height?: number;
   lastModified?: number;
+  paddingBytes?: number;
 }): File {
   const encoder = new TextEncoder();
   const makeBox = (name: string, ...contents: Uint8Array[]) => {
@@ -38,6 +40,7 @@ function makeHeicFile(options?: {
   return new File(
     [
       makeBox("ftyp", encoder.encode("heic"), new Uint8Array(4)),
+      ...(options?.paddingBytes ? [makeBox("free", new Uint8Array(options.paddingBytes))] : []),
       makeBox("meta", new Uint8Array(4), properties),
     ],
     options?.name ?? "photo.heic",
@@ -98,6 +101,27 @@ describe("prepareComposerImageAttachment", () => {
       1024,
     );
     expect(result.ok && result.file.type).toBe("image/jpeg");
+  });
+
+  it("finds the metadata after a top-level box larger than the metadata read limit", async () => {
+    const paddingBytes = 2 * 1024 * 1024;
+    mocks.heicTo.mockResolvedValueOnce(new Blob(["jpeg"]));
+    const result = await prepareComposerImageAttachment(makeHeicFile({ paddingBytes }), 1024);
+    expect(mocks.heicTo).toHaveBeenCalledTimes(1);
+    expect(result.ok && result.file.type).toBe("image/jpeg");
+
+    expect(
+      await checkHeicImageDimensions(makeHeicFile({ paddingBytes, width: 16_000, height: 4001 })),
+    ).toBe("too-many-pixels");
+  });
+
+  it("reports a top-level box that runs past the file as unreadable", async () => {
+    const bytes = new Uint8Array(await makeHeicFile().arrayBuffer());
+    // The leading `ftyp` box claims more bytes than the file holds.
+    new DataView(bytes.buffer).setUint32(0, bytes.length + 1);
+    expect(await checkHeicImageDimensions(new Blob([bytes]))).toBe("unreadable");
+    new DataView(bytes.buffer).setUint32(0, 4);
+    expect(await checkHeicImageDimensions(new Blob([bytes]))).toBe("unreadable");
   });
 
   it("refuses oversized dimensions before loading the decoder", async () => {

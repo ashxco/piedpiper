@@ -23,11 +23,11 @@ describe("getChangedTopLevelSettingLabels", () => {
     expect(
       getChangedTopLevelSettingLabels({
         ...DEFAULT_UNIFIED_SETTINGS,
-        diffLayout: "split",
+        diffColorScheme: "blue-orange",
         sidebarThreadPreviewCount: 10,
         automaticGitFetchIntervalMs: 0,
       }),
-    ).toEqual(["Sidebar threads", "Diff layout", "Background fetch"]);
+    ).toEqual(["Sidebar threads", "Diff colours", "Background fetch"]);
   });
 
   it("compares nested settings by value", () => {

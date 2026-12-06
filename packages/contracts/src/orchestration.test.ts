@@ -8,10 +8,6 @@ import {
   OrchestrationCheckpointSummary,
   OrchestrationCommand,
   OrchestrationEvent,
-  OrchestrationGetFullThreadDiffInput,
-  OrchestrationGetTurnDiffFileContentsInput,
-  OrchestrationGetTurnDiffFileContentsResult,
-  OrchestrationGetTurnDiffInput,
   OrchestrationProject,
   ProjectFaviconPath,
   ProviderGoal,
@@ -71,41 +67,6 @@ describe("getProviderAttachmentLimitError", () => {
       type: "file",
     }));
     expect(getProviderAttachmentLimitError(tooMany)).toContain("attachments per message");
-  });
-});
-
-describe("diff inputs ignoreWhitespace", () => {
-  it("decodes with and without the optional flag", () => {
-    const decodeTurn = Schema.decodeUnknownSync(OrchestrationGetTurnDiffInput);
-    expect(decodeTurn({ threadId: "thread-1", fromTurnCount: 0, toTurnCount: 1 })).toEqual({
-      threadId: "thread-1",
-      fromTurnCount: 0,
-      toTurnCount: 1,
-    });
-    expect(
-      decodeTurn({ threadId: "thread-1", fromTurnCount: 0, toTurnCount: 1, ignoreWhitespace: true })
-        .ignoreWhitespace,
-    ).toBe(true);
-    const decodeFull = Schema.decodeUnknownSync(OrchestrationGetFullThreadDiffInput);
-    expect(decodeFull({ threadId: "thread-1", toTurnCount: 2 })).toEqual({
-      threadId: "thread-1",
-      toTurnCount: 2,
-    });
-    expect(
-      decodeFull({ threadId: "thread-1", toTurnCount: 2, ignoreWhitespace: false })
-        .ignoreWhitespace,
-    ).toBe(false);
-  });
-
-  it("still rejects an inverted turn range", () => {
-    expect(() =>
-      Schema.decodeUnknownSync(OrchestrationGetTurnDiffInput)({
-        threadId: "thread-1",
-        fromTurnCount: 3,
-        toTurnCount: 1,
-        ignoreWhitespace: true,
-      }),
-    ).toThrow();
   });
 });
 
@@ -362,63 +323,6 @@ describe("sweep contract additions", () => {
         ?.objective,
     ).toBe("Ship it");
     expect(() => decode(ProviderGoal, { objective: "Ship it", status: "not-a-status" })).toThrow();
-  });
-});
-
-describe("getTurnDiffFileContents", () => {
-  const range = { threadId: "thread-1", fromTurnCount: 1, toTurnCount: 2 };
-
-  it("keeps a path's surrounding spaces and an optional previous path", () => {
-    const decoded = Schema.decodeUnknownSync(OrchestrationGetTurnDiffFileContentsInput)({
-      ...range,
-      path: " spaced name.txt ",
-      previousPath: "old.txt",
-    });
-    expect(decoded.path).toBe(" spaced name.txt ");
-    expect(decoded.previousPath).toBe("old.txt");
-    expect(
-      Schema.decodeUnknownSync(OrchestrationGetTurnDiffFileContentsInput)({
-        ...range,
-        path: "a.txt",
-      }),
-    ).not.toHaveProperty("previousPath");
-  });
-
-  it("rejects an inverted turn range", () => {
-    expect(() =>
-      Schema.decodeUnknownSync(OrchestrationGetTurnDiffFileContentsInput)({
-        threadId: "thread-1",
-        fromTurnCount: 3,
-        toTurnCount: 2,
-        path: "a.txt",
-      }),
-    ).toThrow();
-  });
-
-  it("decodes results with absent sides and only the known unavailable reasons", () => {
-    const result = {
-      ...range,
-      path: "a.txt",
-      oldContents: null,
-      newContents: "new",
-      unavailableReason: null,
-    };
-    expect(Schema.decodeUnknownSync(OrchestrationGetTurnDiffFileContentsResult)(result)).toEqual(
-      result,
-    );
-    expect(
-      Schema.decodeUnknownSync(OrchestrationGetTurnDiffFileContentsResult)({
-        ...result,
-        newContents: null,
-        unavailableReason: "too-large",
-      }).unavailableReason,
-    ).toBe("too-large");
-    expect(() =>
-      Schema.decodeUnknownSync(OrchestrationGetTurnDiffFileContentsResult)({
-        ...result,
-        unavailableReason: "missing",
-      }),
-    ).toThrow();
   });
 });
 

@@ -255,10 +255,6 @@ export function buildLegacyClientSettingsMigrationPatch(
     patch.confirmThreadDelete = legacySettings.confirmThreadDelete;
   }
 
-  if (Predicate.isBoolean(legacySettings.diffWordWrap)) {
-    patch.diffWordWrap = legacySettings.diffWordWrap;
-  }
-
   if (Schema.is(SidebarProjectSortOrder)(legacySettings.sidebarProjectSortOrder)) {
     patch.sidebarProjectSortOrder = legacySettings.sidebarProjectSortOrder;
   }

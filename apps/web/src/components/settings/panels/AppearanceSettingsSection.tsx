@@ -1,5 +1,6 @@
 import {
   type ChatWidth,
+  type DiffColorScheme,
   DEFAULT_APPEARANCE_CONTRAST,
   DEFAULT_SIDEBAR_THREAD_PREVIEW_COUNT,
   MAX_APPEARANCE_CONTRAST,
@@ -35,6 +36,11 @@ const CHAT_WIDTH_OPTIONS: ReadonlyArray<SettingsSelectOption<ChatWidth>> = [
   { value: "comfortable", label: "Comfortable" },
   { value: "wide", label: "Wide" },
   { value: "full", label: "Full width" },
+];
+
+const DIFF_COLOR_SCHEME_OPTIONS: ReadonlyArray<SettingsSelectOption<DiffColorScheme>> = [
+  { value: "red-green", label: "Red and green" },
+  { value: "blue-orange", label: "Blue and orange" },
 ];
 
 const SIDEBAR_THREAD_PREVIEW_COUNT_PRESETS = [3, 5, 6, 8, 10, 15, 20, 30, 50] as const;
@@ -221,6 +227,21 @@ export function AppearanceSettingsSection() {
               })
             }
             ariaLabel="Threads shown per project"
+          />
+        }
+      />
+
+      <SettingsRow
+        id="setting-diff-colours"
+        title="Diff colours"
+        description="Blue and orange is easier to tell apart with red-green colour blindness."
+        resetAction={<SettingDefaultResetButton setting="diffColorScheme" label="diff colours" />}
+        control={
+          <SettingsSelect
+            value={settings.diffColorScheme}
+            options={DIFF_COLOR_SCHEME_OPTIONS}
+            onValueChange={(diffColorScheme) => updateSettings({ diffColorScheme })}
+            ariaLabel="Diff colours"
           />
         }
       />

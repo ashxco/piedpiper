@@ -8,11 +8,9 @@ import { create } from "zustand";
 
 import { type ComposerImageAttachment } from "../composerDraftStore";
 import { randomUUID } from "~/lib/utils";
-import { type ReviewCommentContext } from "~/reviewCommentContext";
 import { useStore } from "../store";
 import { type ChatMessage, type Thread } from "../types";
 import { recallableComposerPrompt } from "./chat/composerPromptHistory";
-import { deriveUserMessageWithReviewComments } from "./timelineHeight";
 import { readComposerImageBytes } from "../lib/composerImageFingerprint";
 
 const REVERT_IMAGE_FETCH_TIMEOUT_MS = 30_000;
@@ -24,16 +22,6 @@ export function mergeRevertedPrompt(currentPrompt: string, messageText: string):
   const restored = recallableComposerPrompt(messageText);
   if (restored.length === 0) return currentPrompt;
   return currentPrompt.length > 0 ? `${currentPrompt}\n\n${restored}` : restored;
-}
-
-/**
- * The message's diff comments, for the draft. Fresh ids: parsed ones repeat between messages, and
- * the draft would drop a different comment on the same lines from an earlier revert.
- */
-export function restorableReviewComments(messageText: string): ReviewCommentContext[] {
-  return deriveUserMessageWithReviewComments(messageText).reviewComments.map((comment) =>
-    Object.assign({}, comment, { id: randomUUID() }),
-  );
 }
 
 /**

@@ -282,6 +282,49 @@ describe("KeybindingsSettingsPanel", () => {
     expect(escapesReachingWindow).toBe(0);
   });
 
+  it("records Shift+Esc in the existing and new recorders instead of cancelling", async () => {
+    await renderPanel();
+    await startRecording("Toggle Sidebar");
+    press({ key: "Escape", code: "Escape", shiftKey: true });
+    await expect
+      .element(page.getByRole("textbox", { name: "Keybinding for Toggle Sidebar" }))
+      .toHaveValue("shift+esc");
+
+    await page.getByRole("button", { name: "Add keybinding" }).click();
+    const field = page.getByRole("textbox", { name: "Keybinding for new keybinding" });
+    await field.click();
+    press({ key: "Escape", code: "Escape", shiftKey: true });
+    await expect.element(field).toHaveValue("shift+esc");
+    expect(escapesReachingWindow).toBe(0);
+  });
+
+  it("clears the search on a bare Escape only, and keeps focus on a held Escape", async () => {
+    await renderPanel();
+    const search = page.getByRole("searchbox", { name: "Search keybindings" });
+    expect(search.element().getAttribute("type")).toBe("text");
+    await search.fill("sidebar");
+
+    // An IME uses Escape to cancel its composition.
+    for (const composition of [
+      { key: "Escape", isComposing: true, keyCode: 27 },
+      { key: "Escape", isComposing: false, keyCode: 229 },
+    ]) {
+      expect(press(composition).defaultPrevented).toBe(false);
+      await expect.element(search).toHaveValue("sidebar");
+    }
+    expect(press({ key: "Escape", code: "Escape", shiftKey: true }).defaultPrevented).toBe(false);
+    await expect.element(search).toHaveValue("sidebar");
+    await expect.element(search).toHaveFocus();
+    escapesReachingWindow = 0;
+
+    press({ key: "Escape", code: "Escape" });
+    await expect.element(search).toHaveValue("");
+    press({ key: "Escape", code: "Escape", repeat: true });
+    await expect.element(search).toHaveValue("");
+    await expect.element(search).toHaveFocus();
+    expect(escapesReachingWindow).toBe(0);
+  });
+
   it("warns about a chord another command uses", async () => {
     installApi();
     await renderPanel();
@@ -298,10 +341,12 @@ describe("KeybindingsSettingsPanel", () => {
     installApi();
     await renderPanel();
 
-    await page.getByRole("searchbox", { name: "Search keybindings" }).fill("mod+d");
-    await expect.element(page.getByRole("heading", { name: "Diff: Toggle" })).toBeInTheDocument();
+    await page.getByRole("searchbox", { name: "Search keybindings" }).fill("mod+n");
     await expect
-      .element(page.getByRole("heading", { name: "Terminal: Split", exact: true }))
+      .element(page.getByRole("heading", { name: "New Thread", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Terminal: New", exact: true }))
       .toBeInTheDocument();
     await expect.element(page.getByLabelText(/^Conflicts with/)).not.toBeInTheDocument();
   });

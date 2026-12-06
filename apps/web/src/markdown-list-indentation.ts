@@ -30,7 +30,8 @@ interface RecoveredMarkdown {
   readonly source: string;
 }
 
-const INLINE_PARSE_PREFIX = "piedpiper-markdown-inline-prefix:";
+// Ends in a space, not a colon: a text directive cannot start right after a colon.
+const INLINE_PARSE_PREFIX = "piedpiper-markdown-inline-prefix ";
 
 function isSameLineOverIndentedCode(
   node: MarkdownAstNode,

@@ -1,4 +1,4 @@
-import { ComposerStashMenu } from "./ComposerStashMenu";
+import { ComposerStashMenuItems } from "./ComposerStashMenu";
 import type { PromptStashEntry } from "../../promptStashStore";
 import { resolveComposerEffortChange } from "../../lib/composerEffort";
 import {
@@ -15,7 +15,6 @@ import {
   RuntimeMode,
 } from "@piedpiper/contracts";
 import {
-  type ReactNode,
   type Ref,
   Suspense,
   lazy,
@@ -29,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BotIcon, ListTodoIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { useServerKeybindings } from "~/rpc/serverState";
 import { cn, newCommandId } from "~/lib/utils";
@@ -66,17 +65,13 @@ import type { ComposerCommandKey, ComposerPromptEditorHandle } from "../Composer
 import type { ComposerPageScrollDirection } from "./composerPageScrollKeys";
 import type { PendingUserInputDraftAnswer, PendingUserInputProgress } from "../../pendingUserInput";
 import type { ContextWindowSnapshot } from "../../lib/contextWindow";
-import {
-  COMPOSER_ICON_ONLY_LABEL_CLASS_NAME,
-  resolveComposerFooterBlockStates,
-  shouldUseCompactComposerPrimaryActions,
-} from "../composerFooterLayout";
+import { shouldUseCompactComposerPrimaryActions } from "../composerFooterLayout";
 import { proposedPlanTitle } from "../../proposedPlan";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { ShimmerText } from "./ShimmerText";
 import { WORKING_MESSAGES } from "../office-mode/workingMessages";
-import { UnicodeSpinnerStrip } from "../sidebar/UnicodeSpinner";
+import { WorkingMark } from "../WorkingMark";
 import { MissingCwdBanner } from "./MissingCwdBanner";
 import { ComposerPromptEditor } from "../ComposerPromptEditor";
 import {
@@ -84,13 +79,13 @@ import {
   composerSuggestionStatusMessage,
 } from "./composerSuggestionA11y";
 import { ComposerApprovalRedirectSendButton } from "./ComposerApprovalRedirectSendButton";
-import { ComposerAttachButton } from "./ComposerAttachButton";
+import { ComposerAttachInput } from "./ComposerAttachInput";
 import { ComposerImageTiles } from "./ComposerImageTiles";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
-import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerActionsMenu } from "./ComposerActionsMenu";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import {
   ComposerWorktreeProgress,
@@ -104,17 +99,13 @@ import {
   isThreadStopPending,
   useComposerThreadStopStore,
 } from "./composerThreadStop";
-import { ComposerRuntimeModePicker } from "./ComposerRuntimeModePicker";
 import {
   type ChatComposerControl,
   type ChatComposerOpenMenu,
-  type ComposerFooterBlockId,
   createComposerMenuOpenChangeHandlers,
-  isComposerMenuTriggerHidden,
   resolveComposerControlMenu,
-  resolveComposerOverflowShortcutLabel,
+  resolveComposerActionsShortcutLabel,
 } from "./composerControlMenu";
-import { useComposerFooterControlsLayout } from "./useComposerFooterControlsLayout";
 import {
   formatComposerMultiModelNotice,
   isSameComposerModel,
@@ -125,13 +116,8 @@ import {
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { ContextWindowMeter } from "./ContextWindowMeter";
 import { deriveComposerSendState } from "../ChatView.logic";
-import {
-  renderProviderTraitsMenuContent,
-  renderProviderTraitsPicker,
-} from "./composerProviderRegistry";
+import { renderProviderTraitsMenuContent } from "./composerProviderRegistry";
 import { readPromptUltrathink } from "./TraitsPicker";
-import { ComposerPendingReviewComments } from "./ComposerPendingReviewComments";
-import { selectReviewComments, useReviewCommentDraftStore } from "~/reviewCommentDraftStore";
 import {
   readComposerThreadPrompt,
   useComposerThreadPrompt,
@@ -340,7 +326,6 @@ export interface ChatComposerProps {
 
   // Layout context
   resolvedTheme: "light" | "dark";
-  hasComposerHeader: boolean;
   scheduleStickToBottom: () => void;
   /** Called when files are dropped on the composer. */
   onFileDrop: (files: File[]) => void;
@@ -449,7 +434,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onInterrupt,
     onImplementPlanInNewThread,
     resolvedTheme,
-    hasComposerHeader,
     scheduleStickToBottom,
     onFileDrop,
     onComposerEditorTyping,
@@ -499,7 +483,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
 
   const prompt = useComposerThreadPrompt(threadId);
-  const reviewCommentCount = useReviewCommentDraftStore(selectReviewComments(threadId)).length;
   const composerSendState = useMemo(
     () =>
       deriveComposerSendState({
@@ -509,34 +492,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }),
     [composerImages.length, composerTerminalContexts, prompt],
   );
-  const composerHasSendableContent = composerSendState.hasSendableContent || reviewCommentCount > 0;
+  const composerHasSendableContent = composerSendState.hasSendableContent;
   // Attachments and context alone refine the plan too.
   const planFollowUpHasContent = composerHasSendableContent;
   const composerFooterHasWideActions =
     showPlanFollowUpPrompt || activePendingProgress !== null || isStopPending;
-  const composerFooterActionLayoutKey = useMemo(() => {
-    if (activePendingProgress) {
-      return `pending:${activePendingProgress.questionIndex}:${activePendingProgress.isLastQuestion}:${activePendingIsResponding}`;
-    }
-    if (phase === "running") {
-      return isStopPending ? "running:stopping" : "running";
-    }
-    if (showPlanFollowUpPrompt) {
-      return planFollowUpHasContent ? "plan:refine" : "plan:implement";
-    }
-    return `idle:${composerHasSendableContent}:${isSendBusy}:${isConnecting}:${isPreparingWorktree}`;
-  }, [
-    activePendingIsResponding,
-    activePendingProgress,
-    composerHasSendableContent,
-    isConnecting,
-    isPreparingWorktree,
-    isSendBusy,
-    isStopPending,
-    phase,
-    planFollowUpHasContent,
-    showPlanFollowUpPrompt,
-  ]);
   // The traits picker only sees the derived ultrathink state, so it skips re-rendering per keystroke.
   const promptUltrathink = readPromptUltrathink(prompt);
   const editPromptFromTraits = (edit: (current: string) => string) => {
@@ -555,9 +515,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const modelShortcutLabel = shortcutLabelForCommand(keybindings, "modelPicker.toggle");
   const effortShortcutLabel = shortcutLabelForCommand(keybindings, "composer.effort");
   const modeShortcutLabel = shortcutLabelForCommand(keybindings, "composer.mode");
-  const [stashOpen, setStashOpen] = useState(false);
+  const attachInputRef = useRef<HTMLInputElement>(null);
   const [openMenu, setOpenMenu] = useState<ChatComposerOpenMenu | null>(null);
-  // Stable per-menu handlers keep memoized pickers (TraitsPicker) from re-rendering per keystroke.
+  // Stable per-menu handlers keep the memoized menus from re-rendering per keystroke.
   const [menuOpenChangeHandlers] = useState(() =>
     createComposerMenuOpenChangeHandlers(setOpenMenu),
   );
@@ -580,56 +540,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerMultiModelSelections(threadId, null);
     onProviderModelSelect(provider, model);
   };
-  // Destructured because the React Compiler rejects `ref={result.someRef}`.
-  const {
-    footerRef: composerFooterRef,
-    leadingRef: composerFooterLeadingRef,
-    actionsRef: composerFooterActionsRef,
-    layout: composerFooterLayout,
-  } = useComposerFooterControlsLayout(composerFooterActionLayoutKey);
   const showPlanSidebarControl = Boolean(
     activePlan || sidebarProposedPlan || planSidebarOpen || showPlanFollowUpPrompt,
   );
-  const footerBlockIds: ComposerFooterBlockId[] = showPlanSidebarControl
-    ? ["traits", "mode", "access", "plan"]
-    : ["traits", "mode", "access"];
-  const { hidden: hiddenFooterBlocks, iconOnly: iconOnlyFooterBlocks } =
-    resolveComposerFooterBlockStates(footerBlockIds, composerFooterLayout);
-  const isFooterBlockIconOnly = (block: ComposerFooterBlockId) =>
-    iconOnlyFooterBlocks.includes(block);
-  const openMenuTriggerHidden =
-    openMenu !== null && isComposerMenuTriggerHidden(openMenu, hiddenFooterBlocks);
-  // A resize can take the trigger out from under an open menu.
-  useEffect(() => {
-    if (openMenuTriggerHidden) setOpenMenu(null);
-  }, [openMenuTriggerHidden]);
   const menuOpenProps = (menu: ChatComposerOpenMenu) => ({
-    open: openMenu === menu && !isComposerMenuTriggerHidden(menu, hiddenFooterBlocks),
+    open: openMenu === menu,
     onOpenChange: menuOpenChangeHandlers[menu],
   });
   const providerTraitsMenuContent = renderProviderTraitsMenuContent(traitsInput);
-  const providerTraitsPicker = renderProviderTraitsPicker({
-    ...traitsInput,
-    ...menuOpenProps("effort"),
-    triggerTitle: effortShortcutLabel ? `Change effort (${effortShortcutLabel})` : undefined,
-    iconOnly: isFooterBlockIconOnly("traits"),
-  });
-  const renderFooterBlock = (block: ComposerFooterBlockId, content: ReactNode) => {
-    const hidden = hiddenFooterBlocks.includes(block);
-    return (
-      <div
-        data-composer-footer-block={block}
-        aria-hidden={hidden || undefined}
-        inert={hidden || undefined}
-        className={cn(
-          "flex w-max shrink-0 items-center",
-          hidden && "pointer-events-none invisible absolute start-0 top-0",
-        )}
-      >
-        {content}
-      </div>
-    );
-  };
   const composerSuggestionListId = `${useId()}-suggestions`;
   // The editor's aria-activedescendant must name a mounted option, so load the menu before it first opens.
   const [commandMenuLoaded, setCommandMenuLoaded] = useState(false);
@@ -783,15 +701,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     };
   }, [threadId, composerFooterHasWideActions, scheduleStickToBottom]);
 
-  // The footer controls are hidden while an approval or a question is pending.
-  const footerControlsShown =
+  // The "+" menu and model picker are hidden while an approval or a question is pending.
+  const composerControlsShown =
     !activePendingApproval && !activePendingUserInput && !(missingCwd && projectId);
   useImperativeHandle(ref, () => ({
     openStash: () => {
-      if (footerControlsShown) setStashOpen(true);
+      // Stashed prompts live in the "+" menu.
+      if (composerControlsShown) setOpenMenu("actions");
     },
     stepEffort: (direction) => {
-      if (!footerControlsShown) return false;
+      if (!composerControlsShown) return false;
       const currentPrompt = readComposerThreadPrompt(threadId);
       const change = resolveComposerEffortChange({
         ...traitsInput,
@@ -815,9 +734,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       const menu = resolveComposerControlMenu({
         control,
-        footerControlsShown,
-        hiddenBlocks: hiddenFooterBlocks,
-        hasTraitsPicker: providerTraitsPicker != null,
+        controlsShown: composerControlsShown,
+        hasTraitsMenu: providerTraitsMenuContent != null,
       });
       if (menu === null) return false;
       setOpenMenu(menu);
@@ -859,6 +777,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           className="mx-auto w-full min-w-0 max-w-(--chat-composer-max-width)"
           data-chat-composer-form="true"
         >
+          {/* The thinking pill: what the agent is doing right now, above the composer. */}
+          <div
+            className="grid transition-[grid-template-rows] duration-200 ease-out"
+            style={{ gridTemplateRows: isWorking ? "1fr" : "0fr" }}
+          >
+            <div className="flex min-h-0 justify-center overflow-hidden">
+              <div
+                data-chat-working-pill="true"
+                className="mb-2 flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full bg-secondary px-3.5 text-foreground shadow-sm ring-1 ring-foreground/[0.06]"
+              >
+                <WorkingMark seedKey={threadId} />
+                <ShimmerText className="min-w-0 truncate text-[12.5px] font-medium">
+                  <WorkingStatusLabel
+                    active={phase === "running"}
+                    workingLabel={workingLabel}
+                    activeWorkStartedAt={activeWorkStartedAt}
+                    activeContextWindow={activeContextWindow}
+                    isSendQueued={isSendQueued}
+                  />
+                </ShimmerText>
+              </div>
+            </div>
+          </div>
           <div
             className={cn(
               "group rounded-[22px] p-px transition-colors duration-200",
@@ -891,28 +832,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </Button>
                 </div>
               )}
-              {/* Working status — collapses inside the composer card */}
-              <div
-                className="grid transition-[grid-template-rows] duration-200 ease-out"
-                style={{ gridTemplateRows: isWorking ? "1fr" : "0fr" }}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <div className="flex items-center justify-between rounded-t-[19px] bg-black/20 px-4 py-2 sm:px-5">
-                    <div className="min-w-0 flex-1">
-                      <ShimmerText className="text-[13px] font-medium">
-                        <WorkingStatusLabel
-                          active={phase === "running"}
-                          workingLabel={workingLabel}
-                          activeWorkStartedAt={activeWorkStartedAt}
-                          activeContextWindow={activeContextWindow}
-                          isSendQueued={isSendQueued}
-                        />
-                      </ShimmerText>
-                    </div>
-                    <UnicodeSpinnerStrip className="shrink-0 text-[16px] leading-none" />
-                  </div>
-                </div>
-              </div>
               {activePendingApproval ? (
                 <div className="rounded-t-[19px] border-b border-border/65 bg-muted/20">
                   <ComposerPendingApprovalPanel
@@ -946,20 +865,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   />
                 </div>
               ) : null}
-              <div
-                onFocusCapture={(event) => {
-                  if (isComposerEditorEvent(event)) onComposerEditorFocusChange?.(true);
-                }}
-                onBlurCapture={(event) => {
-                  if (isComposerEditorEvent(event)) onComposerEditorFocusChange?.(false);
-                }}
-                className={cn(
-                  "relative px-3 sm:px-4",
-                  activePendingUserInput
-                    ? "pb-1 pt-1.5"
-                    : cn("pb-2", hasComposerHeader ? "pt-2.5 sm:pt-3" : "pt-3.5 sm:pt-4"),
-                )}
-              >
+              {/* One row: the "+" menu, the prompt, then the model picker and send. Controls sit on
+                  the last line as the prompt grows. */}
+              <div className="relative">
                 <div role="status" aria-atomic="true" className="sr-only">
                   {composerSuggestionStatusMessage({
                     menuOpen: composerMenuOpen,
@@ -985,60 +893,191 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </div>
                 )}
 
-                {pendingUserInputs.length === 0 && (
-                  <ComposerPendingReviewComments threadId={threadId} className="mb-1.5" />
-                )}
-
-                {pendingUserInputs.length === 0 && (
-                  <ComposerImageTiles
-                    threadId={threadId}
-                    images={composerImages}
-                    preparingImages={preparingComposerImages}
-                    nonPersistedImageIds={nonPersistedComposerImageIdSet}
-                    onRemoveImage={onRemoveComposerImage}
-                    onExpandImage={onExpandImage}
-                  />
-                )}
-                {/* Hide the rich editor during user-input questions —
+                <div
+                  data-chat-composer-footer="true"
+                  className="flex min-w-0 flex-wrap items-end gap-1.5 p-2"
+                >
+                  <ComposerAttachInput inputRef={attachInputRef} onFiles={onFileDrop} />
+                  {composerControlsShown ? (
+                    <ComposerActionsMenu
+                      onAttach={() => attachInputRef.current?.click()}
+                      disabled={isConnecting}
+                      stashMenuContent={
+                        onStashPrompt && onRestorePrompt && onStashError ? (
+                          <ComposerStashMenuItems
+                            provider={selectedProvider}
+                            hasContent={
+                              prompt.trim().length > 0 ||
+                              composerImages.length > 0 ||
+                              composerTerminalContexts.length > 0
+                            }
+                            disabled={
+                              isConnecting ||
+                              Boolean(isStashingPrompt) ||
+                              preparingComposerImages.length > 0
+                            }
+                            onStash={onStashPrompt}
+                            onRestore={onRestorePrompt}
+                            onError={onStashError}
+                          />
+                        ) : undefined
+                      }
+                      activePlan={showPlanSidebarControl}
+                      interactionMode={interactionMode}
+                      planSidebarOpen={planSidebarOpen}
+                      runtimeMode={runtimeMode}
+                      traitsMenuContent={providerTraitsMenuContent}
+                      onToggleInteractionMode={toggleInteractionMode}
+                      onTogglePlanSidebar={togglePlanSidebar}
+                      onRuntimeModeChange={handleRuntimeModeChange}
+                      shortcutLabel={resolveComposerActionsShortcutLabel({
+                        hasTraitsMenu: providerTraitsMenuContent != null,
+                        effortShortcutLabel,
+                        modeShortcutLabel,
+                      })}
+                      {...menuOpenProps("actions")}
+                    />
+                  ) : null}
+                  <div
+                    onFocusCapture={(event) => {
+                      if (isComposerEditorEvent(event)) onComposerEditorFocusChange?.(true);
+                    }}
+                    onBlurCapture={(event) => {
+                      if (isComposerEditorEvent(event)) onComposerEditorFocusChange?.(false);
+                    }}
+                    className="min-w-24 flex-1 self-center px-1 py-[5px]"
+                  >
+                    {pendingUserInputs.length === 0 && (
+                      <ComposerImageTiles
+                        threadId={threadId}
+                        images={composerImages}
+                        preparingImages={preparingComposerImages}
+                        nonPersistedImageIds={nonPersistedComposerImageIdSet}
+                        onRemoveImage={onRemoveComposerImage}
+                        onExpandImage={onExpandImage}
+                      />
+                    )}
+                    {/* Hide the rich editor during user-input questions —
                 the inline input in the question panel handles custom answers. */}
-                {!activePendingUserInput && (
-                  <ComposerPromptEditor
-                    ref={composerEditorRef}
-                    ariaLabel="Message"
-                    suggestionListId={composerSuggestionListId}
-                    activeSuggestionId={
-                      composerSuggestionListVisible && activeComposerMenuItem
-                        ? composerSuggestionOptionId(
-                            composerSuggestionListId,
-                            activeComposerMenuItem.id,
-                          )
-                        : undefined
-                    }
-                    value={prompt}
-                    cursor={composerCursor}
-                    {...(composerCursorRequestId !== undefined
-                      ? { cursorRequestId: composerCursorRequestId }
-                      : {})}
-                    terminalContexts={composerTerminalContexts}
-                    onRemoveTerminalContext={removeComposerTerminalContextFromDraft}
-                    onChange={onEditorChange}
-                    onCommandKeyDown={onComposerCommandKey}
-                    {...(onComposerPageScroll ? { onPageScroll: onComposerPageScroll } : {})}
-                    onPaste={onComposerPaste}
-                    placeholder={
-                      isComposerApprovalState
-                        ? "Send a message to decline and redirect the agent"
-                        : showPlanFollowUpPrompt && activeProposedPlan
-                          ? reviewCommentCount > 0
-                            ? "Add feedback to send with your comments"
-                            : "Add feedback to refine the plan, or leave this blank to implement it"
-                          : phase === "disconnected"
-                            ? "Ask for follow-up changes or attach images"
-                            : "Ask anything, @tag files/folders, or use / to show available commands"
-                    }
-                    disabled={isConnecting}
-                  />
-                )}
+                    {!activePendingUserInput && (
+                      <ComposerPromptEditor
+                        ref={composerEditorRef}
+                        ariaLabel="Message"
+                        suggestionListId={composerSuggestionListId}
+                        activeSuggestionId={
+                          composerSuggestionListVisible && activeComposerMenuItem
+                            ? composerSuggestionOptionId(
+                                composerSuggestionListId,
+                                activeComposerMenuItem.id,
+                              )
+                            : undefined
+                        }
+                        value={prompt}
+                        cursor={composerCursor}
+                        {...(composerCursorRequestId !== undefined
+                          ? { cursorRequestId: composerCursorRequestId }
+                          : {})}
+                        terminalContexts={composerTerminalContexts}
+                        onRemoveTerminalContext={removeComposerTerminalContextFromDraft}
+                        onChange={onEditorChange}
+                        onCommandKeyDown={onComposerCommandKey}
+                        {...(onComposerPageScroll ? { onPageScroll: onComposerPageScroll } : {})}
+                        onPaste={onComposerPaste}
+                        placeholder={
+                          isComposerApprovalState
+                            ? "Send a message to decline and redirect the agent"
+                            : showPlanFollowUpPrompt && activeProposedPlan
+                              ? "Add feedback to refine the plan, or leave this blank to implement it"
+                              : phase === "disconnected"
+                                ? "Ask for follow-up changes or attach images"
+                                : "Ask anything, @tag files/folders, or use / to show available commands"
+                        }
+                        disabled={isConnecting}
+                        className="min-h-[1.4rem] [@media(max-height:34rem)]:min-h-[1.4rem]"
+                      />
+                    )}
+                  </div>
+                  {activePendingApproval ? null : (
+                    <div
+                      data-chat-composer-actions="right"
+                      data-chat-composer-primary-actions-compact={
+                        isComposerPrimaryActionsCompact ? "true" : "false"
+                      }
+                      // On a narrow composer a wide set of actions wraps onto its own line.
+                      className="ml-auto flex max-w-full shrink-0 flex-nowrap items-center justify-end gap-1.5"
+                    >
+                      {activeContextWindow && !activePendingProgress ? (
+                        <ContextWindowMeter
+                          usage={activeContextWindow}
+                          onCompact={onCompact}
+                          compactDisabledReason={compactDisabledReason}
+                        />
+                      ) : null}
+                      {isPreparingWorktree ? (
+                        <ComposerWorktreeProgress
+                          progress={worktreeProgress}
+                          onCancel={onCancelPreparingWorktree}
+                          onWorkLocally={onWorkLocallyInstead}
+                        />
+                      ) : null}
+                      {composerControlsShown && !isPreparingWorktree ? (
+                        <ProviderModelPicker
+                          provider={selectedProvider}
+                          model={selectedModelForPicker}
+                          lockedProvider={lockedProvider}
+                          providers={providerStatuses}
+                          modelOptionsByProvider={modelOptionsByProvider}
+                          {...(composerProviderState.modelPickerIconClassName
+                            ? {
+                                activeProviderIconClassName:
+                                  composerProviderState.modelPickerIconClassName,
+                              }
+                            : {})}
+                          iconOnly
+                          {...menuOpenProps("model")}
+                          shortcutLabel={modelShortcutLabel}
+                          onProviderModelChange={onSingleModelSelect}
+                          selectedModels={multiModelSelections ?? undefined}
+                          onToggleModel={multiModelEnabled ? onToggleModel : undefined}
+                        />
+                      ) : null}
+                      <ComposerPrimaryActions
+                        compact={isComposerPrimaryActionsCompact}
+                        pendingAction={
+                          activePendingProgress
+                            ? {
+                                questionIndex: activePendingProgress.questionIndex,
+                                isLastQuestion: activePendingProgress.isLastQuestion,
+                                canAdvance: activePendingProgress.canAdvance,
+                                isResponding: activePendingIsResponding,
+                                isComplete: Boolean(activePendingResolvedAnswers),
+                              }
+                            : null
+                        }
+                        isRunning={phase === "running"}
+                        showPlanFollowUpPrompt={
+                          pendingUserInputs.length === 0 && showPlanFollowUpPrompt
+                        }
+                        promptHasText={planFollowUpHasContent}
+                        isSendBusy={isSendBusy}
+                        isConnecting={isConnecting}
+                        isPreparingWorktree={isPreparingWorktree}
+                        onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
+                        onInterrupt={onInterrupt}
+                        stopRequestedAtMs={
+                          isStopPending && threadStopRequest
+                            ? threadStopRequest.requestedAtMs
+                            : null
+                        }
+                        forceStopRequestedAtMs={
+                          isStopPending ? (threadStopRequest?.forceStopRequestedAtMs ?? null) : null
+                        }
+                        onForceStop={onForceStop}
+                        onImplementPlanInNewThread={() => void onImplementPlanInNewThread()}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
 
               {multiModelSelections ? (
@@ -1053,7 +1092,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 </div>
               ) : null}
 
-              {/* Bottom toolbar */}
               {activePendingApproval ? (
                 <div className="flex flex-wrap items-center justify-end gap-2 px-2.5 pb-2.5 sm:px-3 sm:pb-3">
                   <ComposerApprovalRedirectSendButton
@@ -1071,261 +1109,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onRespondToApproval={onRespondToApproval}
                   />
                 </div>
-              ) : (
-                <div
-                  ref={composerFooterRef}
-                  data-chat-composer-footer="true"
-                  className={cn(
-                    "flex min-w-0 flex-nowrap items-center gap-2 overflow-visible px-2 pb-1.5 sm:px-2.5 sm:pb-2",
-                    activePendingUserInput ? "justify-end" : "justify-between",
-                  )}
-                >
-                  <div
-                    ref={composerFooterLeadingRef}
-                    className={cn(
-                      "relative -m-1 flex min-w-0 flex-1 items-center gap-1 p-1",
-                      // Nothing is left to collapse, so scrolling is what keeps the menu reachable.
-                      hiddenFooterBlocks.length === footerBlockIds.length
-                        ? "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                        : "overflow-hidden",
-                      activePendingUserInput && "hidden",
-                    )}
-                  >
-                    <ComposerAttachButton disabled={isConnecting} onFiles={onFileDrop} />
-                    {onStashPrompt && onRestorePrompt && onStashError && (
-                      <ComposerStashMenu
-                        provider={selectedProvider}
-                        open={stashOpen}
-                        onOpenChange={setStashOpen}
-                        hasContent={
-                          prompt.trim().length > 0 ||
-                          composerImages.length > 0 ||
-                          composerTerminalContexts.length > 0 ||
-                          reviewCommentCount > 0
-                        }
-                        disabled={
-                          isConnecting ||
-                          Boolean(isStashingPrompt) ||
-                          preparingComposerImages.length > 0
-                        }
-                        onStash={onStashPrompt}
-                        onRestore={onRestorePrompt}
-                        onError={onStashError}
-                      />
-                    )}
-                    {/* Provider/model picker */}
-                    <ProviderModelPicker
-                      provider={selectedProvider}
-                      model={selectedModelForPicker}
-                      lockedProvider={lockedProvider}
-                      providers={providerStatuses}
-                      modelOptionsByProvider={modelOptionsByProvider}
-                      {...(composerProviderState.modelPickerIconClassName
-                        ? {
-                            activeProviderIconClassName:
-                              composerProviderState.modelPickerIconClassName,
-                          }
-                        : {})}
-                      {...menuOpenProps("model")}
-                      shortcutLabel={modelShortcutLabel}
-                      onProviderModelChange={onSingleModelSelect}
-                      selectedModels={multiModelSelections ?? undefined}
-                      onToggleModel={multiModelEnabled ? onToggleModel : undefined}
-                    />
-
-                    {renderFooterBlock("traits", providerTraitsPicker)}
-
-                    {renderFooterBlock(
-                      "mode",
-                      <Button
-                        variant="ghost"
-                        className={cn(
-                          "shrink-0 whitespace-nowrap px-2 text-[11px]",
-                          interactionMode === "plan"
-                            ? "bg-amber-500/15 text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300"
-                            : interactionMode === "ask"
-                              ? "bg-sky-500/15 text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
-                              : "text-foreground/60 hover:text-foreground/90",
-                        )}
-                        size="xs"
-                        type="button"
-                        onClick={toggleInteractionMode}
-                        title={
-                          interactionMode === "plan"
-                            ? "Plan mode \u2014 click to return to agent mode"
-                            : interactionMode === "ask"
-                              ? "Ask mode (no tools) \u2014 click to enter agent mode"
-                              : "Agent mode \u2014 click to enter plan mode"
-                        }
-                        {...(isFooterBlockIconOnly("mode")
-                          ? {
-                              "aria-label":
-                                interactionMode === "plan"
-                                  ? "Plan mode"
-                                  : interactionMode === "ask"
-                                    ? "Ask mode"
-                                    : "Agent mode",
-                            }
-                          : {})}
-                      >
-                        <BotIcon />
-                        <span
-                          data-composer-control-label
-                          className={cn(
-                            isFooterBlockIconOnly("mode") && COMPOSER_ICON_ONLY_LABEL_CLASS_NAME,
-                          )}
-                        >
-                          {interactionMode === "plan"
-                            ? "Plan"
-                            : interactionMode === "ask"
-                              ? "Ask"
-                              : "Agent"}
-                        </span>
-                      </Button>,
-                    )}
-
-                    {renderFooterBlock(
-                      "access",
-                      <ComposerRuntimeModePicker
-                        runtimeMode={runtimeMode}
-                        onRuntimeModeChange={handleRuntimeModeChange}
-                        shortcutLabel={modeShortcutLabel}
-                        iconOnly={isFooterBlockIconOnly("access")}
-                        {...menuOpenProps("mode")}
-                      />,
-                    )}
-
-                    {showPlanSidebarControl
-                      ? renderFooterBlock(
-                          "plan",
-                          <Button
-                            variant="ghost"
-                            className={cn(
-                              "shrink-0 whitespace-nowrap px-2 text-[11px]",
-                              planSidebarOpen
-                                ? "text-foreground hover:text-foreground/80"
-                                : "text-foreground/60 hover:text-foreground/90",
-                            )}
-                            size="xs"
-                            type="button"
-                            onClick={togglePlanSidebar}
-                            title={planSidebarOpen ? "Hide plan sidebar" : "Show plan sidebar"}
-                            {...(isFooterBlockIconOnly("plan")
-                              ? {
-                                  "aria-label": planSidebarOpen
-                                    ? "Hide plan sidebar"
-                                    : "Show plan sidebar",
-                                }
-                              : {})}
-                          >
-                            <ListTodoIcon />
-                            <span
-                              data-composer-control-label
-                              className={cn(
-                                isFooterBlockIconOnly("plan") &&
-                                  COMPOSER_ICON_ONLY_LABEL_CLASS_NAME,
-                              )}
-                            >
-                              Plan
-                            </span>
-                          </Button>,
-                        )
-                      : null}
-
-                    {/* Stays mounted so its width is known before the first control overflows. */}
-                    <div
-                      data-composer-footer-overflow
-                      aria-hidden={hiddenFooterBlocks.length === 0 || undefined}
-                      inert={hiddenFooterBlocks.length === 0 || undefined}
-                      className={cn(
-                        "w-max shrink-0",
-                        hiddenFooterBlocks.length === 0 &&
-                          "pointer-events-none invisible absolute start-0 top-0",
-                      )}
-                    >
-                      <CompactComposerControlsMenu
-                        activePlan={hiddenFooterBlocks.includes("plan")}
-                        interactionMode={interactionMode}
-                        planSidebarOpen={planSidebarOpen}
-                        runtimeMode={runtimeMode}
-                        traitsMenuContent={
-                          hiddenFooterBlocks.includes("traits")
-                            ? providerTraitsMenuContent
-                            : undefined
-                        }
-                        showInteractionMode={hiddenFooterBlocks.includes("mode")}
-                        showRuntimeMode={hiddenFooterBlocks.includes("access")}
-                        onToggleInteractionMode={toggleInteractionMode}
-                        onTogglePlanSidebar={togglePlanSidebar}
-                        onRuntimeModeChange={handleRuntimeModeChange}
-                        shortcutLabel={resolveComposerOverflowShortcutLabel({
-                          hiddenBlocks: hiddenFooterBlocks,
-                          effortShortcutLabel,
-                          modeShortcutLabel,
-                        })}
-                        {...menuOpenProps("compact")}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Right side: send / stop button */}
-                  <div
-                    ref={composerFooterActionsRef}
-                    data-chat-composer-actions="right"
-                    data-chat-composer-primary-actions-compact={
-                      isComposerPrimaryActionsCompact ? "true" : "false"
-                    }
-                    className="flex shrink-0 flex-nowrap items-center justify-end gap-2"
-                  >
-                    {activeContextWindow && !activePendingProgress ? (
-                      <ContextWindowMeter
-                        usage={activeContextWindow}
-                        onCompact={onCompact}
-                        compactDisabledReason={compactDisabledReason}
-                      />
-                    ) : null}
-                    {isPreparingWorktree ? (
-                      <ComposerWorktreeProgress
-                        progress={worktreeProgress}
-                        onCancel={onCancelPreparingWorktree}
-                        onWorkLocally={onWorkLocallyInstead}
-                      />
-                    ) : null}
-                    <ComposerPrimaryActions
-                      compact={isComposerPrimaryActionsCompact}
-                      pendingAction={
-                        activePendingProgress
-                          ? {
-                              questionIndex: activePendingProgress.questionIndex,
-                              isLastQuestion: activePendingProgress.isLastQuestion,
-                              canAdvance: activePendingProgress.canAdvance,
-                              isResponding: activePendingIsResponding,
-                              isComplete: Boolean(activePendingResolvedAnswers),
-                            }
-                          : null
-                      }
-                      isRunning={phase === "running"}
-                      showPlanFollowUpPrompt={
-                        pendingUserInputs.length === 0 && showPlanFollowUpPrompt
-                      }
-                      promptHasText={planFollowUpHasContent}
-                      isSendBusy={isSendBusy}
-                      isConnecting={isConnecting}
-                      isPreparingWorktree={isPreparingWorktree}
-                      onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
-                      onInterrupt={onInterrupt}
-                      stopRequestedAtMs={
-                        isStopPending && threadStopRequest ? threadStopRequest.requestedAtMs : null
-                      }
-                      forceStopRequestedAtMs={
-                        isStopPending ? (threadStopRequest?.forceStopRequestedAtMs ?? null) : null
-                      }
-                      onForceStop={onForceStop}
-                      onImplementPlanInNewThread={() => void onImplementPlanInNewThread()}
-                    />
-                  </div>
-                </div>
-              )}
+              ) : null}
             </div>
           </div>
         </form>

@@ -3,8 +3,10 @@ import * as FS from "node:fs";
 import * as OS from "node:os";
 import * as Path from "node:path";
 
+import { isPathUnderAppImageMount } from "@piedpiper/shared/appImageRuntimeEnv";
 import {
   LOGIN_SHELL_PROBE_BUDGET_MS,
+  listExistingPosixCliDirs,
   listLoginShellCandidates,
   mergePathEntries,
   readEnvironmentFromLoginShell,
@@ -23,6 +25,10 @@ const FILL_IF_UNSET_ENV_NAMES = [
   "JAVA_HOME",
   // pnpm global commands look for their bin directory here; Finder/Dock launches never see it.
   "PNPM_HOME",
+  // Source-control CLIs read their login and defaults from these.
+  "AZURE_CONFIG_DIR",
+  "GH_CONFIG_DIR",
+  "GLAB_CONFIG_DIR",
   "PIEDPIPER_TELEMETRY_ENABLED",
 ] as const;
 const LOGIN_SHELL_PROBE_TIMEOUT_MS = 5000;
@@ -51,12 +57,17 @@ function hasValue(value: string | undefined): value is string {
 
 type ShellEnvironment = Partial<Record<string, string>>;
 
+/** Fallback CLI directories for when no PATH probe answers; replaced in tests. */
+type ListCliDirs = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => ReadonlyArray<string>;
+
 function applyLoginShellEnvironment(
   env: NodeJS.ProcessEnv,
   shellEnvironment: ShellEnvironment,
   options: {
     platform: NodeJS.Platform;
     readLaunchctlPath: typeof readPathFromLaunchctl;
+    /** Fallback CLI directories, read from the process env since `env` may hold no HOME. */
+    cliDirs: () => ReadonlyArray<string>;
     logWarning: (message: string, error?: unknown) => void;
   },
 ): void {
@@ -71,6 +82,11 @@ function applyLoginShellEnvironment(
   const mergedPath = mergePathEntries(shellPath ?? launchctlPath, env.PATH, platform);
   if (mergedPath) {
     env.PATH = mergedPath;
+  }
+  if (!shellPath && !launchctlPath) {
+    // With no probed PATH, at least look where user CLIs usually live.
+    const withCliDirs = mergePathEntries(env.PATH, options.cliDirs().join(":"), platform);
+    if (withCliDirs) env.PATH = withCliDirs;
   }
 
   if (!env.SSH_AUTH_SOCK && shellEnvironment.SSH_AUTH_SOCK) {
@@ -111,6 +127,7 @@ export function syncShellEnvironment(
     platform?: NodeJS.Platform;
     readEnvironment?: ShellEnvironmentReader;
     readLaunchctlPath?: typeof readPathFromLaunchctl;
+    listCliDirs?: ListCliDirs;
     userShell?: string;
     probeBudgetMs?: number;
     now?: () => number;
@@ -138,6 +155,7 @@ export function syncShellEnvironment(
     applyLoginShellEnvironment(env, shellEnvironment, {
       platform,
       readLaunchctlPath: options.readLaunchctlPath ?? readPathFromLaunchctl,
+      cliDirs: () => (options.listCliDirs ?? listExistingPosixCliDirs)(env, platform),
       logWarning,
     });
   } catch (error) {
@@ -354,13 +372,11 @@ export function stripAppImagePathEntries(
   appDir: string | undefined,
 ): string | undefined {
   if (path === undefined) return undefined;
-  const root = appDir?.replace(/\/+$/u, "");
   const kept = path
     .split(":")
     .filter(
       (entry) =>
-        !(root && (entry === root || entry.startsWith(`${root}/`))) &&
-        !APPIMAGE_MOUNT_ENTRY.test(entry),
+        !(appDir && isPathUnderAppImageMount(entry, appDir)) && !APPIMAGE_MOUNT_ENTRY.test(entry),
     );
   return kept.length > 0 ? kept.join(":") : undefined;
 }
@@ -410,6 +426,7 @@ export function createShellEnvironmentSync(options: {
   readonly userShell?: string;
   readonly readEnvironment?: AsyncShellEnvironmentReader;
   readonly readLaunchctlPath?: typeof readPathFromLaunchctl;
+  readonly listCliDirs?: ListCliDirs;
   readonly probeBudgetMs?: number;
   readonly now?: () => number;
   readonly logWarning?: (message: string, error?: unknown) => void;
@@ -436,7 +453,12 @@ export function createShellEnvironmentSync(options: {
 
   const apply = (shellEnvironment: ShellEnvironment): boolean => {
     const next: NodeJS.ProcessEnv = { ...inherited };
-    applyLoginShellEnvironment(next, shellEnvironment, { platform, readLaunchctlPath, logWarning });
+    applyLoginShellEnvironment(next, shellEnvironment, {
+      platform,
+      readLaunchctlPath,
+      cliDirs: () => (options.listCliDirs ?? listExistingPosixCliDirs)(env, platform),
+      logWarning,
+    });
     let changed = false;
     for (const name of LOGIN_SHELL_ENV_NAMES) {
       if (env[name] === next[name]) continue;

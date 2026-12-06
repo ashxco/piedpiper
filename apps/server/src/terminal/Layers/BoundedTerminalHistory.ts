@@ -218,6 +218,12 @@ export class BoundedTerminalHistory {
     this.lineBreaks -= lineBreaks;
   }
 
+  private dropPrefix(length: number): void {
+    if (length === 0) return;
+    const dropped = this.chunks[this.start]!.data.slice(0, length);
+    this.trimChunk(length, Buffer.byteLength(dropped), countLineBreaks(dropped));
+  }
+
   private trim(): void {
     const trailingNewline = this.lastCodeUnit === 10;
     let linesToDrop = this.lineBreaks + (trailingNewline ? 0 : 1) - this.maxLines;
@@ -263,8 +269,33 @@ export class BoundedTerminalHistory {
     // A cut inside a control sequence would replay the rest of it as text.
     while (this.sequenceState !== TERMINAL_SEQUENCE_GROUND && this.start < this.chunks.length) {
       const first = this.chunks[this.start]!;
-      const dropped = first.data.slice(0, terminalSequenceEnd(this.sequenceState, first.data));
-      this.trimChunk(dropped.length, Buffer.byteLength(dropped), countLineBreaks(dropped));
+      // An ESC ends the cut sequence and starts one that must replay whole, so the scan stops there.
+      const escape = first.data.indexOf("\u001b");
+      const end = terminalSequenceEnd(
+        this.sequenceState,
+        escape < 0 ? first.data : first.data.slice(0, escape),
+      );
+      if (
+        escape < 0 ||
+        terminalSequenceStateAfter(this.sequenceState, first.data, 0, end) ===
+          TERMINAL_SEQUENCE_GROUND
+      ) {
+        this.dropPrefix(end);
+        continue;
+      }
+      const afterEscape =
+        escape + 1 < first.data.length
+          ? first.data[escape + 1]
+          : this.chunks[this.start + 1]?.data[0];
+      // Whether this ESC opens `ESC \`, the cut sequence's own terminator, is not known yet.
+      if (afterEscape === undefined) {
+        this.dropPrefix(escape);
+        break;
+      }
+      // Only that terminator goes with the cut sequence.
+      this.dropPrefix(afterEscape === "\\" ? escape + 1 : escape);
+      if (afterEscape === "\\") this.dropPrefix(1);
+      this.sequenceState = TERMINAL_SEQUENCE_GROUND;
     }
 
     if (

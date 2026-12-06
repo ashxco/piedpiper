@@ -1304,24 +1304,83 @@ const SHELL_WRAPPER_KIND_BY_EXECUTABLE: ReadonlyMap<string, ShellWrapperKind> = 
   ["cmd.exe", "cmd"],
 ]);
 
+type PatternShellWrapperKind = Exclude<ShellWrapperKind, "powershell">;
+
 // The wrapper flag must come before the first non-option argument (`bash run.sh -c x` runs a script).
-const SHELL_WRAPPER_PREFIX_PATTERNS: Record<ShellWrapperKind, RegExp> = {
-  posix: /^(?:--?[A-Za-z][\w-]*\s+)*?-l?c\s+/,
-  powershell: /^(?:-ExecutionPolicy\s+\S+\s+|-[A-Za-z]+\s+)*?-Command\s+/i,
+// A `--` after the POSIX flag ends the options; the script is the word after it.
+const SHELL_WRAPPER_PREFIX_PATTERNS: Record<PatternShellWrapperKind, RegExp> = {
+  posix: /^(?:--?[A-Za-z][\w-]*\s+)*?-l?c\s+(?:--(?:\s+|$))?/,
   cmd: /^(?:\/[A-Za-z](?::\S*)?\s+)*?\/c\s+/i,
 };
 
-const SHELL_WRAPPER_OPTION_PATTERNS: Record<ShellWrapperKind, RegExp> = {
+const SHELL_WRAPPER_OPTION_PATTERNS: Record<PatternShellWrapperKind, RegExp> = {
   posix: /^--?[A-Za-z][\w-]*$/,
-  powershell: /^-[A-Za-z]+$/,
   cmd: /^\/[A-Za-z](?::\S*)?$/,
 };
 
-const SHELL_WRAPPER_FLAG_PATTERNS: Record<ShellWrapperKind, RegExp> = {
+const SHELL_WRAPPER_FLAG_PATTERNS: Record<PatternShellWrapperKind, RegExp> = {
   posix: /^-l?c$/,
-  powershell: /^-Command$/i,
   cmd: /^\/c$/i,
 };
+
+// powershell.exe and pwsh accept any prefix of a parameter name that is at least as long as its
+// shortest unambiguous form, plus a few extra aliases.
+const POWERSHELL_PARAMETERS: ReadonlyArray<readonly [string, string, ...string[]]> = [
+  ["command", "c"],
+  ["configurationname", "config"],
+  ["encodedcommand", "e", "ec"],
+  ["executionpolicy", "ex", "ep"],
+  ["file", "f"],
+  ["inputformat", "inp", "if"],
+  ["outputformat", "o", "of"],
+  ["version", "v"],
+  ["windowstyle", "w"],
+  ["workingdirectory", "wo", "wd"],
+];
+const POWERSHELL_OPTIONS_WITH_VALUE = new Set([
+  "configurationname",
+  "executionpolicy",
+  "inputformat",
+  "outputformat",
+  "version",
+  "windowstyle",
+  "workingdirectory",
+]);
+
+function powerShellParameter(token: string): string | null {
+  const key = token.slice(1).toLowerCase();
+  for (const [name, shortest, ...aliases] of POWERSHELL_PARAMETERS) {
+    if (aliases.includes(key)) return name;
+    if (key.length >= shortest.length && name.startsWith(key)) return name;
+  }
+  return null;
+}
+
+/** Index of the `-Command` script among a PowerShell wrapper's arguments, or null when there is none. */
+function powerShellScriptIndex(shell: string, args: ReadonlyArray<string>): number | null {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    // A positional argument is a script file, not an inline script.
+    if (!/^-[A-Za-z]+$/.test(arg)) return null;
+    const parameter = powerShellParameter(arg);
+    if (parameter === "command") return index + 1;
+    if (parameter === "file" || parameter === "encodedcommand") return null;
+    // pwsh prints its version and exits at -Version; Windows PowerShell reads a value and runs.
+    if (parameter === "version" && shell.startsWith("pwsh")) return null;
+    if (parameter && POWERSHELL_OPTIONS_WITH_VALUE.has(parameter)) index += 1;
+  }
+  return null;
+}
+
+/** Offset of the `-Command` script in the text after a PowerShell executable, or null. */
+function powerShellScriptOffset(shell: string, rest: string): number | null {
+  const tokens = [...rest.matchAll(/"[^"]*"|'[^']*'|\S+/g)];
+  const scriptIndex = powerShellScriptIndex(
+    shell,
+    tokens.map((token) => token[0]),
+  );
+  return scriptIndex === null ? null : (tokens[scriptIndex]?.index ?? null);
+}
 
 function shellWrapperKind(executable: string): ShellWrapperKind | null {
   const shell = executableBasename(executable);
@@ -1381,9 +1440,12 @@ function unwrapShellCommandWrapper(value: string): string {
   if (!split || split.rest.length === 0) return value;
   const kind = shellWrapperKind(split.executable);
   if (!kind) return value;
-  const match = SHELL_WRAPPER_PREFIX_PATTERNS[kind].exec(split.rest);
-  if (!match) return value;
-  const command = unquoteWrappedScript(split.rest.slice(match[0].length), kind);
+  const scriptOffset =
+    kind === "powershell"
+      ? powerShellScriptOffset(executableBasename(split.executable) ?? "", split.rest)
+      : (SHELL_WRAPPER_PREFIX_PATTERNS[kind].exec(split.rest)?.[0].length ?? null);
+  if (scriptOffset === null) return value;
+  const command = unquoteWrappedScript(split.rest.slice(scriptOffset), kind);
   return command.length > 0 ? command : value;
 }
 
@@ -1392,15 +1454,18 @@ function unwrapShellCommandArgv(parts: ReadonlyArray<string>): string | null {
   const [executable, ...args] = parts;
   const kind = executable ? shellWrapperKind(executable) : null;
   if (!kind) return null;
+  if (kind === "powershell") {
+    const scriptIndex = powerShellScriptIndex(executableBasename(executable!) ?? "", args);
+    const script = scriptIndex === null ? undefined : args[scriptIndex]?.trim();
+    return script && script.length > 0 ? script : null;
+  }
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     if (SHELL_WRAPPER_FLAG_PATTERNS[kind].test(arg)) {
-      const script = args[index + 1]?.trim();
+      // `--` ends the shell's options; the script is the word after it.
+      const scriptIndex = index + (kind === "posix" && args[index + 1] === "--" ? 2 : 1);
+      const script = args[scriptIndex]?.trim();
       return script && script.length > 0 ? script : null;
-    }
-    if (kind === "powershell" && /^-ExecutionPolicy$/i.test(arg)) {
-      index += 1;
-      continue;
     }
     if (!SHELL_WRAPPER_OPTION_PATTERNS[kind].test(arg)) return null;
   }

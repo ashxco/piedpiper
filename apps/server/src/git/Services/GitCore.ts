@@ -13,8 +13,6 @@ import type {
   GitCreateBranchInput,
   GitCreateWorktreeInput,
   GitCreateWorktreeResult,
-  GitDiffPreviewInput,
-  GitDiffPreviewResult,
   GitInitInput,
   GitListBranchesInput,
   GitListBranchesResult,
@@ -205,7 +203,14 @@ export interface GitCoreShape {
     subject: string,
     body: string,
     options?: GitCommitOptions,
-  ) => Effect.Effect<{ commitSha: string }, GitCommandError>;
+  ) => Effect.Effect<
+    {
+      commitSha: string;
+      /** Git recorded the commit, but the real index still holds the pre-commit selection. */
+      indexSyncFailed?: boolean;
+    },
+    GitCommandError
+  >;
 
   /**
    * Push current branch, setting upstream if needed.
@@ -274,13 +279,6 @@ export interface GitCoreShape {
   ) => Effect.Effect<GitCreateWorktreeResult, GitCommandError>;
 
   /**
-   * Read a working tree or branch patch for the diff panel; the real index is left untouched.
-   */
-  readonly diffPreview: (
-    input: GitDiffPreviewInput,
-  ) => Effect.Effect<GitDiffPreviewResult, GitCommandError>;
-
-  /**
    * Materialize a GitHub pull request head as a local branch without switching checkout.
    */
   readonly fetchPullRequestBranch: (
@@ -319,9 +317,11 @@ export interface GitCoreShape {
   ) => Effect.Effect<GitRenameBranchResult, GitCommandError>;
 
   /**
-   * Create a local branch.
+   * Create a local branch, from `startPoint` (a ref or commit) when given, else from HEAD.
    */
-  readonly createBranch: (input: GitCreateBranchInput) => Effect.Effect<void, GitCommandError>;
+  readonly createBranch: (
+    input: GitCreateBranchInput & { readonly startPoint?: string },
+  ) => Effect.Effect<void, GitCommandError>;
 
   /**
    * Checkout an existing branch and refresh its upstream metadata in background.

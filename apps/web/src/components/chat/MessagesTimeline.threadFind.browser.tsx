@@ -73,7 +73,6 @@ function Harness(props: {
           onToggleWorkGroup={(groupId) =>
             setExpandedWorkGroups((current) => ({ ...current, [groupId]: !current[groupId] }))
           }
-          onOpenTurnDiff={() => {}}
           revertTurnCountByUserMessageId={new Map()}
           onRevertUserMessage={() => {}}
           isRevertingCheckpoint={false}

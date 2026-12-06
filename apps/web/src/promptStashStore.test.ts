@@ -18,7 +18,6 @@ const entry: PromptStashEntry = {
       text: "Keep this output",
     },
   ],
-  reviewComments: [],
   provider: "claudeAgent",
   modelSelection: { provider: "claudeAgent", model: "claude-opus-4-6" },
   runtimeMode: "auto",
@@ -61,6 +60,33 @@ describe("prompt stash persistence", () => {
     expect(reopened.getState().entries).toEqual([entry]);
     reopened.getState().remove(entry.id);
     expect((await openWindow()).getState().entries).toEqual([]);
+  });
+
+  it("loads entries stashed with diff review comments, before the diff panel was removed", async () => {
+    const reviewComments = [
+      {
+        id: "comment-1",
+        sectionId: "uncommitted",
+        sectionTitle: "Uncommitted changes",
+        filePath: "src/app.ts",
+        startIndex: 1,
+        endIndex: 2,
+        rangeLabel: "10 to 11",
+        text: "Why this change?",
+        diff: "@@ -11,1 +11,1 @@\n-old line\n+new line",
+        selection: { start: 11, side: "additions", end: 11, endSide: "additions" },
+      },
+    ];
+    data.set(legacyKey, JSON.stringify([{ ...entry, id: "legacy", reviewComments }]));
+    data.set(
+      "piedpiper:prompt-stash:v2:current",
+      JSON.stringify({ entry: { ...entry, id: "current", reviewComments }, savedAt: 1 }),
+    );
+
+    const entries = (await openWindow()).getState().entries;
+
+    expect(entries.map((saved) => saved.id)).toEqual(["current", "legacy"]);
+    expect(entries.map((saved) => saved.prompt)).toEqual([entry.prompt, entry.prompt]);
   });
 
   it("keeps existing entries when saving or removing fails", () => {

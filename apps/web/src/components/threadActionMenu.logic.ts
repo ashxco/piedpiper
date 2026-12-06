@@ -27,6 +27,8 @@ export function buildThreadActionMenuItems(input: {
   readonly archiveBlocked?: boolean;
   /** Only where the timeline is on screen; the sidebar row menu shares this list. */
   readonly canFindInThread?: boolean;
+  /** False when marking unread would change nothing; see `canMarkLatestTurnUnread`. */
+  readonly canMarkUnread?: boolean;
 }): ContextMenuItem<ThreadActionMenuItemId | ThreadSnoozeMenuItemId>[] {
   return [
     ...(input.branch
@@ -42,13 +44,25 @@ export function buildThreadActionMenuItems(input: {
       : []),
     input.pinned ? { id: "unpin", label: "Unpin thread" } : { id: "pin", label: "Pin thread" },
     ...(input.snoozeItems ?? []),
-    { id: "mark-unread", label: "Mark unread" },
+    ...(input.canMarkUnread === false
+      ? []
+      : [{ id: "mark-unread" as const, label: "Mark unread" }]),
     { id: "copy-path", label: "Copy Path" },
     ...(input.branch ? [{ id: "copy-branch" as const, label: "Copy Branch" }] : []),
     { id: "copy-thread-id", label: "Copy Thread ID" },
     { id: "archive", label: "Archive thread", disabled: input.archiveBlocked === true },
     { id: "delete", label: "Delete", destructive: true },
   ];
+}
+
+/**
+ * Unread is measured against the latest turn's completion, and a stopped turn never reads as
+ * unread, so only a turn that ended on its own (finished or failed) can be marked unread.
+ */
+export function canMarkLatestTurnUnread(
+  latestTurn: { readonly state: string; readonly completedAt: string | null } | null | undefined,
+): boolean {
+  return latestTurn?.completedAt != null && latestTurn.state !== "interrupted";
 }
 
 /** The folder a thread works in: its worktree, else its project's root. */

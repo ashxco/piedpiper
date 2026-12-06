@@ -178,7 +178,8 @@ export function PullRequestThreadDialog({
         : null;
   const errorMessage =
     validationMessage ??
-    (resolvedPullRequest === null && resolvePullRequestQuery.isError
+    // While an edited reference resolves, the query still holds the previous reference's error.
+    (!isResolving && resolvedPullRequest === null && resolvePullRequestQuery.isError
       ? resolvePullRequestQuery.error instanceof Error
         ? resolvePullRequestQuery.error.message
         : "Failed to resolve pull request."

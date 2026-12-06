@@ -1,7 +1,7 @@
 import { ThreadId } from "@piedpiper/contracts";
 import { describe, expect, it } from "vitest";
 
-import { appendReviewCommentsToPrompt } from "../reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../test/reviewCommentFixtures";
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "./imageOnlyBootstrapPrompt";
 
 import {

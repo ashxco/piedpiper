@@ -10,10 +10,7 @@ import {
   type GitManagerServiceError,
   OrchestrationDispatchCommandError,
   type OrchestrationEvent,
-  OrchestrationGetFullThreadDiffError,
   OrchestrationGetSnapshotError,
-  OrchestrationGetTurnDiffError,
-  OrchestrationGetTurnDiffFileContentsError,
   ORCHESTRATION_WS_METHODS,
   ProjectBrowseDirectoriesError,
   ProjectSearchEntriesError,
@@ -30,15 +27,12 @@ import { clamp } from "effect/Number";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http";
 import { RpcSerialization, RpcServer } from "effect/unstable/rpc";
 
-import { CheckpointDiffQuery } from "./checkpointing/Services/CheckpointDiffQuery";
-import { makeTurnDiffFileContentsReader } from "./checkpointing/turnDiffFileContents";
 import {
   capEventCheckpointFilesForWire,
   capReadModelCheckpointFilesForWire,
 } from "./checkpointing/wireCheckpointFiles";
 import { ServerConfig } from "./config";
 import { cloneGitRepository } from "./git/gitClone";
-import { readGitCommitHistory } from "./git/gitCommitHistory";
 import { syncWorktreeBranches } from "./git/syncWorktreeBranches";
 import { resolveGitHubCliStatus } from "./git/gitHubCliStatus";
 import { GitCore } from "./git/Services/GitCore";
@@ -113,7 +107,6 @@ const WsRpcLayer = WsRpcGroup.toLayer(
   Effect.gen(function* () {
     const projectionSnapshotQuery = yield* ProjectionSnapshotQuery;
     const orchestrationEngine = yield* OrchestrationEngineService;
-    const checkpointDiffQuery = yield* CheckpointDiffQuery;
     const keybindings = yield* Keybindings;
     const open = yield* Open;
     const gitManager = yield* GitManager;
@@ -141,10 +134,6 @@ const WsRpcLayer = WsRpcGroup.toLayer(
     const projectConfigFileLoader = yield* ProjectConfigFileLoader;
     const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
     const processDiagnostics = makeProcessDiagnostics();
-    const readTurnDiffFileContents = makeTurnDiffFileContentsReader({
-      git,
-      projectionSnapshotQuery,
-    });
 
     const discoverAvailableEditors = makeCachedEditorDiscovery();
     // Warm the cache so the first config snapshot rarely hits the discovery timeout.
@@ -283,48 +272,6 @@ const WsRpcLayer = WsRpcGroup.toLayer(
                 cause,
               });
             }),
-          ),
-          { "rpc.aggregate": "orchestration" },
-        ),
-      [ORCHESTRATION_WS_METHODS.getTurnDiff]: (input) =>
-        observeRpcEffect(
-          ORCHESTRATION_WS_METHODS.getTurnDiff,
-          checkpointDiffQuery.getTurnDiff(input).pipe(
-            Effect.mapError(
-              (cause) =>
-                new OrchestrationGetTurnDiffError({
-                  message: "Failed to load turn diff",
-                  cause,
-                }),
-            ),
-          ),
-          { "rpc.aggregate": "orchestration" },
-        ),
-      [ORCHESTRATION_WS_METHODS.getFullThreadDiff]: (input) =>
-        observeRpcEffect(
-          ORCHESTRATION_WS_METHODS.getFullThreadDiff,
-          checkpointDiffQuery.getFullThreadDiff(input).pipe(
-            Effect.mapError(
-              (cause) =>
-                new OrchestrationGetFullThreadDiffError({
-                  message: "Failed to load full thread diff",
-                  cause,
-                }),
-            ),
-          ),
-          { "rpc.aggregate": "orchestration" },
-        ),
-      [ORCHESTRATION_WS_METHODS.getTurnDiffFileContents]: (input) =>
-        observeRpcEffect(
-          ORCHESTRATION_WS_METHODS.getTurnDiffFileContents,
-          readTurnDiffFileContents(input).pipe(
-            Effect.mapError(
-              (cause) =>
-                new OrchestrationGetTurnDiffFileContentsError({
-                  message: "Failed to load file contents",
-                  cause,
-                }),
-            ),
           ),
           { "rpc.aggregate": "orchestration" },
         ),
@@ -672,14 +619,6 @@ const WsRpcLayer = WsRpcGroup.toLayer(
             "rpc.aggregate": "git",
           },
         ),
-      [WS_METHODS.gitDiffPreview]: (input) =>
-        observeRpcEffect(WS_METHODS.gitDiffPreview, git.diffPreview(input), {
-          "rpc.aggregate": "git",
-        }),
-      [WS_METHODS.gitListCommits]: (input) =>
-        observeRpcEffect(WS_METHODS.gitListCommits, readGitCommitHistory(git, input), {
-          "rpc.aggregate": "git",
-        }),
       [WS_METHODS.gitPull]: (input) =>
         observeRpcEffect(WS_METHODS.gitPull, git.pullCurrentBranch(input.cwd), {
           "rpc.aggregate": "git",

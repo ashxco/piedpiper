@@ -7,7 +7,6 @@
  * @module ProjectionSnapshotQuery
  */
 import type {
-  OrchestrationCheckpointSummary,
   OrchestrationProject,
   OrchestrationReadModel,
   ProjectId,
@@ -22,14 +21,6 @@ import type { ProjectionRepositoryError } from "../../persistence/Errors.ts";
 export interface ProjectionSnapshotCounts {
   readonly projectCount: number;
   readonly threadCount: number;
-}
-
-export interface ProjectionThreadCheckpointContext {
-  readonly threadId: ThreadId;
-  readonly projectId: ProjectId;
-  readonly workspaceRoot: string;
-  readonly worktreePath: string | null;
-  readonly checkpoints: ReadonlyArray<OrchestrationCheckpointSummary>;
 }
 
 /**
@@ -62,13 +53,6 @@ export interface ProjectionSnapshotQueryShape {
   readonly getFirstActiveThreadIdByProjectId: (
     projectId: ProjectId,
   ) => Effect.Effect<Option.Option<ThreadId>, ProjectionRepositoryError>;
-
-  /**
-   * Read the checkpoint context needed to resolve a single thread diff.
-   */
-  readonly getThreadCheckpointContext: (
-    threadId: ThreadId,
-  ) => Effect.Effect<Option.Option<ProjectionThreadCheckpointContext>, ProjectionRepositoryError>;
 
   /** Only the thread's folders, for a caller that must not load its checkpoint rows. */
   readonly getThreadWorkspaceContext: (

@@ -6,7 +6,7 @@ import { TestClock } from "effect/testing";
 
 import { ProjectFaviconResolver } from "../Services/ProjectFaviconResolver.ts";
 import {
-  extractIconHref,
+  extractIconHrefs,
   makeProjectFaviconResolver,
   ProjectFaviconResolverLive,
 } from "./ProjectFaviconResolver.ts";
@@ -365,6 +365,158 @@ it.layer(TestLayer)("ProjectFaviconResolverLive", (it) => {
       }),
     );
 
+    it.effect("resolves a later local icon when earlier links are not local files", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(
+          cwd,
+          "index.html",
+          `<link rel="icon" href="data:image/png;base64,${"A".repeat(5000)}">
+<link rel="icon" href="https://cdn.example.com/icon.svg">
+<link rel="icon" href="/missing.svg">
+<link rel="icon" href="//cdn.example.com/icon.svg">
+<link rel="icon" href="/index.html/icon.svg">
+<link rel="icon" href="/a%00b.svg">
+<link rel="icon" href="/brand/logo.svg#mark">
+<link rel="icon" href="/brand/late.svg">`,
+        );
+        yield* writeTextFile(cwd, "public/brand/logo.svg", "<svg>brand</svg>");
+        yield* writeTextFile(cwd, "public/brand/late.svg", "<svg>late</svg>");
+        yield* writeTextFile(cwd, "public/cdn.example.com/icon.svg", "<svg>cdn</svg>");
+
+        expect(yield* resolver.resolvePath(cwd)).toBe(
+          path.join(cwd, "public", "brand", "logo.svg"),
+        );
+
+        const routeCwd = yield* makeTempDir;
+        yield* writeTextFile(
+          routeCwd,
+          "src/routes/__root.tsx",
+          `const links = [
+  { rel: "icon", href: "https://cdn.example.com/icon.svg" },
+  { rel: "icon shortcut", href: "/brand/logo.svg#mark" },
+];`,
+        );
+        yield* writeTextFile(routeCwd, "public/brand/logo.svg", "<svg>brand</svg>");
+        expect(yield* resolver.resolvePath(routeCwd)).toBe(
+          path.join(routeCwd, "public", "brand", "logo.svg"),
+        );
+      }),
+    );
+
+    it.effect("resolves unquoted and token-list html icon links", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const tokenListCwd = yield* makeTempDir;
+        yield* writeTextFile(
+          tokenListCwd,
+          "index.html",
+          `<link rel="apple-touch-icon" href="touch.svg"><link rel="icon's" href="touch.svg"><link rel="Icon\tshortcut" href="brand.svg">`,
+        );
+        yield* writeTextFile(tokenListCwd, "touch.svg", "<svg>touch</svg>");
+        yield* writeTextFile(tokenListCwd, "brand.svg", "<svg>brand</svg>");
+        expect(yield* resolver.resolvePath(tokenListCwd)).toBe(
+          path.join(tokenListCwd, "brand.svg"),
+        );
+
+        const unquotedCwd = yield* makeTempDir;
+        yield* writeTextFile(
+          unquotedCwd,
+          "index.html",
+          `<link rel=stylesheet data-rel=icon href=app.css><link href=app.css rel=icon/><link rel=icon href={icon} /><link rel=icon data-href=app.css title="href=app.css" href=brand.svg/>`,
+        );
+        yield* writeTextFile(unquotedCwd, "app.css", "body {}");
+        yield* writeTextFile(unquotedCwd, "brand.svg", "<svg>brand</svg>");
+        expect(yield* resolver.resolvePath(unquotedCwd)).toBe(path.join(unquotedCwd, "brand.svg"));
+      }),
+    );
+
+    it.effect("resolves percent-encoded local icon hrefs", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const encodedCwd = yield* makeTempDir;
+        yield* writeTextFile(encodedCwd, "index.html", '<link rel="icon" href="/team%20mark.svg">');
+        yield* writeTextFile(encodedCwd, "public/team mark.svg", "<svg>team</svg>");
+        expect(yield* resolver.resolvePath(encodedCwd)).toBe(
+          path.join(encodedCwd, "public", "team mark.svg"),
+        );
+
+        const malformedCwd = yield* makeTempDir;
+        yield* writeTextFile(malformedCwd, "index.html", '<link rel="icon" href="/100%.svg">');
+        yield* writeTextFile(malformedCwd, "public/100%.svg", "<svg>100</svg>");
+        expect(yield* resolver.resolvePath(malformedCwd)).toBe(
+          path.join(malformedCwd, "public", "100%.svg"),
+        );
+      }),
+    );
+
+    it.effect("skips icon hrefs that leave the workspace, encoded or not", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const root = yield* makeTempDir;
+        const cwd = path.join(root, "parent", "workspace");
+        yield* writeTextFile(root, "outside.svg", "<svg>two-levels-up</svg>");
+        yield* writeTextFile(root, "parent/outside.svg", "<svg>one-level-up</svg>");
+        yield* writeTextFile(
+          cwd,
+          "index.html",
+          '<link rel="icon" href="../../outside.svg"><link rel="icon" href="/%2e%2e%2f%2e%2e%2foutside.svg">',
+        );
+        yield* writeTextFile(cwd, "src/index.html", '<link rel="icon" href="../../outside.svg">');
+
+        expect(yield* resolver.resolvePath(cwd)).toBeNull();
+      }),
+    );
+
+    it.effect("resolves relative hrefs in src/index.html against src after public and root", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const html =
+          '<link rel="icon" href="/brand/root.svg"><link rel="icon" type="image/png" href="assets/brand/icon.png">';
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "src/index.html", html);
+        yield* writeTextFile(cwd, "src/brand/root.svg", "<svg>src</svg>");
+        yield* writeTextFile(cwd, "src/assets/brand/icon.png", "png");
+        expect(yield* resolver.resolvePath(cwd)).toBe(
+          path.join(cwd, "src", "assets", "brand", "icon.png"),
+        );
+
+        const publicCwd = yield* makeTempDir;
+        yield* writeTextFile(publicCwd, "src/index.html", html);
+        yield* writeTextFile(publicCwd, "src/assets/brand/icon.png", "png");
+        yield* writeTextFile(publicCwd, "public/assets/brand/icon.png", "public");
+        expect(yield* resolver.resolvePath(publicCwd)).toBe(
+          path.join(publicCwd, "public", "assets", "brand", "icon.png"),
+        );
+      }),
+    );
+
+    it.effect("resolves apostrophes and quoted property names in route metadata", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        for (const [links, file] of [
+          [`[{ rel: "icon", href: "/brand/chef's-hat.svg#mark" }]`, "chef's-hat.svg"],
+          [`[{ "rel": "icon", "href": "/brand/double.svg" }]`, "double.svg"],
+          [`[{ 'href': '/brand/single.svg', 'rel': 'icon' }]`, "single.svg"],
+          [`[{ "href": "/brand/mixed.svg", rel: "icon" }]`, "mixed.svg"],
+        ] as const) {
+          const cwd = yield* makeTempDir;
+          yield* writeTextFile(cwd, "src/routes/__root.tsx", `const links = ${links};`);
+          yield* writeTextFile(cwd, `public/brand/${file}`, "<svg>brand</svg>");
+          expect(yield* resolver.resolvePath(cwd), file).toBe(
+            path.join(cwd, "public", "brand", file),
+          );
+        }
+      }),
+    );
+
     it.effect("uses a JetBrains .idea/icon.svg after the web-app paths", () =>
       Effect.gen(function* () {
         const resolver = yield* ProjectFaviconResolver;
@@ -569,33 +721,105 @@ it.layer(NodeServices.layer)("ProjectFaviconResolverLive cache", (it) => {
   );
 });
 
-describe("extractIconHref", () => {
+describe("extractIconHrefs", () => {
   it("reads html link tags with rel and href in any order", () => {
-    expect(extractIconHref('<link href="/a.svg" rel="icon">')).toBe("/a.svg");
-    expect(extractIconHref("<link rel='shortcut icon' href='/b.ico?v=1'>")).toBe("/b.ico");
+    expect(extractIconHrefs('<link href="/a.svg" rel="icon">')).toEqual(["/a.svg"]);
+    expect(extractIconHrefs("<link rel='shortcut icon' href='/b.ico?v=1'>")).toEqual(["/b.ico"]);
+  });
+
+  it("treats html rel as an unordered token list", () => {
+    expect(
+      extractIconHrefs(
+        `<link rel="apple-touch-icon" href="touch.svg"><link rel="icon's" href="touch.svg"><link rel="Icon\tshortcut" href="brand.svg"><link rel="apple-touch-icon icon" href="both.svg">`,
+      ),
+    ).toEqual(["brand.svg", "both.svg"]);
+  });
+
+  it("reads unquoted html attributes and skips JSX href expressions", () => {
+    expect(
+      extractIconHrefs(
+        `<link rel=stylesheet data-rel=icon href=app.css><link href=app.css rel=icon/><link rel=icon href={icon} /><link rel=icon data-href=app.css title="href=app.css" href=brand.svg/>`,
+      ),
+    ).toEqual(["brand.svg/"]);
+    expect(
+      extractIconHrefs(`<link rel="icon" title="preview href=app.css here" href="brand.svg">`),
+    ).toEqual(["brand.svg"]);
+    expect(extractIconHrefs("<link rel=icon href=/a.svg>")).toEqual(["/a.svg"]);
+  });
+
+  it("returns every icon href in order, html links first", () => {
+    expect(
+      extractIconHrefs(
+        `<link rel="icon" href="data:image/png;base64,AAAA"><link rel="icon" href="/a.svg">
+[{ rel: "icon", href: "https://cdn.example.com/icon.svg" }, { rel: "icon shortcut", href: "/b.svg" }]`,
+      ),
+    ).toEqual([
+      "data:image/png;base64,AAAA",
+      "/a.svg",
+      "https://cdn.example.com/icon.svg",
+      "/b.svg",
+    ]);
+  });
+
+  it("drops url queries and fragments", () => {
+    expect(extractIconHrefs('<link rel="icon" href="/favicon.svg#icon">')).toEqual([
+      "/favicon.svg",
+    ]);
+    expect(extractIconHrefs(`[{ rel: "icon", href: "/brand/logo.svg#mark" }]`)).toEqual([
+      "/brand/logo.svg",
+    ]);
+    expect(extractIconHrefs(`[{ rel: "icon", href: "/brand/logo.svg?v=2#mark" }]`)).toEqual([
+      "/brand/logo.svg",
+    ]);
   });
 
   it("reads object metadata when href precedes rel or sits beside nested objects", () => {
-    expect(extractIconHref(`[{ href: "/a.svg", rel: "shortcut icon" }]`)).toBe("/a.svg");
-    expect(extractIconHref(`[{ attributes: {}, rel: "icon", href: "/b.svg" }]`)).toBe("/b.svg");
+    expect(extractIconHrefs(`[{ href: "/a.svg", rel: "shortcut icon" }]`)).toEqual(["/a.svg"]);
+    expect(extractIconHrefs(`[{ attributes: {}, rel: "icon", href: "/b.svg" }]`)).toEqual([
+      "/b.svg",
+    ]);
+  });
+
+  it("keeps the other quote character inside object metadata hrefs", () => {
+    expect(extractIconHrefs(`[{ rel: "icon", href: "/brand/chef's-hat.svg#mark" }]`)).toEqual([
+      "/brand/chef's-hat.svg",
+    ]);
+    expect(extractIconHrefs(`[{ rel: 'icon', href: '/brand/a"b.svg' }]`)).toEqual([
+      '/brand/a"b.svg',
+    ]);
+  });
+
+  it("reads quoted property names in object metadata", () => {
+    expect(extractIconHrefs(`[{ "rel": "icon", "href": "/brand/double.svg" }]`)).toEqual([
+      "/brand/double.svg",
+    ]);
+    expect(extractIconHrefs(`[{ 'href': '/brand/single.svg', 'rel': 'icon' }]`)).toEqual([
+      "/brand/single.svg",
+    ]);
+    expect(extractIconHrefs(`[{ "href": "/brand/mixed.svg", rel: "icon" }]`)).toEqual([
+      "/brand/mixed.svg",
+    ]);
+    expect(extractIconHrefs(`[{ data_rel: "icon", xhref: "/no.svg" }]`)).toEqual([]);
   });
 
   it("skips a run holding rel but no href and keeps scanning", () => {
-    expect(extractIconHref(`[{ rel: "icon" }, { rel: "icon", href: "/c.svg" }]`)).toBe("/c.svg");
+    expect(extractIconHrefs(`[{ rel: "icon" }, { rel: "icon", href: "/c.svg" }]`)).toEqual([
+      "/c.svg",
+    ]);
   });
 
   it("skips non-icon link tags, including ones that contain a stray `<link`", () => {
     expect(
-      extractIconHref('<link rel="stylesheet" href="/a.css"><LINK REL="icon" HREF="/b.svg">'),
-    ).toBe("/b.svg");
+      extractIconHrefs('<link rel="stylesheet" href="/a.css"><LINK REL="icon" HREF="/b.svg">'),
+    ).toEqual(["/b.svg"]);
     expect(
-      extractIconHref('<link rel="preload" <link href="/c.svg"><link rel="icon" href="/d.svg">'),
-    ).toBe("/d.svg");
-    expect(extractIconHref('<link rel="icon" href="/unterminated.svg"')).toBeNull();
+      extractIconHrefs('<link rel="preload" <link href="/c.svg"><link rel="icon" href="/d.svg">'),
+    ).toEqual(["/d.svg"]);
+    expect(extractIconHrefs('<link rel="icon" href="/unterminated.svg"')).toEqual([]);
   });
 
   it("does not pair rel and href from different objects", () => {
-    expect(extractIconHref(`[{ rel: "icon" }, { href: "/d.svg" }]`)).toBeNull();
+    expect(extractIconHrefs(`[{ rel: "icon" }, { href: "/d.svg" }]`)).toEqual([]);
   });
 });
 

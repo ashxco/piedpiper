@@ -3,6 +3,7 @@ import type { MenuItemConstructorOptions } from "electron";
 export interface ApplicationMenuActions {
   readonly onCheckForUpdates: () => void;
   readonly onOpenSettings: () => void;
+  readonly onToggleTerminal: () => void;
 }
 
 /**
@@ -79,6 +80,9 @@ export function buildApplicationMenuTemplate(
         { role: "resetZoom", accelerator: "CmdOrCtrl+num0", visible: false },
         { role: "zoomIn", accelerator: "CmdOrCtrl+numadd", visible: false },
         { role: "zoomOut", accelerator: "CmdOrCtrl+numsub", visible: false },
+        { type: "separator" },
+        // No accelerator: the shortcut is the renderer's own, configurable keybinding.
+        { label: "Toggle Terminal", click: () => actions.onToggleTerminal() },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],

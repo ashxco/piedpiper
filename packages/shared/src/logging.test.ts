@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 import { RotatingFileSink, makeAsyncRotatingFileSink, parseBackupIndex } from "./logging";
 
@@ -17,6 +17,7 @@ function makeTempDir(): string {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of tempRoots.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -50,7 +51,93 @@ describe("RotatingFileSink prune", () => {
   });
 });
 
+/** Makes moving the active log fail, as a lock held by another process does on Windows. */
+function failActiveLogRename(filePath: string): void {
+  const locked = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+  const renameSync = fs.renameSync.bind(fs);
+  vi.spyOn(fs, "renameSync").mockImplementation((source, target) => {
+    if (source === filePath) throw locked;
+    renameSync(source, target);
+  });
+  const rename = fs.promises.rename.bind(fs.promises);
+  vi.spyOn(fs.promises, "rename").mockImplementation(async (source, target) => {
+    if (source === filePath) throw locked;
+    await rename(source, target);
+  });
+}
+
+describe("RotatingFileSink rotation", () => {
+  it("keeps earlier backups while the active log cannot be renamed", () => {
+    const filePath = path.join(makeTempDir(), "locked.log");
+    fs.writeFileSync(`${filePath}.1`, "previous");
+    fs.writeFileSync(`${filePath}.2`, "oldest");
+    const sink = new RotatingFileSink({ filePath, maxBytes: 4, maxFiles: 2 });
+    failActiveLogRename(filePath);
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      sink.write("12345\n");
+    }
+
+    assert.strictEqual(fs.readFileSync(`${filePath}.1`, "utf8"), "previous");
+    assert.strictEqual(fs.readFileSync(`${filePath}.2`, "utf8"), "oldest");
+    assert.strictEqual(fs.readFileSync(filePath, "utf8"), "12345\n".repeat(3));
+  });
+
+  it("keeps a log left staged by an interrupted rotation as a backup", () => {
+    const filePath = path.join(makeTempDir(), "staged.log");
+    fs.writeFileSync(filePath, "active");
+    fs.writeFileSync(`${filePath}.rotating`, "staged");
+    fs.writeFileSync(`${filePath}.1`, "previous");
+    const sink = new RotatingFileSink({ filePath, maxBytes: 8, maxFiles: 3 });
+
+    sink.write("12345\n");
+
+    assert.strictEqual(fs.readFileSync(`${filePath}.1`, "utf8"), "active");
+    assert.strictEqual(fs.readFileSync(`${filePath}.2`, "utf8"), "staged");
+    assert.strictEqual(fs.readFileSync(`${filePath}.3`, "utf8"), "previous");
+    assert.strictEqual(fs.existsSync(`${filePath}.rotating`), false);
+    assert.strictEqual(fs.readFileSync(filePath, "utf8"), "12345\n");
+  });
+});
+
 describe("makeAsyncRotatingFileSink", () => {
+  it.effect("keeps earlier backups while the active log cannot be renamed", () =>
+    Effect.gen(function* () {
+      const filePath = path.join(makeTempDir(), "locked.log");
+      fs.writeFileSync(filePath, "12345\n");
+      fs.writeFileSync(`${filePath}.1`, "previous");
+      fs.writeFileSync(`${filePath}.2`, "oldest");
+      const sink = yield* makeAsyncRotatingFileSink({ filePath, maxBytes: 4, maxFiles: 2 });
+      failActiveLogRename(filePath);
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const result = yield* Effect.result(sink.write("12345\n"));
+        assert.strictEqual(result._tag, "Failure");
+      }
+
+      assert.strictEqual(fs.readFileSync(`${filePath}.1`, "utf8"), "previous");
+      assert.strictEqual(fs.readFileSync(`${filePath}.2`, "utf8"), "oldest");
+    }),
+  );
+
+  it.effect("keeps a log left staged by an interrupted rotation as a backup", () =>
+    Effect.gen(function* () {
+      const filePath = path.join(makeTempDir(), "staged.log");
+      fs.writeFileSync(filePath, "active");
+      fs.writeFileSync(`${filePath}.rotating`, "staged");
+      fs.writeFileSync(`${filePath}.1`, "previous");
+      const sink = yield* makeAsyncRotatingFileSink({ filePath, maxBytes: 8, maxFiles: 3 });
+
+      yield* sink.write("12345\n");
+
+      assert.strictEqual(fs.readFileSync(`${filePath}.1`, "utf8"), "active");
+      assert.strictEqual(fs.readFileSync(`${filePath}.2`, "utf8"), "staged");
+      assert.strictEqual(fs.readFileSync(`${filePath}.3`, "utf8"), "previous");
+      assert.strictEqual(fs.existsSync(`${filePath}.rotating`), false);
+      assert.strictEqual(fs.readFileSync(filePath, "utf8"), "12345\n");
+    }),
+  );
+
   it.effect("serializes concurrent appends across rotation and resumes an existing file", () =>
     Effect.gen(function* () {
       const dir = makeTempDir();

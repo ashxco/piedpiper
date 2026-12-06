@@ -69,3 +69,10 @@ export function shouldAcceptThreadSidebarWidth(input: {
   if (input.nextWidth <= input.currentWidth) return true;
   return input.wrapperWidth - input.nextWidth >= input.minMainContentWidth;
 }
+
+const THREAD_SIDEBAR_MIN_WIDTH_REM = 13;
+
+// The sidebar's rows and footer are sized in rem, so a larger interface font needs a wider minimum.
+export function resolveThreadSidebarMinimumWidth(interfaceFontSize: number): number {
+  return THREAD_SIDEBAR_MIN_WIDTH_REM * Math.max(16, interfaceFontSize);
+}

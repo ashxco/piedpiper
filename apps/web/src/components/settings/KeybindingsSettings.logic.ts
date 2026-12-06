@@ -93,7 +93,6 @@ const KEYBINDING_GROUPS = [
     prefixes: ["composer", "modelPicker"] as ReadonlyArray<string>,
   },
   { id: "terminal", title: "Terminal", prefixes: ["terminal"] as ReadonlyArray<string> },
-  { id: "diff", title: "Diff", prefixes: ["diff"] as ReadonlyArray<string> },
   { id: "scripts", title: "Project scripts", prefixes: ["script"] as ReadonlyArray<string> },
 ];
 const OTHER_KEYBINDING_GROUP = { id: "other", title: "Other" };
@@ -198,8 +197,15 @@ function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
   return DEFAULT_ROW_IDS.has(resolvedRowId(binding)) ? "Default" : "Custom";
 }
 
+// An empty condition and "true" are both always active.
+function isAlwaysActiveWhen(when: string): boolean {
+  return when.length === 0 || when === "true";
+}
+
 function conflictsWithWhen(leftWhen: string, rightWhen: string): boolean {
-  return leftWhen.length === 0 || rightWhen.length === 0 || leftWhen === rightWhen;
+  // A "false" condition never applies, so it cannot collide with anything.
+  if (leftWhen === "false" || rightWhen === "false") return false;
+  return isAlwaysActiveWhen(leftWhen) || isAlwaysActiveWhen(rightWhen) || leftWhen === rightWhen;
 }
 
 export function keybindingConflictLabels(

@@ -14,10 +14,11 @@ export type ProjectSearchEntriesInput = typeof ProjectSearchEntriesInput.Type;
 
 const ProjectEntryKind = Schema.Literals(["file", "directory"]);
 
+// Paths keep the spaces a file or folder name has, as in the file write result.
 export const ProjectEntry = Schema.Struct({
-  path: TrimmedNonEmptyString,
+  path: Schema.NonEmptyString,
   kind: ProjectEntryKind,
-  parentPath: Schema.optional(TrimmedNonEmptyString),
+  parentPath: Schema.optional(Schema.NonEmptyString),
 });
 export type ProjectEntry = typeof ProjectEntry.Type;
 

@@ -1,3 +1,5 @@
+import { CodexSettings } from "@piedpiper/contracts";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -17,8 +19,22 @@ describe("resolveCodexLaunchArgs", () => {
   it("uses configured settings when the env override is blank", () => {
     expect(
       resolveCodexLaunchArgs(" --strict-config ", { PIEDPIPER_CODEX_LAUNCH_ARGS: "   " }),
-    ).toBe("--strict-config");
+    ).toBe(" --strict-config ");
     expect(resolveCodexLaunchArgs("", { PIEDPIPER_CODEX_LAUNCH_ARGS: "   " })).toBe("");
+    expect(resolveCodexLaunchArgs("   ", {})).toBe("");
+  });
+
+  it("keeps a trailing escaped space in saved launch arguments", () => {
+    const decode = Schema.decodeUnknownSync(CodexSettings);
+    const saved = (launchArgs: string) =>
+      codexAppServerArgs(resolveCodexLaunchArgs(decode({ launchArgs }).launchArgs, {}));
+    expect(saved(String.raw`--cloud-skills-snapshot /tmp/skills.json\ `)).toEqual([
+      "app-server",
+      "--cloud-skills-snapshot",
+      "/tmp/skills.json ",
+    ]);
+    // Unescaped Unicode padding would otherwise become part of a token.
+    expect(saved("\u00a0--strict-config\u00a0")).toEqual(["app-server", "--strict-config"]);
   });
 
   it("keeps a trailing escaped space in the env override", () => {

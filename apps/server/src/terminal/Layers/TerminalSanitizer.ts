@@ -74,9 +74,36 @@ function shouldStripDcsSequence(content: string): boolean {
   return /^[01]?[$+][qr]/.test(content);
 }
 
+// xterm.js reports colours as `rgb:rrrr/gggg/bbbb`; a lone shorter `rgb:` value only sets one.
+const LONE_SHORT_RGB_SETTER =
+  /^\d+;rgb:(?![\da-f]{4}\/[\da-f]{4}\/[\da-f]{4}$)[\da-f]{1,4}\/[\da-f]{1,4}\/[\da-f]{1,4}$/i;
+
 function shouldStripOscSequence(content: string): boolean {
-  return /^(10|11|12);(?:\?|rgb:)/.test(content);
+  return /^(10|11|12);(?:\?|rgb:)/.test(content) && !LONE_SHORT_RGB_SETTER.test(content);
 }
+
+// An OSC 4 whose every colour is "?" reports palette entries and sets none. The terminal skips C0
+// controls inside an OSC and reads the pairs past empty fields.
+function isOscPaletteQuery(content: string): boolean {
+  // eslint-disable-next-line no-control-regex -- C0 controls inside an OSC are ignored.
+  if (!/^[\0-\x1f]*4/.test(content) || !content.includes("?")) return false;
+  const fields = content
+    // eslint-disable-next-line no-control-regex -- C0 controls inside an OSC are ignored.
+    .replace(/[\0-\x1f]+/g, "")
+    .split(";")
+    .filter((field) => field !== "");
+  // After the code come index and colour pairs; a last index with no colour is ignored.
+  return (
+    fields[0] === "4" &&
+    fields.length > 2 &&
+    fields.every((field, at) => at % 2 === 1 || at === 0 || field === "?")
+  );
+}
+
+// A palette query is dropped only when it carries its own terminator. One that the next ESC cuts
+// short stays: history may strip that next sequence, and the replay would then end differently.
+// eslint-disable-next-line no-control-regex -- String terminators are control characters.
+const OWN_STRING_TERMINATOR = /[\x07\x18\x1a\x9c]$|\x1b\\$/;
 
 function stripStringTerminator(value: string): string {
   if (value.endsWith("\u001b\\")) {
@@ -131,6 +158,35 @@ function findEscapeSequenceEndIndex(input: string, start: number): number | null
 const HISTORY_SEQUENCE_START = /[\u001b\u0090\u009b\u009d\u009e\u009f]/;
 const NEXT_HISTORY_SEQUENCE_START = new RegExp(HISTORY_SEQUENCE_START.source, "g");
 
+// An unfinished string or CSI is held out of history, and joined to every chunk that follows, up
+// to this size. Past it the sequence is left out of history; live output still carries it.
+export const MAX_HELD_SEQUENCE_LENGTH = 512 * 1024;
+// ESC and four intermediates; no sequence the terminal acts on has more.
+const MAX_HELD_ESCAPE_LENGTH = 5;
+// Leads the held text of a string or CSI that outgrew its limit and stays out of history. Only its
+// introducer is still held, with a final ESC that may begin its terminator. Other held text starts
+// with ESC or a C1 introducer.
+const OVERSIZED_SEQUENCE = "\u0018";
+// Stands in for the introducer of an oversized sequence, which ended any string history left open.
+const STRING_TERMINATOR = "\u001b\\";
+// Longer held text is cut to its introducer in a snapshot, so it cannot add its size to every resync.
+const MAX_SNAPSHOT_SEQUENCE_LENGTH = 4_096;
+
+/**
+ * History leaves out the sequence the terminal is still inside. A client that starts from a
+ * snapshot needs it, or it prints the rest of the sequence as text. Takes the held
+ * `pendingControlSequence` and returns what to append to the snapshot's history.
+ */
+export function unfinishedSequenceReplay(pendingControlSequence: string): string {
+  if (pendingControlSequence.startsWith(OVERSIZED_SEQUENCE)) return pendingControlSequence.slice(1);
+  if (pendingControlSequence.length <= MAX_SNAPSHOT_SEQUENCE_LENGTH) return pendingControlSequence;
+  const introducerLength = pendingControlSequence.charCodeAt(0) === 0x1b ? 2 : 1;
+  return (
+    pendingControlSequence.slice(0, introducerLength) +
+    (pendingControlSequence.endsWith("\u001b") ? "\u001b" : "")
+  );
+}
+
 export function sanitizeTerminalHistoryChunk(
   pendingControlSequence: string,
   data: string,
@@ -140,9 +196,11 @@ export function sanitizeTerminalHistoryChunk(
     return { visibleText: data, pendingControlSequence: "" };
   }
 
-  const input = `${pendingControlSequence}${data}`;
-  // A pending string sequence holds no terminator except possibly its final ESC, so skip rescanning it.
-  const pendingScanStart = Math.max(0, pendingControlSequence.length - 1);
+  const resumesOversized = pendingControlSequence.startsWith(OVERSIZED_SEQUENCE);
+  const held = resumesOversized ? pendingControlSequence.slice(1) : pendingControlSequence;
+  const input = `${held}${data}`;
+  // A held string or CSI has not ended, except possibly at its final ESC, so skip rescanning it.
+  const pendingScanStart = Math.max(0, held.length - 1);
   let visibleText = "";
   let index = 0;
 
@@ -150,8 +208,41 @@ export function sanitizeTerminalHistoryChunk(
     visibleText += value;
   };
 
+  // Ends the scan inside a CSI that began at `index`. Past the limit only its introducer stays
+  // held; the terminal has run its controls already, so history takes them as they come.
+  const holdCsi = (contentStart: number, oversized: boolean) => {
+    const unfinished = input.slice(index);
+    if (!oversized && unfinished.length <= MAX_HELD_SEQUENCE_LENGTH) {
+      return { visibleText, pendingControlSequence: unfinished };
+    }
+    append((oversized ? "" : STRING_TERMINATOR) + splitCsiBody(input.slice(contentStart)).controls);
+    return {
+      visibleText,
+      pendingControlSequence: OVERSIZED_SEQUENCE + input.slice(index, contentStart),
+    };
+  };
+
+  // The same for a string: past the limit its payload is dropped until the terminator arrives.
+  const holdString = (contentStart: number, oversized: boolean) => {
+    const unfinished = input.slice(index);
+    if (!oversized && unfinished.length <= MAX_HELD_SEQUENCE_LENGTH) {
+      return { visibleText, pendingControlSequence: unfinished };
+    }
+    append(oversized ? "" : STRING_TERMINATOR);
+    return {
+      visibleText,
+      pendingControlSequence:
+        OVERSIZED_SEQUENCE +
+        input.slice(index, contentStart) +
+        (unfinished.endsWith("\u001b") ? "\u001b" : ""),
+    };
+  };
+
   while (index < input.length) {
     const codePoint = input.charCodeAt(index);
+
+    // Only the held sequence, which starts the input, can be one that outgrew its limit.
+    const oversized = resumesOversized && index === 0;
 
     if (codePoint === 0x1b) {
       const nextCodePoint = input.charCodeAt(index + 1);
@@ -165,20 +256,26 @@ export function sanitizeTerminalHistoryChunk(
       }
 
       if (nextCodePoint === 0x5b) {
-        let cursor = index + 2;
+        const contentStart = index + 2;
+        // A held CSI has not ended, so only its last code unit is scanned again.
+        let cursor = index === 0 ? Math.max(contentStart, pendingScanStart) : contentStart;
         while (cursor < input.length) {
           const cursorCodePoint = input.charCodeAt(cursor);
           if (cursorCodePoint === 0x1b) {
             // ESC aborts the CSI; keep the fragment for the replaying terminal and restart at ESC.
-            append(input.slice(index, cursor));
+            append(
+              oversized
+                ? splitCsiBody(input.slice(contentStart, cursor)).controls
+                : input.slice(index, cursor),
+            );
             index = cursor;
             break;
           }
           const cancelled = isControlSequenceCancel(cursorCodePoint);
           if (cancelled || isCsiFinalByte(cursorCodePoint)) {
             const sequence = input.slice(index, cursor + 1);
-            const { body, controls } = splitCsiBody(input.slice(index + 2, cursor));
-            if (cancelled || !shouldStripCsiSequence(body, input[cursor] ?? "")) {
+            const { body, controls } = splitCsiBody(input.slice(contentStart, cursor));
+            if (!oversized && (cancelled || !shouldStripCsiSequence(body, input[cursor] ?? ""))) {
               append(sequence);
             } else {
               append(controls);
@@ -189,7 +286,7 @@ export function sanitizeTerminalHistoryChunk(
           cursor += 1;
         }
         if (cursor >= input.length) {
-          return { visibleText, pendingControlSequence: input.slice(index) };
+          return holdCsi(contentStart, oversized);
         }
         continue;
       }
@@ -206,11 +303,23 @@ export function sanitizeTerminalHistoryChunk(
           nextCodePoint === 0x5d,
         );
         if (terminatorIndex === null) {
-          return { visibleText, pendingControlSequence: input.slice(index) };
+          return holdString(index + 2, oversized);
         }
         const sequence = input.slice(index, terminatorIndex);
         const content = stripStringTerminator(input.slice(index + 2, terminatorIndex));
+        // ST ends what the query's introducer cut short and leaves ground state, as the query does.
+        if (
+          !oversized &&
+          nextCodePoint === 0x5d &&
+          isOscPaletteQuery(content) &&
+          OWN_STRING_TERMINATOR.test(sequence)
+        ) {
+          append(STRING_TERMINATOR);
+          index = terminatorIndex;
+          continue;
+        }
         const strip =
+          oversized ||
           (nextCodePoint === 0x5d && shouldStripOscSequence(content)) ||
           (nextCodePoint === 0x50 && shouldStripDcsSequence(content));
         if (!strip) {
@@ -222,7 +331,10 @@ export function sanitizeTerminalHistoryChunk(
 
       const escapeSequenceEndIndex = findEscapeSequenceEndIndex(input, index + 1);
       if (escapeSequenceEndIndex === null) {
-        return { visibleText, pendingControlSequence: input.slice(index) };
+        return {
+          visibleText,
+          pendingControlSequence: input.slice(index, index + MAX_HELD_ESCAPE_LENGTH),
+        };
       }
       append(input.slice(index, escapeSequenceEndIndex));
       index = escapeSequenceEndIndex;
@@ -230,20 +342,26 @@ export function sanitizeTerminalHistoryChunk(
     }
 
     if (codePoint === 0x9b) {
-      let cursor = index + 1;
+      const contentStart = index + 1;
+      // A held CSI has not ended, so only its last code unit is scanned again.
+      let cursor = index === 0 ? Math.max(contentStart, pendingScanStart) : contentStart;
       while (cursor < input.length) {
         const cursorCodePoint = input.charCodeAt(cursor);
         if (cursorCodePoint === 0x1b) {
           // ESC aborts the CSI; keep the fragment for the replaying terminal and restart at ESC.
-          append(input.slice(index, cursor));
+          append(
+            oversized
+              ? splitCsiBody(input.slice(contentStart, cursor)).controls
+              : input.slice(index, cursor),
+          );
           index = cursor;
           break;
         }
         const cancelled = isControlSequenceCancel(cursorCodePoint);
         if (cancelled || isCsiFinalByte(cursorCodePoint)) {
           const sequence = input.slice(index, cursor + 1);
-          const { body, controls } = splitCsiBody(input.slice(index + 1, cursor));
-          if (cancelled || !shouldStripCsiSequence(body, input[cursor] ?? "")) {
+          const { body, controls } = splitCsiBody(input.slice(contentStart, cursor));
+          if (!oversized && (cancelled || !shouldStripCsiSequence(body, input[cursor] ?? ""))) {
             append(sequence);
           } else {
             append(controls);
@@ -254,7 +372,7 @@ export function sanitizeTerminalHistoryChunk(
         cursor += 1;
       }
       if (cursor >= input.length) {
-        return { visibleText, pendingControlSequence: input.slice(index) };
+        return holdCsi(contentStart, oversized);
       }
       continue;
     }
@@ -266,11 +384,23 @@ export function sanitizeTerminalHistoryChunk(
         codePoint === 0x9d,
       );
       if (terminatorIndex === null) {
-        return { visibleText, pendingControlSequence: input.slice(index) };
+        return holdString(index + 1, oversized);
       }
       const sequence = input.slice(index, terminatorIndex);
       const content = stripStringTerminator(input.slice(index + 1, terminatorIndex));
+      // ST ends what the query's introducer cut short and leaves ground state, as the query does.
+      if (
+        !oversized &&
+        codePoint === 0x9d &&
+        isOscPaletteQuery(content) &&
+        OWN_STRING_TERMINATOR.test(sequence)
+      ) {
+        append(STRING_TERMINATOR);
+        index = terminatorIndex;
+        continue;
+      }
       const strip =
+        oversized ||
         (codePoint === 0x9d && shouldStripOscSequence(content)) ||
         (codePoint === 0x90 && shouldStripDcsSequence(content));
       if (!strip) {

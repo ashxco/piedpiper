@@ -1,7 +1,7 @@
 import { memo } from "react";
 
 import { type resolveThreadStatusPill } from "../Sidebar.logic";
-import { UnicodeSpinner } from "./UnicodeSpinner";
+import { WorkingMark } from "../WorkingMark";
 
 interface ThreadStatusLabelProps {
   status: NonNullable<ReturnType<typeof resolveThreadStatusPill>>;
@@ -19,7 +19,7 @@ export const ThreadStatusLabel = memo(function ThreadStatusLabel({
         className={`inline-flex size-3.5 shrink-0 items-center justify-center ${status.colorClass}`}
       >
         {status.pulse ? (
-          <UnicodeSpinner colorClass="bg-foreground" />
+          <WorkingMark seedKey={status.label} className="text-foreground" />
         ) : (
           <span className={`size-[7px] rounded-full ${status.dotClass}`} />
         )}
@@ -34,7 +34,7 @@ export const ThreadStatusLabel = memo(function ThreadStatusLabel({
       className={`inline-flex items-center gap-1 text-[10px] ${status.colorClass}`}
     >
       {status.pulse ? (
-        <UnicodeSpinner colorClass="bg-foreground" pixel={1} gap={1} />
+        <WorkingMark seedKey={status.label} size={10} className="text-foreground" />
       ) : (
         <span className={`h-1 w-1 rounded-full ${status.dotClass}`} />
       )}

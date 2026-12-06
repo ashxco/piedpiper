@@ -1,12 +1,11 @@
 import { ThreadId } from "@piedpiper/contracts";
 import { describe, expect, it } from "vitest";
 
-import {
-  appendReviewCommentsToPrompt,
-  type ReviewCommentContext,
-} from "../../reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../../test/reviewCommentFixtures";
+import { type ReviewCommentContext } from "../../reviewCommentContext";
 
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "~/lib/imageOnlyBootstrapPrompt";
+import { splitPromptIntoComposerSegments } from "../../composer-editor-mentions";
 import { buildPlanImplementationPrompt } from "../../proposedPlan";
 import {
   appendTerminalContextsToPrompt,
@@ -119,6 +118,24 @@ describe("buildComposerPromptHistoryEntries", () => {
       { id: "3", prompt: "second" },
       { id: "5", prompt: "first" },
     ]);
+  });
+});
+
+describe("buildComposerPromptHistoryEntries with a trailing file mention", () => {
+  it("gives a recalled message ending in a file chip the space that keeps it a chip", () => {
+    const [entry] = buildComposerPromptHistoryEntries([user("m1", "Check @README.md")]);
+    expect(entry?.prompt).toBe("Check @README.md ");
+    expect(
+      splitPromptIntoComposerSegments(entry!.prompt).filter(
+        (segment) => segment.type === "mention",
+      ),
+    ).toEqual([{ type: "mention", path: "README.md", tokenLength: "@README.md".length }]);
+  });
+
+  it("leaves a message that does not end in a mention as sent", () => {
+    expect(recallableComposerPrompt("Check @README.md now")).toBe("Check @README.md now");
+    expect(recallableComposerPrompt("mail me@example.com")).toBe("mail me@example.com");
+    expect(recallableComposerPrompt("add @Injectable()")).toBe("add @Injectable()");
   });
 });
 

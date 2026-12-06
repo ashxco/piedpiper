@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { resolveGitWorktreePath, resolveWorktreePiedpiperHome } from "@piedpiper/shared/devHome";
-import { NetService } from "@piedpiper/shared/Net";
+import { type NetListenError, NetService } from "@piedpiper/shared/Net";
 import {
   Config,
   Data,
@@ -131,7 +131,7 @@ export function formatDevAccessUrl(input: {
   base.searchParams.set("token", input.authToken);
   return base.toString();
 }
-type PortAvailabilityCheck<R = never> = (port: number) => Effect.Effect<boolean, never, R>;
+type PortAvailabilityCheck<R = never> = (port: number) => Effect.Effect<boolean, NetListenError, R>;
 
 const DEV_RUNNER_MODES = Object.keys(MODE_ARGS) as Array<DevMode>;
 
@@ -368,10 +368,16 @@ function portPairForOffset(offset: number): {
   };
 }
 
+const DEV_PORT_PROBE_HOSTS = ["127.0.0.1", "::1"] as const;
+
 const defaultCheckPortAvailability: PortAvailabilityCheck<NetService> = (port) =>
   Effect.gen(function* () {
     const net = yield* NetService;
-    return yield* net.isPortAvailableOnLoopback(port);
+    // A denied bind (EACCES, EPERM) fails here instead of reading as "port in use".
+    for (const host of DEV_PORT_PROBE_HOSTS) {
+      if (!(yield* net.probeListenOnHost(port, host))) return false;
+    }
+    return true;
   });
 
 interface FindFirstAvailableOffsetInput<R = NetService> {
@@ -412,7 +418,7 @@ export function findFirstAvailableOffset<R = NetService>({
         continue;
       }
 
-      const checks: Array<Effect.Effect<boolean, never, R>> = [];
+      const checks: Array<Effect.Effect<boolean, NetListenError, R>> = [];
       if (requireServerPort) {
         checks.push(checkPort(serverPort));
       }
@@ -424,7 +430,16 @@ export function findFirstAvailableOffset<R = NetService>({
         return candidate;
       }
 
-      const availability = yield* Effect.all(checks);
+      // Every later port would be denied the same way, so stop instead of scanning to the end.
+      const availability = yield* Effect.all(checks).pipe(
+        Effect.mapError(
+          (cause) =>
+            new DevRunnerError({
+              message: `Cannot check dev port availability: ${cause.message}`,
+              cause,
+            }),
+        ),
+      );
       if (availability.every(Boolean)) {
         return candidate;
       }

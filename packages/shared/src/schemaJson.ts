@@ -53,17 +53,24 @@ export const formatSchemaError = (cause: Cause.Cause<Schema.SchemaError>) => {
 const parseLenientJsonGetter = SchemaGetter.onSome((input: string) =>
   Effect.try({
     try: () => {
+      // Editors on Windows save a UTF-8 BOM, which JSON.parse rejects.
+      const withoutBom = input.startsWith("\uFEFF") ? input.slice(1) : input;
       // Match comments together so URLs stay inside blocks; whitespace keeps adjacent tokens apart.
-      let stripped = input.replace(
+      let stripped = withoutBom.replace(
         /("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
         (match, stringLiteral: string | undefined) => (stringLiteral ? match : " "),
       );
 
-      // Strip trailing commas before `}` or `]`, leaving string literals intact.
+      // Strip trailing commas before `}` or `]`, leaving string literals intact. A comma right
+      // after an opener trails nothing, so it stays for JSON.parse to reject.
       stripped = stripped.replace(
-        /("(?:[^"\\]|\\.)*")|,(\s*[}\]])/g,
-        (match, stringLiteral: string | undefined, bracket: string | undefined) =>
-          stringLiteral ? match : (bracket ?? ""),
+        /("(?:[^"\\]|\\.)*")|([[{]\s*,)|,(\s*[}\]])/g,
+        (
+          match,
+          stringLiteral: string | undefined,
+          leadingComma: string | undefined,
+          bracket: string | undefined,
+        ) => (stringLiteral || leadingComma ? match : (bracket ?? "")),
       );
 
       return Option.some(JSON.parse(stripped));

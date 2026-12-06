@@ -42,7 +42,6 @@ import {
 } from "./lib/terminalContext";
 import { cancelPreparingComposerImages } from "./components/ChatView.preparingImages";
 import { composerImageFingerprint } from "./lib/composerImageFingerprint";
-import { useReviewCommentDraftStore } from "./reviewCommentDraftStore";
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE } from "./types";
 import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
@@ -723,7 +722,6 @@ export const useComposerDraftStore = create<ComposerDraftStoreState>()(
         if (threadId.length === 0) {
           return;
         }
-        useReviewCommentDraftStore.getState().clearComments(threadId);
         const existing = get().draftsByThreadId[threadId];
         if (existing) {
           for (const image of existing.images) {
@@ -1562,10 +1560,6 @@ export function moveFailedFirstSendToDraftThread(input: {
 }): void {
   const { fromThreadId, toThreadId, projectId, draftThread, restore } = input;
   if (fromThreadId === toThreadId || toThreadId.length === 0) return;
-  // The rollback's thread.deleted clears the old id's comments too, so they move with the draft.
-  const reviewComments = useReviewCommentDraftStore.getState();
-  reviewComments.restoreComments(toThreadId, reviewComments.commentsByThreadId[fromThreadId] ?? []);
-  reviewComments.clearComments(fromThreadId);
   useComposerDraftStore.setState((state) => {
     const existing = state.draftsByThreadId[fromThreadId];
     if (existing === undefined) return state;

@@ -21,10 +21,6 @@ describe("client settings defaults", () => {
       chatWidth: "comfortable",
       confirmQuit: "hold",
       diffColorScheme: "red-green",
-      diffFilesCollapsed: false,
-      diffIgnoreWhitespace: false,
-      diffLayout: "stacked",
-      diffWordWrap: false,
       fontFamilyTerminal: "",
       fontSizeCode: 14,
       fontSizeInterface: 16,
@@ -42,11 +38,30 @@ describe("client settings defaults", () => {
   });
 
   it("keeps settings stored before the new fields existed", () => {
-    const decoded = decodeClient({ confirmThreadDelete: false, diffWordWrap: true });
+    const decoded = decodeClient({ confirmThreadDelete: false });
     expect(decoded.confirmThreadDelete).toBe(false);
-    expect(decoded.diffWordWrap).toBe(true);
     expect(decoded.sendShortcut).toBe("enter");
-    expect(decoded.diffLayout).toBe("stacked");
+  });
+
+  it("drops the removed diff panel settings from stored settings and keeps the rest", () => {
+    const decoded = decodeClient({
+      confirmThreadDelete: false,
+      diffColorScheme: "blue-orange",
+      diffFilesCollapsed: true,
+      diffIgnoreWhitespace: true,
+      diffLayout: "split",
+      diffWordWrap: true,
+    });
+    expect(decoded.confirmThreadDelete).toBe(false);
+    expect(decoded.diffColorScheme).toBe("blue-orange");
+    for (const removed of [
+      "diffFilesCollapsed",
+      "diffIgnoreWhitespace",
+      "diffLayout",
+      "diffWordWrap",
+    ]) {
+      expect(decoded).not.toHaveProperty(removed);
+    }
   });
 
   it("decodes each new enumerated value", () => {
@@ -54,7 +69,6 @@ describe("client settings defaults", () => {
       chatWidth: "full",
       confirmQuit: "double-click",
       diffColorScheme: "blue-orange",
-      diffLayout: "split",
       notificationMode: "notifications-and-sound",
       sendShortcut: "mod-enter-multiline",
       toolCallVisibility: "hideAll",
@@ -66,7 +80,6 @@ describe("client settings defaults", () => {
       chatWidth: "full",
       confirmQuit: "double-click",
       diffColorScheme: "blue-orange",
-      diffLayout: "split",
       notificationMode: "notifications-and-sound",
       sendShortcut: "mod-enter-multiline",
       toolCallVisibility: "hideAll",
@@ -182,6 +195,14 @@ describe("server settings defaults", () => {
     expect(decoded.providers.claudeAgent.launchArgs).toBe("--chrome");
     expect(decoded.providers.claudeAgent.autoCompactWindow).toBe("300000");
     expect(decoded.observability.otlpLogsUrl).toBe("http://localhost:4318/v1/logs");
+  });
+
+  it("keeps a trailing escaped space in Codex launch arguments", () => {
+    const launchArgs = (value: string) =>
+      decodeServer({ providers: { codex: { launchArgs: value } } }).providers.codex.launchArgs;
+    expect(launchArgs(String.raw`  --config model=gpt\  `)).toBe(String.raw`--config model=gpt\ `);
+    expect(launchArgs("\u00a0--strict-config\u00a0")).toBe("--strict-config");
+    expect(launchArgs("   ")).toBe("");
   });
 
   it("clamps the git fetch interval and accepts 0 as off", () => {

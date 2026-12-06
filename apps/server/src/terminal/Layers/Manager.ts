@@ -8,6 +8,7 @@ import {
   type TerminalSessionStatus,
   type TerminalSummary,
 } from "@piedpiper/contracts";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { makeKeyedCoalescingWorker } from "@piedpiper/shared/KeyedCoalescingWorker";
 import * as KeyedLock from "@piedpiper/shared/KeyedLock";
 import {
@@ -75,10 +76,14 @@ import {
   terminalSubprocessState,
   windowsChildProcessQuery,
 } from "./TerminalProcessTable";
-import { neutralizeInheritedHistory, sanitizeTerminalHistoryChunk } from "./TerminalSanitizer";
 import {
+  neutralizeInheritedHistory,
+  sanitizeTerminalHistoryChunk,
+  unfinishedSequenceReplay,
+} from "./TerminalSanitizer";
+import {
+  clippedTerminalSequenceEnd,
   TERMINAL_SEQUENCE_GROUND,
-  terminalSequenceEnd,
   terminalSequenceStateAfter,
 } from "./TerminalSequenceState";
 import {
@@ -98,6 +103,8 @@ const HISTORY_TAIL_SCAN_BYTES = 4 * 1024;
 const DEFAULT_SUBPROCESS_POLL_INTERVAL_MS = 1_000;
 // Discover children started without terminal input or output.
 const QUIET_SUBPROCESS_SNAPSHOT_EVERY_TICKS = 30;
+// Bounds how late a steady command's silent exit or new child is seen.
+const STEADY_SUBPROCESS_SNAPSHOT_EVERY_TICKS = 5;
 // A loaded host can take seconds to list processes and the result is still valid; this only ends a stuck query.
 const PROCESS_TABLE_QUERY_TIMEOUT_MS = 15_000;
 const DEFAULT_PROCESS_KILL_GRACE_MS = 1_000;
@@ -190,6 +197,8 @@ interface TerminalMetadataSubscriber {
 interface QuietTerminalSession {
   readonly process: PtyProcess | null;
   readonly mark: number;
+  /** The running command and its process tree; null when no command runs under the shell. */
+  readonly processKey: string | null;
   readonly idleSnapshots: number;
 }
 
@@ -252,7 +261,8 @@ function snapshot(session: TerminalSessionState): TerminalSessionSnapshot {
     cwd: session.cwd,
     status: session.status,
     pid: session.pid,
-    history: session.history.value(),
+    history:
+      session.history.value() + unfinishedSequenceReplay(session.pendingHistoryControlSequence),
     cols: session.cols,
     rows: session.rows,
     exitCode: session.exitCode,
@@ -443,48 +453,6 @@ function shouldExcludeTerminalEnvKey(key: string): boolean {
   return TERMINAL_ENV_BLOCKLIST.has(normalizedKey);
 }
 
-// Markers the AppImage runtime injects into the process it launches; they describe the AppImage, not the session.
-const APPIMAGE_RUNTIME_ENV_KEYS = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] as const;
-// Search-path variables the AppImage runtime points at its temporary mount; only mount segments are dropped.
-const APPIMAGE_PATH_LIKE_ENV_KEYS = [
-  "PATH",
-  "LD_LIBRARY_PATH",
-  "XDG_DATA_DIRS",
-  "GSETTINGS_SCHEMA_DIR",
-] as const;
-
-function isPathSegmentUnderAppDir(segment: string, appDir: string): boolean {
-  return segment === appDir || segment.startsWith(`${appDir}/`);
-}
-
-function stripAppImageRuntimeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (env.APPIMAGE === undefined && env.APPDIR === undefined) return env;
-
-  const scrubbed: NodeJS.ProcessEnv = { ...env };
-  for (const key of APPIMAGE_RUNTIME_ENV_KEYS) {
-    delete scrubbed[key];
-  }
-
-  const appDir = env.APPDIR?.replace(/\/+$/, "");
-  if (appDir) {
-    for (const key of APPIMAGE_PATH_LIKE_ENV_KEYS) {
-      const value = scrubbed[key];
-      if (value === undefined) continue;
-      const kept = value
-        .split(":")
-        .filter((segment) => segment.length > 0 && !isPathSegmentUnderAppDir(segment, appDir));
-      if (kept.length > 0) {
-        scrubbed[key] = kept.join(":");
-      } else {
-        // Removing the variable lets consumers fall back to their platform default.
-        delete scrubbed[key];
-      }
-    }
-  }
-
-  return scrubbed;
-}
-
 // Windows env names are case-insensitive, so reuse an existing differently-cased key there.
 function spawnEnvKey(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): string {
   if (platform !== "win32") return name;
@@ -620,6 +588,8 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
 
     // Keys a client must not resume: they stay here until a new session is created for them.
     const closedSessionKeys = new Set<string>();
+    // Sessions an open or restart is working on; eviction leaves them alone until it finishes.
+    const reservedSessions = new Set<TerminalSessionState>();
     const metadataSubscribers = new Set<TerminalMetadataSubscriber>();
 
     const publishEvent = (event: TerminalEvent) =>
@@ -901,7 +871,8 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       }),
     });
 
-    const queuePersist = Effect.fn("terminal.queuePersist")(function* (
+    // Runs for every output chunk; a span each would flood the trace file.
+    const queuePersist = Effect.fnUntraced(function* (
       threadId: string,
       terminalId: string,
       history: BoundedTerminalHistory,
@@ -1008,7 +979,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
         bytes.subarray(start, length),
       );
       return {
-        history: history.slice(terminalSequenceEnd(sequenceState, history)),
+        history: history.slice(clippedTerminalSequenceEnd(sequenceState, history)),
         truncated: offset > 0n,
       };
     });
@@ -1180,12 +1151,14 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       );
     });
 
+    // A starting session is about to run, so it is never evicted.
+    const canEvictSession = (session: TerminalSessionState) =>
+      (session.status === "exited" || session.status === "error") && !reservedSessions.has(session);
+
     const evictInactiveSessionsIfNeeded = Effect.fn("terminal.evictInactiveSessionsIfNeeded")(
       function* () {
         const evicted = yield* modifyManagerState<ReadonlyArray<TerminalSessionState>>((state) => {
-          const inactiveSessions = [...state.sessions.values()].filter(
-            (session) => session.status !== "running",
-          );
+          const inactiveSessions = [...state.sessions.values()].filter(canEvictSession);
           if (inactiveSessions.length <= maxRetainedInactiveSessions) {
             return [[], state] as const;
           }
@@ -1219,7 +1192,26 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       },
     );
 
-    const drainProcessEvents = Effect.fn("terminal.drainProcessEvents")(function* (
+    // Looks up a session and keeps it from eviction for the rest of the scope: a reopen awaits
+    // history writes and a stopped shell while its session still appears inactive, and an open on
+    // another thread could evict it meanwhile.
+    const reserveSession = (sessionKey: string) =>
+      Effect.acquireRelease(
+        modifyManagerState((state) => {
+          const session = Option.fromNullishOr(state.sessions.get(sessionKey));
+          if (Option.isSome(session)) reservedSessions.add(session.value);
+          return [session, state] as const;
+        }),
+        (session) =>
+          Effect.gen(function* () {
+            if (Option.isNone(session)) return;
+            reservedSessions.delete(session.value);
+            if (canEvictSession(session.value)) yield* evictInactiveSessionsIfNeeded();
+          }),
+      );
+
+    // Runs for every output burst; a span each would flood the trace file.
+    const drainProcessEvents = Effect.fnUntraced(function* (
       session: TerminalSessionState,
       expectedPid: number,
     ) {
@@ -1581,15 +1573,21 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
     // Process identity keeps a restarted shell from inheriting quiet state.
     let quietSessions = new WeakMap<TerminalSessionState, QuietTerminalSession>();
     let skippedQuietTicks = 0;
-    const isQuiet = (session: TerminalSessionState) => {
+    // How many ticks may pass between snapshots for this session: every tick until two snapshots
+    // in a row found the same processes and no terminal activity.
+    const quietSnapshotEveryTicks = (session: TerminalSessionState) => {
       const quiet = quietSessions.get(session);
-      return (
-        quiet !== undefined &&
-        quiet.idleSnapshots === 2 &&
-        quiet.process === session.process &&
-        quiet.mark === session.activityCount &&
-        !session.hasRunningSubprocess
-      );
+      if (
+        quiet === undefined ||
+        quiet.idleSnapshots < 2 ||
+        quiet.process !== session.process ||
+        quiet.mark !== session.activityCount
+      ) {
+        return 1;
+      }
+      return quiet.processKey === null
+        ? QUIET_SUBPROCESS_SNAPSHOT_EVERY_TICKS
+        : STEADY_SUBPROCESS_SNAPSHOT_EVERY_TICKS;
     };
 
     // Reports a failed snapshot and the query's duration so polling can back off and pace itself.
@@ -1610,10 +1608,10 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       if (runningSessions.length === 0) {
         return { snapshotSucceeded: true, queryElapsedMs: 0 };
       }
-      if (
-        runningSessions.every(({ session }) => isQuiet(session)) &&
-        skippedQuietTicks < QUIET_SUBPROCESS_SNAPSHOT_EVERY_TICKS - 1
-      ) {
+      const snapshotEveryTicks = Math.min(
+        ...runningSessions.map(({ session }) => quietSnapshotEveryTicks(session)),
+      );
+      if (skippedQuietTicks < snapshotEveryTicks - 1) {
         skippedQuietTicks += 1;
         return { snapshotSucceeded: true, queryElapsedMs: 0 };
       }
@@ -1651,7 +1649,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
         resolveActivity = (session, terminalPid) =>
           checker(terminalPid).pipe(
             Effect.map((hasRunningSubprocess) =>
-              Option.some({ hasRunningSubprocess, childCommand: null }),
+              Option.some({ hasRunningSubprocess, childCommand: null, processIds: [] }),
             ),
             Effect.catch((error) =>
               Effect.logWarning("failed to check terminal subprocess activity", {
@@ -1734,8 +1732,12 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           }
         }
 
+        const processKey = hasRunningSubprocess
+          ? `${childCommandLabel}:${activity.value.processIds.join(",")}`
+          : null;
         if (
-          !hasRunningSubprocess &&
+          // A per-terminal checker reports no process tree, so a command it sees is polled every tick.
+          (processKey === null || processTableSource !== null) &&
           session.status === "running" &&
           session.pid === terminalPid &&
           session.process === process &&
@@ -1744,7 +1746,13 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           quietSessions.set(session, {
             process,
             mark,
-            idleSnapshots: previous?.process === process && previous.mark === mark ? 2 : 1,
+            processKey,
+            idleSnapshots:
+              previous?.process === process &&
+              previous.mark === mark &&
+              previous.processKey === processKey
+                ? 2
+                : 1,
           });
         }
       });
@@ -1874,7 +1882,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
         Effect.gen(function* () {
           const terminalId = input.terminalId ?? DEFAULT_TERMINAL_ID;
           const sessionKey = toSessionKey(input.threadId, terminalId);
-          const existing = yield* getSession(input.threadId, terminalId);
+          const existing = yield* reserveSession(sessionKey);
 
           // Resuming only reattaches, so a cwd that has since gone must not fail it.
           if (input.resume === true) {
@@ -2009,7 +2017,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           yield* resizeOnAttach(liveSession, liveSession.process, targetCols, targetRows);
 
           return snapshot(liveSession);
-        }),
+        }).pipe(Effect.scoped),
       );
 
     const write: TerminalManagerShape["write"] = Effect.fn("terminal.write")(function* (input) {
@@ -2123,7 +2131,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           yield* assertValidCwd(input.cwd);
 
           const sessionKey = toSessionKey(input.threadId, terminalId);
-          const existingSession = yield* getSession(input.threadId, terminalId);
+          const existingSession = yield* reserveSession(sessionKey);
           let session: TerminalSessionState;
           if (Option.isNone(existingSession)) {
             const cols = input.cols ?? DEFAULT_OPEN_COLS;
@@ -2191,7 +2199,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
             "restarted",
           );
           return snapshot(session);
-        }),
+        }).pipe(Effect.scoped),
       );
 
     const subscribeMetadata: TerminalManagerShape["subscribeMetadata"] = Effect.fn(

@@ -1,3 +1,6 @@
+// The rail groups ticks by its measured height, so it needs the real styles to have one.
+import "../../index.css";
+
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";

@@ -1,13 +1,13 @@
 import { takeThreadFiles, usePendingThreadFiles } from "../pendingThreadFiles";
-import { useOpenToolDiff } from "../hooks/useOpenToolDiff";
 import { usePromptStashStore, type PromptStashEntry } from "../promptStashStore";
 import { hydrateImagesFromPersisted } from "../lib/composerAttachmentNormalization";
 import { readComposerImageBytes } from "../lib/composerImageFingerprint";
 import { preventMiddleClickPasteOutsideEditable } from "../lib/editableFocus";
 import {
+  clipboardHtmlImageContent,
   nextPastedTextFileName,
+  resolveClipboardFilePaste,
   shouldAttachPastedText,
-  shouldPasteClipboardFilesAsText,
 } from "../lib/pastedText";
 import { useComposerContextStore } from "../composerContextStore";
 import {
@@ -27,7 +27,6 @@ import {
   PROVIDER_DISPLAY_NAMES,
   type ServerProvider,
   type ThreadId,
-  type TurnId,
   OrchestrationThreadActivity,
   ProviderInteractionMode,
   RuntimeMode,
@@ -40,12 +39,11 @@ import { truncate } from "@piedpiper/shared/String";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { gitStatusQueryOptions, selectChatGitStatus } from "~/lib/gitReactQuery";
 import { buildAssistantQuoteInsertion } from "~/lib/assistantTextSelection";
 import { projectSearchEntriesQueryOptions } from "~/lib/projectReactQuery";
 import { isElectron } from "../env";
-import { parseDiffRouteSearch, stripDiffSearchParams } from "../diffRouteSearch";
 import {
   clampCollapsedComposerCursor,
   type ComposerTrigger,
@@ -115,13 +113,13 @@ import { useTheme } from "../hooks/useTheme";
 import { useThreadPlanCatalog } from "../hooks/useThreadPlanCatalog";
 import { useToolInputPreviewSubscription } from "../hooks/useToolInputPreviewSubscription";
 import { useTurnDiffSummaries } from "../hooks/useTurnDiffSummaries";
+import { useWindowFocused } from "../hooks/useWindowFocused";
 import {
   isComposerControlCommand,
   isRepeatedTerminalCloseShortcut,
   isTerminalCloseShortcut,
   resolveContextualShortcutOutcome,
   resolveShortcutCommand,
-  shortcutLabelForCommand,
 } from "../keybindings";
 import {
   confirmTerminalCloseIfRunning,
@@ -148,6 +146,7 @@ import {
   projectScriptTerminalInput,
   setupProjectScript,
 } from "~/projectScripts";
+import { KEYBINDING_CAPTURE_SELECTOR } from "./AppSidebarLayout.logic";
 import { BranchToolbarMismatchNotice } from "./BranchToolbarMismatchNotice";
 import { beginThreadStop, clearThreadStop } from "./chat/composerThreadStop";
 import {
@@ -158,9 +157,7 @@ import {
 import { SnoozedThreadBanner } from "./sidebar/SnoozedThreadBanner";
 import { isInsideConfirmationDialog } from "../lib/confirmationDialogGuard";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
-import { selectReviewComments, useReviewCommentDraftStore } from "~/reviewCommentDraftStore";
 import { resolveThreadBranchUpdateForNextTurn } from "./BranchToolbar.logic";
-import { requestDiffFileReveal } from "../diffFileRevealStore";
 import { newCommandId, newMessageId, newProjectId, newThreadId } from "~/lib/utils";
 import { readNativeApi } from "~/nativeApi";
 import { useArmedUsageLimitResume } from "~/hooks/useArmedUsageLimitResume";
@@ -170,7 +167,6 @@ import {
   resolveCreatedProjectId,
 } from "~/hooks/useAddProjectFromPath";
 import { useHandleNewThread } from "~/hooks/useHandleNewThread";
-import { isDiffFindChord, isDiffFindEvent } from "~/lib/diffFind";
 import { dispatchProjectArchived, isProjectArchived } from "~/lib/projectArchive";
 import { terminalNumberLabelById } from "~/lib/terminalNumbering";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -281,6 +277,7 @@ import {
   pasteTextToFocusComposer,
   shouldClaimComposerFilePaste,
   shouldTypeToFocusComposer,
+  SHORTCUT_BLOCKING_FLOATING_LAYER_SELECTOR,
   TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR,
   threadHasStarted,
   waitForStartedServerThread,
@@ -331,7 +328,6 @@ import {
   fetchRevertedMessageImages,
   isThreadReverting,
   mergeRevertedPrompt,
-  restorableReviewComments,
   revertedImagesFitDraft,
   setThreadReverting,
   unrestoredImagesToast,
@@ -377,11 +373,7 @@ import {
   filterComposerProviderCommands,
   providerCommandInsertion,
 } from "~/lib/composerProviderCommands";
-import {
-  useServerAvailableEditors,
-  useServerConfig,
-  useServerKeybindings,
-} from "~/rpc/serverState";
+import { useServerConfig, useServerKeybindings } from "~/rpc/serverState";
 
 /** Provider status toast with a Refresh action that re-probes providers in place. */
 function addProviderStatusToast(input: {
@@ -547,11 +539,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
   );
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
-  const onOpenToolDiff = useOpenToolDiff(threadId);
-  const rawSearch = useSearch({
-    strict: false,
-    select: (params) => parseDiffRouteSearch(params),
-  });
   const { resolvedTheme } = useTheme();
   // The prompt text is deliberately not subscribed here: ChatComposer owns that
   // subscription so a keystroke does not re-render the whole chat view. The latest
@@ -560,9 +547,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
   const providerStatePrompt = useComposerProviderStatePrompt(threadId);
   const composerImages = composerDraft.images;
   const composerTerminalContexts = composerDraft.terminalContexts;
-  const composerReviewComments = useReviewCommentDraftStore(selectReviewComments(threadId));
-  const clearReviewComments = useReviewCommentDraftStore((store) => store.clearComments);
-  const restoreReviewComments = useReviewCommentDraftStore((store) => store.restoreComments);
   const nonPersistedComposerImageIds = composerDraft.nonPersistedImageIds;
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
@@ -807,7 +791,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     composerDraft.interactionMode ?? activeThread?.interactionMode ?? DEFAULT_INTERACTION_MODE;
   const isServerThread = serverThread !== undefined;
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
-  const diffOpen = rawSearch.diff === "1";
   const activeThreadId = activeThread?.id ?? null;
   const isRevertingCheckpoint = useIsThreadReverting(activeThreadId);
   // Pasted images are fitted asynchronously; a send waits until the thread's images are ready.
@@ -934,8 +917,11 @@ export default function ChatView({ threadId }: ChatViewProps) {
     [activeProject, openOrReuseProjectDraftThread],
   );
 
+  // A run that finishes in a background window stays unread until the window is looked at again.
+  const windowFocused = useWindowFocused();
   useEffect(() => {
     if (!serverThread?.id) return;
+    if (!windowFocused) return;
     if (!latestTurnSettled) return;
     if (!activeLatestTurn?.completedAt) return;
     const turnCompletedAt = Date.parse(activeLatestTurn.completedAt);
@@ -950,6 +936,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
     latestTurnSettled,
     markThreadVisited,
     serverThread?.id,
+    windowFocused,
   ]);
 
   const sessionProvider = activeThread?.session?.provider ?? null;
@@ -1186,10 +1173,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     localDispatchStartedAt,
   );
   const isComposerApprovalState = activePendingApproval !== null;
-  const hasComposerHeader =
-    isComposerApprovalState ||
-    pendingUserInputs.length > 0 ||
-    (showPlanFollowUpPrompt && activeProposedPlan !== null);
   const lastSyncedPendingInputRef = useRef<{
     requestId: string | null;
     questionId: string | null;
@@ -1488,7 +1471,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     select: selectChatGitStatus,
   });
   const keybindings = useServerKeybindings();
-  const availableEditors = useServerAvailableEditors();
   const modelOptionsByProvider = useMemo(
     () => ({
       codex: providerStatuses.find((provider) => provider.provider === "codex")?.models ?? [],
@@ -1752,34 +1734,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
 
   // Default true while loading to avoid toolbar flicker.
   const isGitRepo = gitStatusQuery.data?.isRepo ?? true;
-  const nonTerminalShortcutLabelOptions = useMemo(
-    () => ({
-      context: {
-        terminalFocus: false,
-        terminalOpen: Boolean(terminalState.terminalOpen),
-      },
-    }),
-    [terminalState.terminalOpen],
-  );
-  const terminalToggleShortcutLabel = useMemo(
-    () => shortcutLabelForCommand(keybindings, "terminal.toggle"),
-    [keybindings],
-  );
-  const diffPanelShortcutLabel = useMemo(
-    () => shortcutLabelForCommand(keybindings, "diff.toggle", nonTerminalShortcutLabelOptions),
-    [keybindings, nonTerminalShortcutLabelOptions],
-  );
-  const onToggleDiff = useStableCallback(() => {
-    void navigate({
-      to: "/$threadId",
-      params: { threadId },
-      replace: true,
-      search: (previous) => {
-        const rest = stripDiffSearchParams(previous);
-        return diffOpen ? { ...rest, diff: undefined } : { ...rest, diff: "1" };
-      },
-    });
-  });
 
   const activeTerminalGroup =
     terminalState.terminalGroups.find(
@@ -1888,6 +1842,14 @@ export default function ChatView({ threadId }: ChatViewProps) {
     if (!activeThreadId) return;
     setTerminalOpen(!terminalState.terminalOpen);
   });
+  // The desktop app's View menu is the terminal's visible entry point; the shortcut still works.
+  useEffect(() => {
+    const onMenuAction = window.desktopBridge?.onMenuAction;
+    if (typeof onMenuAction !== "function") return;
+    return onMenuAction((action) => {
+      if (action === "toggle-terminal") toggleTerminalVisibility();
+    });
+  }, [toggleTerminalVisibility]);
   const splitTerminal = useCallback(() => {
     if (!activeThreadId || hasReachedSplitLimit) return;
     storeSplitTerminal(activeThreadId, allocateThreadTerminalId(activeThreadId));
@@ -2587,17 +2549,22 @@ export default function ChatView({ threadId }: ChatViewProps) {
     // Plan sidebar reset is handled by ChatPlanPanel's own thread-change effect.
   }, [activeThread?.id]);
 
+  // Never stamp the default top row into state: a kept row would hold the highlight when a new
+  // search resolves and that row is still listed further down.
+  const composerMenuSearchKey =
+    composerMenuOpen && composerTrigger ? `${composerTrigger.kind}:${composerTrigger.query}` : null;
+  const composerHighlightedSearchKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!composerMenuOpen) {
+    const searchChanged = composerHighlightedSearchKeyRef.current !== composerMenuSearchKey;
+    composerHighlightedSearchKeyRef.current = composerMenuSearchKey;
+    if (composerMenuSearchKey === null || searchChanged) {
       setComposerHighlightedItemId(null);
       return;
     }
     setComposerHighlightedItemId((existing) =>
-      existing && composerMenuItems.some((item) => item.id === existing)
-        ? existing
-        : (composerMenuItems[0]?.id ?? null),
+      existing && composerMenuItems.some((item) => item.id === existing) ? existing : null,
     );
-  }, [composerMenuItems, composerMenuOpen]);
+  }, [composerMenuItems, composerMenuSearchKey]);
 
   useEffect(() => {
     setIsWorkspaceFileDragActive(false);
@@ -2860,6 +2827,11 @@ export default function ChatView({ threadId }: ChatViewProps) {
         error = `'${file.name}' is not a supported image type. Attach GIF, HEIC, HEIF, JPEG, PNG, or WebP images.`;
         continue;
       }
+      // Rejected before it reserves a slot that a readable image later in the batch needs.
+      if (file.size === 0) {
+        error = `'${file.name}' could not be read as an image.`;
+        continue;
+      }
       if (nextImageCount >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
         error = `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} ${attachmentCountNoun} per message.`;
         break;
@@ -3013,11 +2985,27 @@ export default function ChatView({ threadId }: ChatViewProps) {
         }
         return;
       }
-      if (shouldPasteClipboardFilesAsText(text, bypass)) return;
       const imageFiles = files.filter(
         (file) => isComposerImageFile(file) || isComposerPdfFile(file) || isComposerTextFile(file),
       );
       if (imageFiles.length === 0) {
+        return;
+      }
+      const pictures = imageFiles.filter(isComposerImageFile);
+      const action = resolveClipboardFilePaste({
+        text,
+        bypass,
+        fileNames: files.map((file) => file.name),
+        hasImage: pictures.length > 0,
+        htmlImageContent:
+          text.length > 0 && pictures.length > 0
+            ? clipboardHtmlImageContent(event.clipboardData.getData("text/html"))
+            : "none",
+      });
+      if (action === "text") return;
+      if (action === "text-and-images") {
+        // No preventDefault: the editor pastes the text while the pictures attach beside it.
+        addComposerImagesStable(pictures);
         return;
       }
       event.preventDefault();
@@ -3094,7 +3082,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
       });
       const nextPrompt = mergeRevertedPrompt(readDraft()?.prompt ?? "", message?.text ?? "");
       setComposerDraftPrompt(targetThreadId, nextPrompt);
-      restoreReviewComments(targetThreadId, restorableReviewComments(message?.text ?? ""));
       addComposerDraftImages(targetThreadId, buildRevertedComposerImages(restoredImageFiles));
       if (unrestoredImageNames.length > 0) {
         toastManager.add({ type: "warning", ...unrestoredImagesToast(unrestoredImageNames) });
@@ -3614,13 +3601,9 @@ export default function ChatView({ threadId }: ChatViewProps) {
   const onStashPrompt = useStableCallback(async () => {
     if (stashingPromptRef.current || countPreparingComposerImages(threadId) > 0) return;
     const draft = useComposerDraftStore.getState().draftsByThreadId[threadId];
-    const comments = useReviewCommentDraftStore.getState().commentsByThreadId[threadId] ?? [];
     if (
       !draft ||
-      (!draft.prompt.trim() &&
-        draft.images.length === 0 &&
-        draft.terminalContexts.length === 0 &&
-        comments.length === 0)
+      (!draft.prompt.trim() && draft.images.length === 0 && draft.terminalContexts.length === 0)
     )
       return;
     if (draft.images.reduce((bytes, image) => bytes + image.sizeBytes, 0) > 2 * 1024 * 1024) {
@@ -3648,7 +3631,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
         prompt: draft.prompt,
         attachments,
         terminalContexts: draft.terminalContexts,
-        reviewComments: comments,
         provider: selectedProvider,
         modelSelection: selectedModelSelection,
         runtimeMode,
@@ -3656,18 +3638,13 @@ export default function ChatView({ threadId }: ChatViewProps) {
         freshContext,
       });
       const current = useComposerDraftStore.getState().draftsByThreadId[threadId];
-      const currentComments =
-        useReviewCommentDraftStore.getState().commentsByThreadId[threadId] ?? [];
       if (
         current?.prompt === draft.prompt &&
         current.images === draft.images &&
-        current.terminalContexts === draft.terminalContexts &&
-        currentComments.length === comments.length &&
-        currentComments.every((comment, i) => comment === comments[i])
+        current.terminalContexts === draft.terminalContexts
       ) {
         clearComposerForSend(threadId);
         for (const image of draft.images) revokeBlobPreviewUrl(image.previewUrl);
-        clearReviewComments(threadId);
         setFreshContext(threadId, false);
       }
     } catch (error) {
@@ -3677,11 +3654,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
     setIsStashingPrompt(false);
   });
   const onRestorePrompt = useStableCallback((entry: PromptStashEntry) => {
-    if (
-      composerDraftHasUserContent(threadId) ||
-      (useReviewCommentDraftStore.getState().commentsByThreadId[threadId]?.length ?? 0) > 0
-    )
-      return;
+    if (composerDraftHasUserContent(threadId)) return;
     try {
       const images = hydrateImagesFromPersisted(entry.attachments);
       if (images.length !== entry.attachments.length) {
@@ -3698,7 +3671,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
       store.setModelSelection(threadId, entry.modelSelection);
       store.setRuntimeMode(threadId, entry.runtimeMode);
       store.setInteractionMode(threadId, entry.interactionMode);
-      restoreReviewComments(threadId, entry.reviewComments);
       setFreshContext(threadId, entry.freshContext);
       usePromptStashStore.getState().remove(entry.id);
       scheduleComposerFocus();
@@ -3741,7 +3713,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     if (
       composerImages.length === 0 &&
       composerTerminalContexts.length === 0 &&
-      composerReviewComments.length === 0 &&
       isStandaloneUsageLimitsSlashCommand(promptRef.current)
     ) {
       openUsageLimitsPanel();
@@ -3754,7 +3725,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
         prompt: promptRef.current,
         imageCount: composerImages.length,
         terminalContexts: composerTerminalContexts,
-        reviewCommentCount: composerReviewComments.length,
       });
       if (!redirectSendState.hasSendableContent) {
         return;
@@ -3762,9 +3732,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
       // Apply the normal path's rejections first, so the approval is left alone when nothing
       // will be sent.
       const redirectSlashCommand =
-        composerImages.length === 0 &&
-        redirectSendState.sendableTerminalContexts.length === 0 &&
-        composerReviewComments.length === 0
+        composerImages.length === 0 && redirectSendState.sendableTerminalContexts.length === 0
           ? parseStandaloneComposerSlashCommand(redirectSendState.trimmedPrompt)
           : null;
       if (redirectSlashCommand) {
@@ -3776,7 +3744,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
         buildComposerOutgoingMessageText({
           prompt: promptRef.current,
           terminalContexts: redirectSendState.sendableTerminalContexts,
-          reviewComments: composerReviewComments,
           provider: selectedProvider,
           model: selectedModel,
           models: selectedProviderModels,
@@ -3852,7 +3819,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
       prompt: promptForSend,
       imageCount: composerImages.length,
       terminalContexts: composerTerminalContexts,
-      reviewCommentCount: composerReviewComments.length,
     });
     if (showPlanFollowUpPrompt && activeProposedPlan) {
       // Any sendable draft content refines the plan, including attachments without typed text.
@@ -3861,7 +3827,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
           ? buildComposerOutgoingMessageText({
               prompt: promptForSend,
               terminalContexts: sendableComposerTerminalContexts,
-              reviewComments: composerReviewComments,
               hasNonImageAttachment: composerImages.some(
                 (attachment) => !attachment.mimeType.startsWith("image/"),
               ),
@@ -3895,16 +3860,13 @@ export default function ChatView({ threadId }: ChatViewProps) {
         terminalContexts: [...composerTerminalContexts],
         images: [...composerImages],
       };
-      const followUpReviewComments = [...composerReviewComments];
       clearComposerForSend(followUpThreadId);
-      clearReviewComments(followUpThreadId);
       const followUpSent = await onSubmitPlanFollowUp({
         text: followUpOutgoingText,
         images: followUpSnapshot.images,
         interactionMode: followUp.interactionMode,
       });
       if (!followUpSent) {
-        restoreReviewComments(followUpThreadId, followUpReviewComments);
         restorePlanFollowUpComposer({
           snapshot: followUpSnapshot,
           draftHasUserContent: composerDraftHasUserContent(followUpThreadId),
@@ -3932,7 +3894,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     const standaloneSlashCommand =
       composerImages.length === 0 &&
       sendableComposerTerminalContexts.length === 0 &&
-      composerReviewComments.length === 0 &&
       // With several models selected, a prompt of exactly `/plan` is what gets sent.
       !multiModelSelections
         ? parseStandaloneComposerSlashCommand(trimmed)
@@ -3988,17 +3949,13 @@ export default function ChatView({ threadId }: ChatViewProps) {
         trimmedPrompt: trimmed,
         images: [...composerImages],
         terminalContexts: [...sendableComposerTerminalContexts],
-        reviewComments: [...composerReviewComments],
         runtimeMode,
         interactionMode,
         api,
         createWorktree,
         isThreadCurrent: () => currentThreadIdRef.current === multiThreadId,
         reportError: (message) => setThreadError(multiThreadId, message),
-        clearComposer: () => {
-          clearComposerForSend(multiThreadId);
-          clearReviewComments(multiThreadId);
-        },
+        clearComposer: () => clearComposerForSend(multiThreadId),
         onComposerRestored: (restoredPrompt) => {
           if (currentThreadIdRef.current !== multiThreadId) return;
           promptRef.current = restoredPrompt;
@@ -4020,6 +3977,8 @@ export default function ChatView({ threadId }: ChatViewProps) {
       envMode,
       branch: worktreeBaseBranch,
       worktreePath: activeThread.worktreePath,
+      // Unknown until Git status loads; only a folder known to be plain runs in place.
+      projectIsGitRepo: gitStatusQuery.data?.isRepo,
     });
 
     // In worktree mode, require an explicit base branch so we don't silently
@@ -4036,11 +3995,9 @@ export default function ChatView({ threadId }: ChatViewProps) {
     });
     const composerImagesSnapshot = [...composerImages];
     const composerTerminalContextsSnapshot = [...sendableComposerTerminalContexts];
-    const composerReviewCommentsSnapshot = [...composerReviewComments];
     const outgoingMessageText = buildComposerOutgoingMessageText({
       prompt: promptForSend,
       terminalContexts: composerTerminalContextsSnapshot,
-      reviewComments: composerReviewCommentsSnapshot,
       hasNonImageAttachment: composerImagesSnapshot.some(
         (attachment) => !attachment.mimeType.startsWith("image/"),
       ),
@@ -4088,7 +4045,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
       });
     }
     clearComposerForSend(threadIdForSend);
-    clearReviewComments(threadIdForSend);
 
     const draftThreadForSend = isLocalDraftThread ? draftThread : null;
     if (isLocalDraftThread) {
@@ -4113,7 +4069,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
             trimmedPrompt: trimmed,
             images: composerImagesSnapshot,
             terminalContexts: composerTerminalContextsSnapshot,
-            reviewComments: composerReviewCommentsSnapshot,
           }),
           createdAt: messageCreatedAt,
           attachments: turnAttachmentsPromise,
@@ -4245,9 +4200,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
                 }
               : null,
           });
-          if (shouldRestoreComposer) {
-            restoreReviewComments(retryThreadId, composerReviewCommentsSnapshot);
-          }
           setThreadError(retryThreadId, sendErrorMessage);
           notifyLeftFailedDraft(retryThreadId);
           if (currentThreadIdRef.current === threadIdForSend) {
@@ -4273,7 +4225,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
           setPrompt(promptForSend);
           addComposerImagesToDraft(composerImagesSnapshot.map(cloneComposerImageForRetry));
           addComposerTerminalContextsToDraft(composerTerminalContextsSnapshot);
-          restoreReviewComments(threadIdForSend, composerReviewCommentsSnapshot);
           if (isFailedThreadVisible) {
             setComposerCursor(collapseExpandedComposerCursor(promptForSend, promptForSend.length));
             setComposerTrigger(detectComposerTrigger(promptForSend, promptForSend.length));
@@ -4287,7 +4238,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
           setPrompt(mergedPrompt);
           addComposerImagesToDraft(composerImagesSnapshot.map(cloneComposerImageForRetry));
           addComposerTerminalContextsToDraft(composerTerminalContextsSnapshot);
-          restoreReviewComments(threadIdForSend, composerReviewCommentsSnapshot);
           setComposerCursor(collapseExpandedComposerCursor(mergedPrompt, mergedPrompt.length));
         }
         setThreadError(threadIdForSend, sendErrorMessage);
@@ -4433,10 +4383,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
     hasPendingRequest: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
     hasPlanFollowUp: showPlanFollowUpPrompt,
   };
-  const hasDraftContext =
-    composerImages.length > 0 ||
-    composerTerminalContexts.length > 0 ||
-    composerReviewComments.length > 0;
+  const hasDraftContext = composerImages.length > 0 || composerTerminalContexts.length > 0;
   const compactDisabledReason = resolveCompactDisabledReason({
     ...compactBlockers,
     hasDraft: composerHasDraftText || hasDraftContext,
@@ -4752,6 +4699,10 @@ export default function ChatView({ threadId }: ChatViewProps) {
         event.stopPropagation();
         return;
       }
+      // Capture phase runs before a shortcut recorder, which must be able to record any chord.
+      if (event.target instanceof Element && event.target.closest(KEYBINDING_CAPTURE_SELECTOR)) {
+        return;
+      }
       if (isCommandSurfaceOpen()) return;
       if (!activeThreadId || event.defaultPrevented) return;
       const shortcutContext = {
@@ -4795,9 +4746,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
       if (!command) return;
 
       if (command === "chat.find") {
-        // Left unclaimed inside a diff, which runs its own find after this capture listener.
-        // The panel only takes the fixed Mod+F, so a rebound chord still opens thread find.
-        if (isDiffFindEvent(event) && isDiffFindChord(event, navigator.platform)) return;
         event.preventDefault();
         event.stopPropagation();
         // Still claimed, so browser find stays shut, but the find bar would sit behind the overlay.
@@ -4807,6 +4755,8 @@ export default function ChatView({ threadId }: ChatViewProps) {
       }
 
       if (command === "terminal.toggle") {
+        // The terminal sits behind an open menu or dialog, which owns the keyboard.
+        if (document.querySelector(SHORTCUT_BLOCKING_FLOATING_LAYER_SELECTOR) !== null) return;
         event.preventDefault();
         event.stopPropagation();
         toggleTerminalVisibility();
@@ -4867,24 +4817,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
         return;
       }
 
-      if (command === "diff.toggle") {
-        event.preventDefault();
-        event.stopPropagation();
-        onToggleDiff();
-        return;
-      }
-
-      if (command === "diff.close") {
-        const outcome = resolveContextualShortcutOutcome(event, diffOpen, {
-          swallowInactiveRepeat: true,
-        });
-        if (outcome === "pass") return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (outcome === "handle") onToggleDiff();
-        return;
-      }
-
       if (command === "thread.copyReference") {
         event.preventDefault();
         event.stopPropagation();
@@ -4911,8 +4843,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) {
-          if (composerDraftHasUserContent(threadId) || composerReviewComments.length > 0)
-            void onStashPrompt();
+          if (composerDraftHasUserContent(threadId)) void onStashPrompt();
           else composerControlsRef.current?.openStash();
         }
         return;
@@ -4968,14 +4899,13 @@ export default function ChatView({ threadId }: ChatViewProps) {
       event.stopPropagation();
       void runProjectScript(script);
     };
-    // Capture phase so focused xterm/diff panes cannot swallow app shortcuts first.
+    // Capture phase so focused xterm panes cannot swallow app shortcuts first.
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
   }, [
     activePendingApproval,
     activeProject,
     onStashPrompt,
-    composerReviewComments.length,
     threadId,
     applyPromptReplacement,
     isConnecting,
@@ -4991,9 +4921,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
     splitTerminal,
     splitTerminalVertical,
     keybindings,
-    onToggleDiff,
     toggleTerminalVisibility,
-    diffOpen,
     canInterrupt,
     onInterrupt,
     cycleRuntimeMode,
@@ -5143,7 +5071,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
         return;
       }
       const highlightedIndex = composerMenuItems.findIndex(
-        (item) => item.id === composerHighlightedItemId,
+        (item) => item.id === activeComposerMenuItem?.id,
       );
       const normalizedIndex =
         highlightedIndex >= 0 ? highlightedIndex : key === "ArrowDown" ? -1 : 0;
@@ -5153,7 +5081,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
       const nextItem = composerMenuItems[nextIndex];
       setComposerHighlightedItemId(nextItem?.id ?? null);
     },
-    [composerHighlightedItemId, composerMenuItems],
+    [activeComposerMenuItem, composerMenuItems],
   );
   const isComposerMenuLoading =
     composerTriggerKind === "path" &&
@@ -5240,12 +5168,15 @@ export default function ChatView({ threadId }: ChatViewProps) {
 
       if (menuIsActive) {
         const currentItems = composerMenuItems;
-        if (key === "ArrowDown" && currentItems.length > 0) {
-          nudgeComposerMenuHighlight("ArrowDown");
-          return true;
-        }
-        if (key === "ArrowUp" && currentItems.length > 0) {
-          nudgeComposerMenuHighlight("ArrowUp");
+        // A modified arrow moves the caret or selection, so it is left to the editor.
+        if (
+          (key === "ArrowDown" || key === "ArrowUp") &&
+          currentItems.length > 0 &&
+          !event.altKey &&
+          !event.metaKey &&
+          !event.ctrlKey
+        ) {
+          nudgeComposerMenuHighlight(key);
           return true;
         }
         if (key === "Tab" || key === "Enter") {
@@ -5337,19 +5268,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     if (activeThreadId) timelinePositionCache.setExpandedWorkGroups(activeThreadId, next);
   });
   const onExpandTimelineImage = useExpandedImageStore((state) => state.open);
-  const onOpenTurnDiff = useStableCallback((turnId: TurnId, filePath?: string) => {
-    if (filePath) requestDiffFileReveal(filePath);
-    void navigate({
-      to: "/$threadId",
-      params: { threadId },
-      search: (previous) => {
-        const rest = stripDiffSearchParams(previous);
-        return filePath
-          ? { ...rest, diff: "1", diffTurnId: turnId, diffFilePath: filePath }
-          : { ...rest, diff: "1", diffTurnId: turnId };
-      },
-    });
-  });
   // Stable identity: its inputs change on every streaming chunk and an unstable identity
   // would re-render every timeline row via the row context.
   const onRevertUserMessage = useStableCallback((messageId: MessageId) => {
@@ -5419,17 +5337,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
           activeThreadTitle={activeThread.title}
           activeProjectName={activeProject?.name}
           isGitRepo={isGitRepo}
-          openInCwd={gitCwd}
-          keybindings={keybindings}
-          availableEditors={availableEditors}
-          terminalAvailable={activeProject !== undefined}
-          terminalOpen={terminalState.terminalOpen}
-          terminalToggleShortcutLabel={terminalToggleShortcutLabel}
-          diffToggleShortcutLabel={diffPanelShortcutLabel}
-          gitCwd={gitCwd}
-          diffOpen={diffOpen}
-          onToggleTerminal={toggleTerminalVisibility}
-          onToggleDiff={onToggleDiff}
           canRename={isServerThread}
         />
       </header>
@@ -5503,8 +5410,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
                 latestTurnId={activeThread.latestTurn?.turnId ?? null}
                 expandedWorkGroups={expandedWorkGroups}
                 onToggleWorkGroup={onToggleWorkGroup}
-                onOpenTurnDiff={onOpenTurnDiff}
-                onOpenToolDiff={onOpenToolDiff}
                 revertTurnCountByUserMessageId={revertTurnCountByUserMessageId}
                 onRevertUserMessage={onRevertUserMessage}
                 isRevertingCheckpoint={isRevertingCheckpoint}
@@ -5666,7 +5571,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
                   onInterrupt={onInterrupt}
                   onImplementPlanInNewThread={onImplementPlanInNewThread}
                   resolvedTheme={resolvedTheme}
-                  hasComposerHeader={hasComposerHeader}
                   scheduleStickToBottom={scheduleStickToBottom}
                   onFileDrop={onComposerFileDrop}
                   markdownCwd={gitCwd ?? undefined}

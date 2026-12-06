@@ -201,7 +201,6 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       assert.deepEqual(rulesFor("sidebar.toggle"), [{ key: "mod+b", when: "!terminalFocus" }]);
       assert.deepEqual(rulesFor("navigation.back"), [{ key: "mod+[", when: "!terminalFocus" }]);
       assert.deepEqual(rulesFor("navigation.forward"), [{ key: "mod+]", when: "!terminalFocus" }]);
-      assert.deepEqual(rulesFor("diff.close"), [{ key: "mod+w", when: "!terminalFocus" }]);
       assert.deepEqual(rulesFor("modelPicker.toggle"), [
         { key: "mod+shift+m", when: "!terminalFocus" },
       ]);
@@ -647,6 +646,61 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
           .map((entry) => entry.shortcut.key),
         ["j"],
       );
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("loads a config holding the retired diff panel commands without issues", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig;
+      const retired = [
+        { key: "mod+d", command: "diff.toggle", when: "!terminalFocus" },
+        { key: "mod+w", command: "diff.close", when: "!terminalFocus" },
+      ];
+      yield* fs.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([...retired, { key: "mod+alt+j", command: "terminal.toggle" }]),
+      );
+      const keybindings = yield* Keybindings;
+      // Issues would make the startup sync skip its migration and default backfill.
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+      const configState = yield* keybindings.loadConfigState;
+      assert.deepEqual(configState.issues, []);
+      assert.isFalse(
+        configState.keybindings.some((entry) => String(entry.command).startsWith("diff.")),
+      );
+      const persisted: ReadonlyArray<{ key: string; command: string }> = JSON.parse(
+        yield* fs.readFileString(keybindingsConfigPath),
+      );
+      assert.isTrue(
+        persisted.some((rule) => rule.key === "mod+alt+j" && rule.command === "terminal.toggle"),
+      );
+      assert.isTrue(persisted.some((rule) => rule.command === "commandPalette.toggle"));
+      assert.isFalse(persisted.some((rule) => rule.command.startsWith("diff.")));
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("drops the retired diff panel commands when another keybinding is saved", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig;
+      const futureCommand = { key: "mod+shift+k", command: "command.from-a-newer-build" };
+      yield* fs.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([
+          { key: "mod+d", command: "diff.toggle", when: "!terminalFocus" },
+          futureCommand,
+          { key: "mod+w", command: "diff.close", when: "!terminalFocus" },
+        ]),
+      );
+      const keybindings = yield* Keybindings;
+      yield* keybindings.upsertKeybindingRule({ key: "mod+r", command: "script.run-tests.run" });
+
+      assert.deepEqual(JSON.parse(yield* fs.readFileString(keybindingsConfigPath)), [
+        futureCommand,
+        { key: "mod+r", command: "script.run-tests.run" },
+      ]);
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 

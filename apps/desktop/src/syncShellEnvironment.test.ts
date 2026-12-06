@@ -142,6 +142,7 @@ describe("syncShellEnvironment", () => {
       platform: "darwin",
       readEnvironment,
       readLaunchctlPath: noop,
+      listCliDirs: () => [],
       userShell: "/bin/zsh",
       logWarning,
     });
@@ -150,6 +151,69 @@ describe("syncShellEnvironment", () => {
     expect(logWarning).toHaveBeenCalledWith(
       "No login shell or launchctl PATH was found; keeping the inherited PATH.",
     );
+  });
+
+  it("appends existing CLI dirs after the inherited PATH only when no probe gives a PATH", () => {
+    const listCliDirs = vi.fn(() => [
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      "/Users/test/.local/bin",
+    ]);
+    const env: NodeJS.ProcessEnv = {
+      SHELL: "/bin/zsh",
+      HOME: "/Users/test",
+      PATH: "/Users/test/.nvm/bin:/usr/local/bin:/usr/bin",
+    };
+    syncShellEnvironment(env, {
+      platform: "darwin",
+      readEnvironment: () => ({}),
+      readLaunchctlPath: noop,
+      listCliDirs,
+      userShell: "/bin/zsh",
+      logWarning: noop,
+    });
+    expect(listCliDirs).toHaveBeenCalledWith(env, "darwin");
+    expect(env.PATH).toBe(
+      "/Users/test/.nvm/bin:/usr/local/bin:/usr/bin:/opt/homebrew/bin:/Users/test/.local/bin",
+    );
+
+    for (const sources of [
+      { readEnvironment: () => ({ PATH: "/opt/tools/bin:/usr/bin" }), readLaunchctlPath: noop },
+      { readEnvironment: () => ({}), readLaunchctlPath: () => "/opt/tools/bin:/usr/bin" },
+    ]) {
+      const probed: NodeJS.ProcessEnv = { SHELL: "/bin/zsh", PATH: "/usr/bin" };
+      syncShellEnvironment(probed, {
+        platform: "darwin",
+        ...sources,
+        listCliDirs,
+        userShell: "/bin/zsh",
+        logWarning: noop,
+      });
+      expect(probed.PATH).toBe("/opt/tools/bin:/usr/bin");
+    }
+  });
+
+  it("imports az, gh and glab config dirs from the login shell only when unset", () => {
+    const shellEnvironment = {
+      PATH: "/usr/bin",
+      AZURE_CONFIG_DIR: "/Users/test/.config/azure",
+      GH_CONFIG_DIR: "/Users/test/.config/gh-work",
+      GLAB_CONFIG_DIR: "/Users/test/.config/glab",
+    };
+    for (const name of ["AZURE_CONFIG_DIR", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR"] as const) {
+      expect(LOGIN_SHELL_ENV_NAMES).toContain(name);
+    }
+    const env: NodeJS.ProcessEnv = {
+      SHELL: "/bin/zsh",
+      PATH: "/usr/bin",
+      GH_CONFIG_DIR: "/launcher/gh",
+    };
+    syncShellEnvironment(env, {
+      platform: "darwin",
+      readEnvironment: () => shellEnvironment,
+      readLaunchctlPath: noop,
+    });
+    expect(env).toMatchObject({ ...shellEnvironment, GH_CONFIG_DIR: "/launcher/gh" });
   });
 
   it("imports __MISE_DIFF only alongside a shell PATH and CA trust vars only when unset", () => {
@@ -533,6 +597,7 @@ describe("cached shell environment", () => {
       readEnvironment: async () => {
         throw new Error("ETIMEDOUT");
       },
+      listCliDirs: () => [],
       logWarning: noop,
     });
     expect(sync.applyCached()).toBe(false);
@@ -541,6 +606,28 @@ describe("cached shell environment", () => {
       hydrated: false,
       probed: false,
     });
+  });
+
+  it("falls back to existing CLI dirs, found from the process HOME, when the probe fails", async () => {
+    const env: NodeJS.ProcessEnv = { SHELL: "/bin/zsh", PATH: "/usr/bin", HOME: "/home/test" };
+    const sync = createShellEnvironmentSync({
+      cachePath: makeCachePath(),
+      env,
+      platform: "linux",
+      home: "/home/test",
+      readEnvironment: async () => {
+        throw new Error("ETIMEDOUT");
+      },
+      listCliDirs: (processEnv) => ["/usr/local/bin", `${processEnv.HOME}/.local/bin`],
+      logWarning: noop,
+    });
+    expect(sync.applyCached()).toBe(false);
+    await expect(sync.refresh()).resolves.toEqual({
+      changed: true,
+      hydrated: false,
+      probed: false,
+    });
+    expect(env.PATH).toBe("/usr/bin:/usr/local/bin:/home/test/.local/bin");
   });
 
   it("probes from the inherited env rather than the cached one", async () => {
@@ -722,6 +809,13 @@ describe("AppImage PATH entries", () => {
         "/opt/pp.AppDir/",
       ),
     ).toBe("/launcher/bin:/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/pp.AppDir-backup/bin");
+    // Equivalent spellings of the mount are dropped; where ".." lands depends on symlinks.
+    expect(
+      stripAppImagePathEntries(
+        "/opt//pp.AppDir/./usr/bin:/opt/pp.AppDir/../tools/bin:/usr/bin",
+        "/opt/./pp.AppDir",
+      ),
+    ).toBe("/opt/pp.AppDir/../tools/bin:/usr/bin");
     expect(stripAppImagePathEntries("/tmp/.mount_PiedPinew123/bin", undefined)).toBeUndefined();
     expect(stripAppImagePathEntries(undefined, "/opt/pp.AppDir")).toBeUndefined();
   });

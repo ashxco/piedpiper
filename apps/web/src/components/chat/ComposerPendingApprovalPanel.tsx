@@ -1,5 +1,24 @@
 import { memo } from "react";
+import { approvalTextParts } from "~/lib/approvalText";
 import { type PendingApproval } from "../../session-logic";
+
+/** Approval text as it will run: characters a screen would not draw are shown by name. */
+function ApprovalText({ text }: { text: string }) {
+  return approvalTextParts(text).map((part, index) =>
+    part.named ? (
+      <span
+        // oxlint-disable-next-line react/no-array-index-key -- parts never reorder and two may read alike
+        key={index}
+        data-approval-named-character="true"
+        className="rounded-sm bg-warning/16 text-warning-foreground"
+      >
+        {part.text}
+      </span>
+    ) : (
+      part.text
+    ),
+  );
+}
 
 interface ComposerPendingApprovalPanelProps {
   approval: PendingApproval;
@@ -42,7 +61,7 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
             data-approval-detail="complete"
             className="mt-1 max-h-40 min-w-0 max-w-full overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs"
           >
-            {approval.detail}
+            <ApprovalText text={approval.detail} />
           </pre>
         </div>
       ) : null}
@@ -51,7 +70,7 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
           data-approval-reason="true"
           className="mt-2 min-w-0 [overflow-wrap:anywhere] text-xs text-muted-foreground"
         >
-          {approval.reason}
+          <ApprovalText text={approval.reason} />
         </p>
       ) : null}
     </div>

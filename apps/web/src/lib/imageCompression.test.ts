@@ -1,3 +1,5 @@
+import { deflateSync } from "node:zlib";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,6 +8,7 @@ import {
   IMAGE_ATTACHMENT_MAX_EDGE,
   MAX_COMPRESSIBLE_SOURCE_BYTES,
   readDecodeDimensions,
+  readImageColorSpace,
   readImageDimensions,
   resetWebpEncodeSupportForTests,
 } from "./imageCompression";
@@ -47,6 +50,7 @@ function stubCanvas(options: {
 }) {
   const close = vi.fn();
   const encodes: Array<{ type: string; quality: number; width: number }> = [];
+  const colorSpaces: Array<{ width: number; colorSpace: string | undefined }> = [];
   vi.stubGlobal(
     "createImageBitmap",
     vi.fn(async () => ({ ...options.bitmap, close })),
@@ -58,7 +62,8 @@ function stubCanvas(options: {
         public width: number,
         public height: number,
       ) {}
-      getContext() {
+      getContext(_kind: string, settings?: { colorSpace?: string }) {
+        colorSpaces.push({ width: this.width, colorSpace: settings?.colorSpace });
         return { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn(), imageSmoothingQuality: "" };
       }
       async convertToBlob({ type, quality }: { type: string; quality: number }) {
@@ -71,7 +76,115 @@ function stubCanvas(options: {
       }
     },
   );
-  return { close, encodes };
+  return { close, encodes, colorSpaces };
+}
+
+// D50-adapted primaries as an ICC profile stores them (rXYZ, gXYZ, bXYZ).
+const DISPLAY_P3_PRIMARIES = [
+  [0.5151, 0.2412, -0.0011],
+  [0.292, 0.6922, 0.0419],
+  [0.1571, 0.0666, 0.7841],
+] as const;
+const SRGB_PRIMARIES = [
+  [0.4361, 0.2225, 0.0139],
+  [0.3851, 0.7169, 0.0971],
+  [0.1431, 0.0606, 0.7141],
+] as const;
+
+/** A minimal ICC profile: 128-byte header, a tag table and the three primary XYZ tags. */
+function iccProfile(primaries: ReadonlyArray<ReadonlyArray<number>>): Uint8Array {
+  const tagTableEnd = 132 + 3 * 12;
+  const bytes = new Uint8Array(tagTableEnd + 3 * 20);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(128, 3);
+  ["rXYZ", "gXYZ", "bXYZ"].forEach((signature, index) => {
+    const entry = 132 + index * 12;
+    const tag = tagTableEnd + index * 20;
+    bytes.set(new TextEncoder().encode(signature), entry);
+    view.setUint32(entry + 4, tag);
+    view.setUint32(entry + 8, 20);
+    bytes.set(new TextEncoder().encode("XYZ "), tag);
+    primaries[index]!.forEach((value, axis) =>
+      view.setInt32(tag + 8 + axis * 4, Math.round(value * 65536)),
+    );
+  });
+  return bytes;
+}
+
+function concatBytes(...parts: ReadonlyArray<ArrayLike<number>>): Uint8Array {
+  const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
+}
+
+const uint32 = (value: number, littleEndian = false) => {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, value, littleEndian);
+  return bytes;
+};
+const ascii = (text: string) => new TextEncoder().encode(text);
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  return concatBytes(uint32(data.length), ascii(type), data, uint32(0));
+}
+
+/** A PNG signature and IHDR followed by `chunks`, then the start of the image data. */
+function pngWithChunks(width: number, height: number, ...chunks: Uint8Array[]): Uint8Array {
+  return concatBytes(
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    pngChunk("IHDR", concatBytes(uint32(width), uint32(height), [8, 6, 0, 0, 0])),
+    ...chunks,
+    pngChunk("IDAT", new Uint8Array(4)),
+  );
+}
+
+const pngIccChunk = (profile: Uint8Array) =>
+  pngChunk("iCCP", concatBytes(ascii("icc"), [0, 0], deflateSync(profile)));
+
+function jpegWithProfile(width: number, height: number, profile: Uint8Array | null): Uint8Array {
+  const app2 = profile
+    ? concatBytes(
+        [0xff, 0xe2, (profile.length + 16) >> 8, (profile.length + 16) & 0xff],
+        ascii("ICC_PROFILE\0"),
+        [1, 1],
+        profile,
+      )
+    : [];
+  const frame = [
+    0xff,
+    0xc0,
+    0x00,
+    0x11,
+    0x08,
+    height >> 8,
+    height & 0xff,
+    width >> 8,
+    width & 0xff,
+  ];
+  return concatBytes([0xff, 0xd8], app2, frame, [0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+}
+
+function webpWithProfile(width: number, height: number, profile: Uint8Array | null): Uint8Array {
+  const canvas = new Uint8Array(10);
+  const canvasView = new DataView(canvas.buffer);
+  canvasView.setUint16(4, (width - 1) & 0xffff, true);
+  canvas[6] = (width - 1) >> 16;
+  canvasView.setUint16(7, (height - 1) & 0xffff, true);
+  canvas[9] = (height - 1) >> 16;
+  const chunks = concatBytes(
+    ascii("VP8X"),
+    uint32(canvas.length, true),
+    canvas,
+    profile ? concatBytes(ascii("ICCP"), uint32(profile.length, true), profile) : [],
+    ascii("VP8 "),
+    uint32(4, true),
+    [0, 0, 0, 0],
+  );
+  return concatBytes(ascii("RIFF"), uint32(chunks.length + 4, true), ascii("WEBP"), chunks);
 }
 
 function gifHeader(width: number, height: number): Uint8Array {
@@ -115,6 +228,38 @@ describe("readImageDimensions", () => {
   });
 });
 
+describe("readImageColorSpace", () => {
+  const p3 = iccProfile(DISPLAY_P3_PRIMARIES);
+  const srgb = iccProfile(SRGB_PRIMARIES);
+
+  it.each([
+    [
+      "PNG with a cICP chunk",
+      pngWithChunks(10, 10, pngChunk("cICP", new Uint8Array([12, 13, 0, 1]))),
+    ],
+    ["PNG with an embedded profile", pngWithChunks(10, 10, pngIccChunk(p3))],
+    ["JPEG with an embedded profile", jpegWithProfile(10, 10, p3)],
+    ["WebP with an embedded profile", webpWithProfile(10, 10, p3)],
+  ])("reads a Display P3 %s", async (_label, bytes) => {
+    expect(await readImageColorSpace(new Blob([bytes as BlobPart]))).toBe("display-p3");
+  });
+
+  it.each([
+    ["untagged PNG", pngWithChunks(10, 10)],
+    ["PNG with sRGB cICP", pngWithChunks(10, 10, pngChunk("cICP", new Uint8Array([1, 13, 0, 1])))],
+    ["PNG with an sRGB profile", pngWithChunks(10, 10, pngIccChunk(srgb))],
+    ["PNG with a corrupt profile", pngWithChunks(10, 10, pngChunk("iCCP", new Uint8Array(40)))],
+    ["untagged JPEG", jpegWithProfile(10, 10, null)],
+    ["JPEG with an sRGB profile", jpegWithProfile(10, 10, srgb)],
+    ["untagged WebP", webpWithProfile(10, 10, null)],
+    ["WebP with an sRGB profile", webpWithProfile(10, 10, srgb)],
+    ["GIF", gifHeader(10, 10)],
+    ["truncated file", new Uint8Array(4)],
+  ])("reads %s as sRGB", async (_label, bytes) => {
+    expect(await readImageColorSpace(new Blob([bytes as BlobPart]))).toBe("srgb");
+  });
+});
+
 describe("fitImageAttachmentSize", () => {
   it("scales the long edge to the max and keeps the aspect ratio", () => {
     expect(fitImageAttachmentSize({ width: 4000, height: 3000 })).toEqual({
@@ -155,6 +300,81 @@ describe("fitImageForAttachment", () => {
     expect(encodes).toEqual([{ type: "image/png", quality: 0.92, width: 2000 }]);
     expect(close).toHaveBeenCalled();
   });
+
+  it("rejects an empty image instead of attaching it", async () => {
+    const { encodes } = stubCanvas({ bitmap: { width: 1, height: 1 }, sizeFor: () => 1 });
+    const empty = new File([], "empty.png", { type: "image/png" });
+
+    expect(await fitImageForAttachment(empty, maxBytes)).toEqual({
+      ok: false,
+      reason: "unreadable",
+    });
+    expect(createImageBitmap).not.toHaveBeenCalled();
+    expect(encodes).toEqual([]);
+  });
+
+  it.each([
+    ["PNG", "image/png", pngWithChunks(4000, 3000, pngIccChunk(iccProfile(DISPLAY_P3_PRIMARIES)))],
+    ["JPEG", "image/jpeg", jpegWithProfile(4000, 3000, iccProfile(DISPLAY_P3_PRIMARIES))],
+  ])("scales a Display P3 %s down on a Display P3 canvas", async (_label, type, bytes) => {
+    const { colorSpaces } = stubCanvas({
+      bitmap: { width: 4000, height: 3000 },
+      sizeFor: () => 400,
+    });
+
+    const result = await fitImageForAttachment(imageFile(bytes, 600, type), maxBytes);
+
+    expect(result.ok && result.imageSize).toEqual({ width: 2000, height: 1500 });
+    expect(colorSpaces).toEqual([{ width: 2000, colorSpace: "display-p3" }]);
+  });
+
+  it("scales an untagged PNG down on an sRGB canvas", async () => {
+    const { colorSpaces } = stubCanvas({
+      bitmap: { width: 4000, height: 3000 },
+      sizeFor: () => 400,
+    });
+
+    await fitImageForAttachment(imageFile(pngHeader(4000, 3000), 600, "image/png"), maxBytes);
+
+    expect(colorSpaces).toEqual([{ width: 2000, colorSpace: "srgb" }]);
+  });
+
+  it("re-encodes an over-limit Display P3 WebP on a Display P3 canvas", async () => {
+    const { colorSpaces } = stubCanvas({
+      bitmap: { width: 1200, height: 800 },
+      sizeFor: () => 900,
+    });
+    const bytes = webpWithProfile(1200, 800, iccProfile(DISPLAY_P3_PRIMARIES));
+
+    const result = await fitImageForAttachment(imageFile(bytes, 5000, "image/webp"), maxBytes);
+
+    expect(result.ok).toBe(true);
+    // The 1x1 WebP support probe stays sRGB.
+    expect(colorSpaces).toEqual([
+      { width: 1200, colorSpace: "display-p3" },
+      { width: 1, colorSpace: "srgb" },
+    ]);
+  });
+
+  // Attachment names allow at most 255 characters, and ".webp" is one longer than ".png".
+  it.each([
+    {
+      label: "maximum-length",
+      name: `${"a".repeat(251)}.png`,
+      expected: `${"a".repeat(250)}.webp`,
+    },
+    { label: "emoji-cut", name: `${"a".repeat(249)}😀.png`, expected: `${"a".repeat(249)}.webp` },
+  ])(
+    "keeps the $label name of a PNG converted to WebP within the limit",
+    async ({ name, expected }) => {
+      stubCanvas({ bitmap: { width: 1200, height: 800 }, sizeFor: () => 900 });
+      const file = imageFile(pngHeader(1200, 800), 5000, "image/png", name);
+
+      const result = await fitImageForAttachment(file, maxBytes);
+
+      expect(result.ok && result.file.name).toBe(expected);
+    },
+  );
 
   it("re-encodes an over-limit image, stepping quality down until it fits", async () => {
     const { encodes } = stubCanvas({

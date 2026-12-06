@@ -1,3 +1,4 @@
+import { restoreTrailingMentionSpace } from "../../composer-editor-mentions";
 import { ULTRATHINK_PROMPT_PREFIX } from "../../composer-logic";
 import { isImageOnlyBootstrapPrompt } from "../../lib/imageOnlyBootstrapPrompt";
 import { isRestartContinuationMessageId } from "../../lib/restartContinuation";
@@ -73,7 +74,8 @@ function stripInlineTerminalLabels(prompt: string, headers: ReadonlyArray<string
 /**
  * Reduces a sent message to the text the user typed: drops the trailing terminal
  * context block with its inline labels, the diff comment blocks and the ultrathink prefix. App-composed sends
- * (image-only bootstrap, plan implementation) are not history and come back empty.
+ * (image-only bootstrap, plan implementation) are not history and come back empty. A message ending
+ * in a file mention keeps one trailing space, so the composer shows it as a chip again.
  */
 export function recallableComposerPrompt(messageText: string): string {
   let prompt = messageText.trim();
@@ -97,7 +99,8 @@ export function recallableComposerPrompt(messageText: string): string {
   ) {
     return "";
   }
-  return trimmed;
+  // Trimming took the space that kept a trailing file mention a chip.
+  return restoreTrailingMentionSpace(trimmed);
 }
 
 /**

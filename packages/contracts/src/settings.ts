@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { NonNegativeInt, TrimmedNonEmptyString, TrimmedString } from "./baseSchemas";
+import { CliArgsString, NonNegativeInt, TrimmedNonEmptyString, TrimmedString } from "./baseSchemas";
 import {
   ClaudeModelOptions,
   CodexModelOptions,
@@ -85,10 +85,6 @@ export const ToolCallVisibility = Schema.Literals(["showAll", "hideSuccessful", 
 export type ToolCallVisibility = typeof ToolCallVisibility.Type;
 const DEFAULT_TOOL_CALL_VISIBILITY: ToolCallVisibility = "showAll";
 
-export const DiffLayout = Schema.Literals(["stacked", "split"]);
-export type DiffLayout = typeof DiffLayout.Type;
-const DEFAULT_DIFF_LAYOUT: DiffLayout = "stacked";
-
 /** `blue-orange` is the red-green colour-blind friendly palette. */
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 export type DiffColorScheme = typeof DiffColorScheme.Type;
@@ -157,10 +153,6 @@ export const ClientSettingsSchema = Schema.Struct({
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(() => DEFAULT_DIFF_COLOR_SCHEME),
   ),
-  diffFilesCollapsed: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
-  diffIgnoreWhitespace: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
-  diffLayout: DiffLayout.pipe(Schema.withDecodingDefault(() => DEFAULT_DIFF_LAYOUT)),
-  diffWordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
   favorites: makeRowTolerantArraySetting(ProviderModelRef),
   // Empty keeps the app's default code font stack.
   fontFamilyCode: TrimmedString.pipe(Schema.withDecodingDefault(() => "")),
@@ -297,7 +289,7 @@ export const CodexSettings = Schema.Struct({
   customModels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(() => [])),
   customModelDetails: makeRowTolerantArraySetting(CustomModelEntry),
   // Extra arguments appended to every `codex app-server` spawn, split like a shell command line.
-  launchArgs: TrimmedString.pipe(Schema.withDecodingDefault(() => "")),
+  launchArgs: CliArgsString.pipe(Schema.withDecodingDefault(() => "")),
 });
 export type CodexSettings = typeof CodexSettings.Type;
 

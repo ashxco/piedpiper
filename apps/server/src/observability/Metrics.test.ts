@@ -3,6 +3,7 @@ import { Deferred, Duration, Effect, Fiber, Metric } from "effect";
 import { TestClock } from "effect/testing";
 import { vi } from "vitest";
 
+import * as Metrics from "./Metrics.ts";
 import { withMetrics } from "./Metrics.ts";
 
 const hasMetricSnapshot = (
@@ -175,6 +176,25 @@ describe("withMetrics", () => {
       const state = duration?.state as { count?: number; sum?: number } | undefined;
       assert.equal(state?.count, 1);
       assert.isBelow(state?.sum ?? Number.POSITIVE_INFINITY, 60_000);
+    }),
+  );
+});
+
+describe("total counters", () => {
+  it.effect("are incremental, so OTLP exports them as monotonic sums", () =>
+    Effect.gen(function* () {
+      const counters = Object.entries(Metrics)
+        .filter(([name]) => name.endsWith("Total"))
+        .map(([, value]) => value as Metric.Counter<number>);
+      assert.isAbove(counters.length, 0);
+      for (const counter of counters) {
+        yield* Metric.update(counter, 1);
+        // An incremental counter ignores a decrement.
+        yield* Metric.update(counter, -1);
+        const state = yield* Metric.value(counter);
+        assert.isTrue(state.incremental, `${counter.id} should be incremental`);
+        assert.isAtLeast(state.count, 1);
+      }
     }),
   );
 });

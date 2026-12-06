@@ -1,7 +1,28 @@
-import { Schema } from "effect";
+import { Schema, SchemaTransformation } from "effect";
 
 export const TrimmedString = Schema.Trim;
 export const TrimmedNonEmptyString = TrimmedString.check(Schema.isNonEmpty());
+
+// The CLI tokenizer splits on ASCII whitespace only, so pasted padding such as U+00A0 would
+// become a token. A trailing backslash-escaped space stays part of the last argument.
+const trimUnescapedCliArgEdges = (launchArgs: string): string => {
+  const start = launchArgs.trimStart();
+  const trimmed = start.trimEnd();
+  return trimmed.length < start.length && trimmed.endsWith("\\")
+    ? start.slice(0, trimmed.length + 1)
+    : trimmed;
+};
+
+/** A CLI argument string trimmed at its edges, keeping a trailing escaped space. */
+export const CliArgsString = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transform({
+      decode: trimUnescapedCliArgEdges,
+      encode: trimUnescapedCliArgEdges,
+    }),
+  ),
+);
 
 export const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));

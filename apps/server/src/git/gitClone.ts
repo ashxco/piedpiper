@@ -55,6 +55,8 @@ const STAGE_PREFIXES: ReadonlyArray<readonly [RegExp, GitCloneStage]> = [
   [/^Resolving deltas/, "resolving"],
   [/^Updating files/, "checkout"],
   [/^Checking out files/, "checkout"],
+  // The Git LFS smudge phase, which downloads the large files.
+  [/^Filtering content/, "checkout"],
 ];
 
 // Linear on hostile remote output: the tail is trimmed in code (optional `\s*`/`.*?` groups backtrack

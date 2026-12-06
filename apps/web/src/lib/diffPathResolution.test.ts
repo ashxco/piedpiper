@@ -39,4 +39,16 @@ describe("resolveRepoRelativeFilePath", () => {
     );
     expect(resolveRepoRelativePathBase({ cwd: null, repoRoot: null })).toBeNull();
   });
+
+  it("keeps a literal tilde folder inside the repository", () => {
+    expect(
+      resolveRepoRelativeFilePath("~/notes.txt", { cwd: "/home/alex/repo", repoRoot: undefined }),
+    ).toBe("/home/alex/repo/~/notes.txt");
+  });
+
+  it("keeps a file name that ends like a line position", () => {
+    expect(resolveRepoRelativeFilePath("logs/run:12", { cwd: "/repo", repoRoot: "/repo" })).toBe(
+      "/repo/logs/run:12",
+    );
+  });
 });

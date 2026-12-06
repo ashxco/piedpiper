@@ -13,9 +13,15 @@ const ELEMENT_NODE = 1;
 class FakeText {
   readonly nodeType = TEXT_NODE;
   readonly childNodes: ReadonlyArray<never> = [];
+  readonly nodeName = "#text";
   parent: FakeElement | null = null;
 
   constructor(readonly textContent: string) {}
+
+  get previousSibling(): FakeElement | FakeText | null {
+    const siblings = this.parent?.childNodes ?? [];
+    return siblings[siblings.indexOf(this) - 1] ?? null;
+  }
 }
 
 class FakeElement {
@@ -38,6 +44,10 @@ class FakeElement {
 
   get localName(): string {
     return this.tagName.toLowerCase();
+  }
+
+  get nodeName(): string {
+    return this.tagName;
   }
 
   get textContent(): string {
@@ -358,6 +368,182 @@ describe("serializeRenderedMarkdownFragment", () => {
     );
   });
 
+  it("copies a hard line break as one line break", () => {
+    const container = new FakeElement("DIV").append(
+      new FakeElement("P").append(
+        new FakeText("first"),
+        new FakeElement("BR"),
+        new FakeText("\nsecond"),
+      ),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe("first\nsecond");
+  });
+
+  it.each([
+    ["Use #", String.raw`Use \#`],
+    ["Comments start with ###", String.raw`Comments start with \###`],
+    ["#", String.raw`\#`],
+  ])("keeps trailing hashes in copied headings: %s", (heading, escaped) => {
+    const container = new FakeElement("DIV").append(
+      new FakeElement("H2").append(new FakeText(heading)),
+      new FakeElement("P").append(new FakeText("Score: 5 #")),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe(
+      `## ${escaped}\n\nScore: 5 #`,
+    );
+  });
+
+  it.each([
+    ["H1", [new FakeText("one\ntwo")], "# one two"],
+    ["H2", [new FakeText("a"), new FakeElement("BR"), new FakeText("\nb")], "## a b"],
+    ["H3", [new FakeText("a"), new FakeElement("BR"), new FakeText("#")], "### a \\#"],
+  ])("keeps a multi-line %s as one copied heading", (tag, children, copied) => {
+    const heading = new FakeElement(tag).append(...children);
+
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(heading)))).toBe(
+      copied,
+    );
+  });
+
+  it("copies prose next to an empty inline code clone without stray backticks", () => {
+    const container = new FakeElement("DIV").append(
+      new FakeElement("P").append(new FakeText("before "), new FakeElement("CODE")),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe("before");
+  });
+
+  it.each([
+    ["Wow!", "Wow\\!"],
+    ["a\\!", "a\\!"],
+  ])("keeps a copied link after %j from becoming an image", (prefix, copied) => {
+    const href = "https://x.com/docs";
+    const container = new FakeElement("DIV").append(
+      new FakeElement("P").append(
+        new FakeText(prefix),
+        new FakeElement("A", [], { href }).append(new FakeText("the docs")),
+      ),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe(
+      `${copied}[the docs](${href})`,
+    );
+  });
+
+  it("copies a bare web address as shown when its destination is the normalized spelling", () => {
+    const container = new FakeElement("DIV").append(
+      new FakeElement("A", [], { href: "https://de.wikipedia.org/wiki/Stra%C3%9Fe" }).append(
+        new FakeText("https://de.wikipedia.org/wiki/Straße"),
+      ),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe(
+      "https://de.wikipedia.org/wiki/Straße",
+    );
+  });
+
+  it.each([
+    ["https://t3.codes", "https://t3.codes/"],
+    ["https://T3.CODES/docs", "https://t3.codes/docs"],
+    ["https://t3.codes:443/docs", "https://t3.codes/docs"],
+    ["https://t3.codes?q=1", "https://t3.codes/?q=1"],
+  ])("copies the bare web address %s as shown", (label, href) => {
+    const anchor = new FakeElement("A", [], { href }).append(new FakeText(label));
+
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(anchor)))).toBe(
+      label,
+    );
+  });
+
+  it.each([
+    ["https://t3.codes", "https://example.org/other"],
+    ["https://t3.codes/docs", "https://t3.codes/docs/"],
+    ["http://t3.codes", "https://t3.codes/"],
+    // GFM autolinking would trim the trailing punctuation from a bare address.
+    ["https://T3.CODES/docs.", "https://t3.codes/docs."],
+    ["https://example.com/end.", "https://example.com/end."],
+  ])("keeps the destination of the URL-shaped label %s", (label, href) => {
+    const anchor = new FakeElement("A", [], { href }).append(new FakeText(label));
+
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(anchor)))).toBe(
+      `[${label}](${href})`,
+    );
+  });
+
+  it("keeps a closing parenthesis that a URL-shaped label ends in", () => {
+    const anchor = new FakeElement("A", [], { href: "https://t3.codes/docs)" }).append(
+      new FakeText("https://T3.CODES/docs)"),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(anchor)))).toBe(
+      "[https://T3.CODES/docs)](https://t3.codes/docs\\))",
+    );
+  });
+
+  it.each(["Guide", "https://example.com/?q=&copy;"])(
+    "keeps a literal character reference in the destination of %s",
+    (label) => {
+      const container = new FakeElement("DIV").append(
+        new FakeElement("P").append(
+          new FakeText("See "),
+          new FakeElement("A", [], { href: "https://example.com/?q=&copy;&a=1" }).append(
+            new FakeText(label),
+          ),
+          new FakeText(" now"),
+        ),
+      );
+
+      expect(serializeRenderedMarkdownFragment(asNode(container))).toBe(
+        `See [${label}](https://example.com/?q=&amp;copy;&a=1) now`,
+      );
+    },
+  );
+
+  it("keeps the spaces inside a padded link label, and a link that is only spaces", () => {
+    const href = "https://example.com/";
+    const container = new FakeElement("DIV").append(
+      new FakeElement("P").append(
+        new FakeText("abc"),
+        new FakeElement("A", [], { href }).append(new FakeText(" there ")),
+        new FakeText("friend"),
+        new FakeElement("A", [], { href }).append(new FakeText(" ")),
+        new FakeText("and"),
+        new FakeElement("A", [], { href }).append(new FakeText(` ${href}`)),
+        new FakeText("now"),
+      ),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(container))).toBe(
+      `abc[ there ](${href})friend and[ ${href}](${href})now`,
+    );
+  });
+
+  it("keeps both items when copying a list that starts at the nine-digit marker limit", () => {
+    const list = new FakeElement("OL", [], { start: "999999999" }).append(
+      new FakeElement("LI").append(new FakeText("first")),
+      new FakeElement("LI").append(new FakeText("second")),
+      new FakeElement("LI", [], { value: "1000000005" }).append(new FakeText("third")),
+      new FakeElement("LI").append(new FakeText("fourth")),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(list)))).toBe(
+      "999999999. first\n999999999. second\n1000000005. third\n1000000006. fourth",
+    );
+  });
+
+  it("keeps the shown numbers when copying items past the nine-digit marker limit", () => {
+    const list = new FakeElement("OL", [], { start: "1000000000" }).append(
+      new FakeElement("LI").append(new FakeText("second")),
+      new FakeElement("LI").append(new FakeText("third")),
+    );
+
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(list)))).toBe(
+      "1000000000. second\n1000000001. third",
+    );
+  });
+
   it("keeps a bare list item that sits alongside the code block", () => {
     const container = new FakeElement("DIV").append(
       new FakeElement("UL").append(new FakeElement("LI")),
@@ -436,6 +622,63 @@ describe("copying rendered Markdown tables", () => {
 
     expect(serializeTableElementToCsv(table as unknown as Element)).toBe(
       'File,Result\n"a, b.ts","said ""ok"" twice"',
+    );
+  });
+
+  it("separates CSV line breaks and block edges, keeps formulas as TeX, and leaves out hidden elements", () => {
+    const table = renderedTable(
+      [new FakeText("Col A"), new FakeText("Col B")],
+      [
+        new FakeElement("SPAN").append(
+          new FakeText("line 1"),
+          new FakeElement("BR"),
+          new FakeText("line 2"),
+        ),
+        new FakeElement("DIV").append(
+          new FakeElement("P").append(new FakeText("para 1")),
+          new FakeElement("P").append(new FakeText("para 2")),
+        ),
+      ],
+      [
+        new FakeElement("SPAN").append(
+          new FakeElement("SPAN", ["sr-only"]).append(new FakeText("hidden")),
+          new FakeText("visible"),
+          new FakeElement("BUTTON", [], { "data-markdown-copy": "[a.ts](/repo/a.ts)" }).append(
+            new FakeText(" a.ts"),
+          ),
+        ),
+        new FakeElement("SPAN").append(
+          new FakeElement("SPAN", [], { "aria-hidden": "true" }).append(new FakeText("icon")),
+          new FakeText("a, b "),
+          new FakeElement("SPAN", [], {
+            "data-markdown-math": "inline",
+            "data-markdown-copy": "\\(x^2\\) ",
+          }).append(new FakeText("x2")),
+        ),
+      ],
+    );
+
+    expect(serializeTableElementToCsv(table as unknown as Element)).toBe(
+      'Col A,Col B\nline 1 line 2,para 1 para 2\nvisible a.ts,"a, b \\(x^2\\)"',
+    );
+  });
+
+  it("copies footer rows last, as the table draws them, when tfoot precedes tbody", () => {
+    const row = (tag: string, ...cells: string[]) =>
+      new FakeElement("TR").append(
+        ...cells.map((cell) => new FakeElement(tag).append(new FakeText(cell))),
+      );
+    const table = new FakeElement("TABLE").append(
+      new FakeElement("THEAD").append(row("TH", "Item", "Cost")),
+      new FakeElement("TFOOT").append(row("TD", "Total", "3")),
+      new FakeElement("TBODY").append(row("TD", "a", "1"), row("TD", "b", "2")),
+    );
+
+    expect(serializeTableElementToCsv(table as unknown as Element)).toBe(
+      "Item,Cost\na,1\nb,2\nTotal,3",
+    );
+    expect(serializeTableElementToMarkdown(table as unknown as Element)).toBe(
+      "| Item | Cost |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n| Total | 3 |",
     );
   });
 });

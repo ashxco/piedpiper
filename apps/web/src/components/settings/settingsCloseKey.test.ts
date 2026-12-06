@@ -7,6 +7,7 @@ const key = (overrides: Partial<KeyboardEvent> = {}) => ({
   defaultPrevented: false,
   isComposing: false,
   keyCode: 27,
+  repeat: false,
   ...overrides,
 });
 
@@ -18,6 +19,10 @@ describe("isSettingsCloseKey", () => {
   it("leaves other keys and a handled Escape alone", () => {
     expect(isSettingsCloseKey(key({ key: "Enter" }))).toBe(false);
     expect(isSettingsCloseKey(key({ defaultPrevented: true }))).toBe(false);
+  });
+
+  it("leaves a held Escape's repeats alone", () => {
+    expect(isSettingsCloseKey(key({ repeat: true }))).toBe(false);
   });
 
   it("leaves an Escape that cancels an IME composition alone", () => {

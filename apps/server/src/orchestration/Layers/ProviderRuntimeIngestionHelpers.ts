@@ -8,7 +8,10 @@ import {
 // An opening fence may sit at any indentation, since fences inside list
 // items are indented past the marker. A closing fence may be indented at most
 // three spaces more than its opener. Deeper lines are content in the block.
-const MARKDOWN_FENCE_PATTERN = /^( *)(`{3,}|~{3,})/;
+// A backtick fence's info string cannot hold a backtick, so "```npm test``` runs"
+// is inline code.
+const MARKDOWN_FENCE_PATTERN = /^([ \t]*)(`{3,}(?![^`\r\n]*`)|~{3,})/;
+const LIST_MARKER_PATTERN = /[-*+]|\d{1,9}[.)]/y;
 // CommonMark blank lines hold only spaces and tabs. Other whitespace, such as
 // a no-break space, is paragraph content.
 const BLANK_LINE_PATTERN = /^[ \t]*$/;
@@ -54,7 +57,12 @@ export interface AssistantTextScan {
   readonly text: string;
   /** Start of the partial line; every line before it has been scanned. */
   readonly lineStart: number;
-  readonly openFence: { readonly marker: string; readonly indent: number } | null;
+  readonly openFence: {
+    readonly marker: string;
+    readonly indent: number;
+    /** A fence opened on a list item line ends with the item, at a line indented less than this. */
+    readonly minIndent: number;
+  } | null;
   readonly boundary: number;
   readonly titleAwaitingContent: boolean;
 }
@@ -76,6 +84,37 @@ function trimLineEnd(text: string, start: number, end: number): string {
   return text.slice(start, end);
 }
 
+/** Skips spaces and tabs from `i`, counting columns with CommonMark's 4-column tab stops. */
+function skipIndent(line: string, i: number, col: number): { i: number; col: number } {
+  for (; i < line.length; i++) {
+    const char = line.charCodeAt(i);
+    if (char === 32) col++;
+    else if (char === 9) col += 4 - (col % 4);
+    else break;
+  }
+  return { i, col };
+}
+
+const leadingIndent = (line: string) => skipIndent(line, 0, 0).col;
+
+/** A fence opened after list markers ("- ```", "1. - ~~~"); `indent` is its content column. */
+function matchListItemFence(line: string): { marker: string; indent: number } | null {
+  let { i, col } = skipIndent(line, 0, 0);
+  let matched = false;
+  for (;;) {
+    LIST_MARKER_PATTERN.lastIndex = i;
+    const listMarker = LIST_MARKER_PATTERN.exec(line);
+    if (!listMarker) break;
+    const afterMarker = col + listMarker[0].length;
+    ({ i, col } = skipIndent(line, i + listMarker[0].length, afterMarker));
+    if (col === afterMarker || col - afterMarker > 4) return null;
+    matched = true;
+  }
+  if (!matched) return null;
+  const fence = MARKDOWN_FENCE_PATTERN.exec(line.slice(i));
+  return fence ? { marker: fence[2]!, indent: col } : null;
+}
+
 /** Scans the terminated lines of `text`, resuming after `previous` when `text` extends it. */
 export function advanceAssistantTextScan(
   previous: AssistantTextScan,
@@ -86,10 +125,27 @@ export function advanceAssistantTextScan(
     ? previous
     : EMPTY_ASSISTANT_TEXT_SCAN;
   let searchFrom = resumed ? previous.text.length : 0;
+  // The previous text ended between a CR and its LF: the LF belongs to the line already scanned.
+  if (resumed && text.charCodeAt(searchFrom - 1) === 13 && text.charCodeAt(searchFrom) === 10) {
+    if (boundary === lineStart) boundary++;
+    lineStart = ++searchFrom;
+  }
+  // A line ends at LF, CRLF or a bare CR.
+  let nextLf = text.indexOf("\n", searchFrom);
+  let nextCr = text.indexOf("\r", searchFrom);
   for (;;) {
-    const newline = text.indexOf("\n", searchFrom);
+    let newline = nextLf === -1 ? nextCr : nextCr === -1 || nextLf < nextCr ? nextLf : nextCr;
     if (newline === -1) break;
     const line = trimLineEnd(text, lineStart, newline);
+    if (text.charCodeAt(newline) === 13 && text.charCodeAt(newline + 1) === 10) newline++;
+    if (
+      openFence !== null &&
+      openFence.minIndent > 0 &&
+      line.length > 0 &&
+      leadingIndent(line) < openFence.minIndent
+    ) {
+      openFence = null;
+    }
     if (
       openFence === null &&
       lineStart > 0 &&
@@ -99,22 +155,31 @@ export function advanceAssistantTextScan(
       boundary = lineStart;
     }
     const fenceMatch = MARKDOWN_FENCE_PATTERN.exec(line);
+    const listFenceMatch = openFence === null && !fenceMatch ? matchListItemFence(line) : null;
     if (fenceMatch) {
-      const indent = fenceMatch[1]!.length;
+      const prefix = fenceMatch[1]!;
+      const indent = leadingIndent(prefix);
       const marker = fenceMatch[2]!;
       if (openFence === null) {
-        openFence = { marker, indent };
+        openFence = { marker, indent, minIndent: 0 };
         titleAwaitingContent = false;
       } else if (
         marker[0] === openFence.marker[0] &&
         marker.length >= openFence.marker.length &&
         indent <= openFence.indent + 3 &&
-        line.length === indent + marker.length
+        line.length === prefix.length + marker.length
       ) {
         // CommonMark: a closing fence carries no info string.
         openFence = null;
         boundary = newline + 1;
       }
+    } else if (listFenceMatch) {
+      openFence = {
+        marker: listFenceMatch.marker,
+        indent: listFenceMatch.indent,
+        minIndent: listFenceMatch.indent,
+      };
+      titleAwaitingContent = false;
     } else if (openFence === null && BLANK_LINE_PATTERN.test(line) && lineStart > 0) {
       if (!titleAwaitingContent) {
         boundary = newline + 1;
@@ -127,6 +192,8 @@ export function advanceAssistantTextScan(
     }
     lineStart = newline + 1;
     searchFrom = lineStart;
+    if (nextLf !== -1 && nextLf < searchFrom) nextLf = text.indexOf("\n", searchFrom);
+    if (nextCr !== -1 && nextCr < searchFrom) nextCr = text.indexOf("\r", searchFrom);
   }
   return { text, lineStart, openFence, boundary, titleAwaitingContent };
 }

@@ -13,14 +13,30 @@ const NPM_PACKAGE_EXE = `${NPM_DIR}\\node_modules\\@anthropic-ai\\claude-code\\b
 const NPM_PACKAGE_CLI = `${NPM_DIR}\\node_modules\\@anthropic-ai\\claude-code\\cli.js`;
 const ENV = { PATH: `C:\\Windows\\System32;${NPM_DIR}`, PATHEXT: ".COM;.EXE;.BAT;.CMD" };
 
-function resolveOnWindows(binaryPath: string, files: ReadonlyArray<string>) {
+function resolveOnWindows(
+  binaryPath: string,
+  files: ReadonlyArray<string>,
+  contents: Readonly<Record<string, string>> = {},
+) {
   const existing = new Set(files);
   return resolveClaudeSdkExecutablePath(binaryPath, {
     platform: "win32",
     env: ENV,
     isFile: (filePath) => existing.has(filePath),
+    readFile: (filePath) => contents[filePath],
   });
 }
+
+/** A pnpm global launcher script whose last command is `line`. */
+const pnpmLauncher = (line: string) =>
+  [
+    "@SETLOCAL",
+    "@IF NOT DEFINED NODE_PATH (",
+    '  @SET "NODE_PATH=C:\\pnpm\\global\\v11\\hash\\node_modules\\.pnpm\\node_modules"',
+    ")",
+    line,
+    "",
+  ].join("\r\n");
 
 describe("resolveClaudeSdkExecutablePath", () => {
   it("returns the configured path unchanged off Windows", () => {
@@ -68,6 +84,34 @@ describe("resolveClaudeSdkExecutablePath", () => {
     );
   });
 
+  it("follows a pnpm global launcher to the hashed package's native binary", () => {
+    const binDir = "C:\\Users\\dev\\AppData\\Local\\pnpm\\bin";
+    const shim = `${binDir}\\claude.CMD`;
+    const target =
+      "global\\v11\\7674-1a16f3bff9d-6efed413fb25d243\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe";
+    const packageExe = `C:\\Users\\dev\\AppData\\Local\\pnpm\\${target}`;
+
+    expect(
+      resolveOnWindows(shim, [shim, packageExe], {
+        [shim]: pnpmLauncher(`@"%~dp0\\..\\${target}"  %*`),
+      }),
+    ).toBe(packageExe);
+    // A launcher for some other program, a missing target and an unreadable shim stay unresolved.
+    const other =
+      "C:\\Users\\dev\\AppData\\Local\\pnpm\\global\\v11\\hash\\node_modules\\other\\bin\\other.exe";
+    expect(
+      resolveOnWindows(shim, [shim, other], {
+        [shim]: pnpmLauncher(
+          '@"%~dp0\\..\\global\\v11\\hash\\node_modules\\other\\bin\\other.exe"  %*',
+        ),
+      }),
+    ).toBe(shim);
+    expect(
+      resolveOnWindows(shim, [shim], { [shim]: pnpmLauncher(`@"%~dp0\\..\\${target}"  %*`) }),
+    ).toBe(shim);
+    expect(resolveOnWindows(shim, [shim, packageExe])).toBe(shim);
+  });
+
   it("returns the configured path when the shim has no known package entry", () => {
     expect(resolveOnWindows("claude", [`${NPM_DIR}\\claude.cmd`])).toBe("claude");
   });
@@ -79,6 +123,7 @@ describe("resolveClaudeSdkExecutablePath", () => {
       platform: "win32",
       env: ENV,
       isFile: (filePath) => filePath === shim,
+      readFile: () => undefined,
       onUnresolvedShim: (shimPath) => reported.push(shimPath),
     });
     expect(result).toBe("claude");
@@ -102,6 +147,21 @@ describe("resolveClaudeSdkExecutablePath", () => {
 });
 
 describe("buildClaudeChildEnv", () => {
+  it("drops the AppImage runtime env and its mount path entries", () => {
+    const appDir = "/tmp/.mount_PiedPiXXXX";
+    expect(
+      buildClaudeChildEnv({
+        APPIMAGE: "/home/ada/Pied-Piper.AppImage",
+        APPDIR: appDir,
+        ARGV0: "/home/ada/Pied-Piper.AppImage",
+        OWD: "/home/ada",
+        PATH: `${appDir}/usr/bin:/usr/bin`,
+        LD_LIBRARY_PATH: `${appDir}/usr/lib;/home/ada/lib`,
+        HOME: "/home/ada",
+      }),
+    ).toEqual({ PATH: "/usr/bin", LD_LIBRARY_PATH: "/home/ada/lib", HOME: "/home/ada" });
+  });
+
   it("drops the launching Claude Code session's identity vars but keeps Claude config vars", () => {
     expect(
       buildClaudeChildEnv({

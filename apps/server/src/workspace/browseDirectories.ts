@@ -48,10 +48,35 @@ function readDirectoryShared(directory: string): Promise<Dirent[]> | null {
   return read;
 }
 
+// A link to an unresponsive network share must not hold up the local folders beside it.
+const SYMLINK_TARGET_STAT_TIMEOUT = Duration.seconds(1);
+// A timed-out stat cannot be cancelled and keeps a libuv worker (4 by default) busy, so cap the
+// target stats in flight to leave most of the pool to other fs work.
+const MAX_PENDING_SYMLINK_TARGET_STATS = 2;
+let pendingSymlinkTargetStats = 0;
+
+/** Whether a symlink points to a directory; false when it dangles or too many stats are hung. */
+async function symlinkTargetsDirectory(linkPath: string): Promise<boolean> {
+  if (pendingSymlinkTargetStats >= MAX_PENDING_SYMLINK_TARGET_STATS) return false;
+  pendingSymlinkTargetStats += 1;
+  try {
+    // Following a link to a UNC path on Windows would send the user's NTLM credentials.
+    if (process.platform === "win32" && UNC_PREFIX_RE.test(await fsPromises.readlink(linkPath))) {
+      return false;
+    }
+    return (await fsPromises.stat(linkPath)).isDirectory();
+  } catch {
+    return false;
+  } finally {
+    pendingSymlinkTargetStats -= 1;
+  }
+}
+
 /**
  * Lists the directories a partly typed absolute or `~` path could continue into. Deliberately not
  * limited to known workspaces, because it is how a new project gets found. Reads only the one
- * directory named, so it never touches a permission-gated child the user hasn't navigated into.
+ * directory named, so it never touches a permission-gated child the user hasn't navigated into;
+ * a symlink there is followed with a single stat to tell whether it leads to a directory.
  */
 export const browseDirectories = Effect.fn("browseDirectories")(function* (
   rawPartialPath: string,
@@ -102,17 +127,37 @@ export const browseDirectories = Effect.fn("browseDirectories")(function* (
   // macOS Finder stores names decomposed (NFD), while typed text is composed (NFC). Raw too:
   // "De" typed so far is a prefix of decomposed "De\u0301v" but not of its composed form.
   const composedPrefix = prefix.normalize("NFC").toLowerCase();
+  const names: string[] = [];
+  const symlinkNames: string[] = [];
+  for (const dirent of dirents.value) {
+    if (
+      (!dirent.name.toLowerCase().startsWith(lowerPrefix) &&
+        !dirent.name.normalize("NFC").toLowerCase().startsWith(composedPrefix)) ||
+      (!showHidden && dirent.name.startsWith("."))
+    ) {
+      continue;
+    }
+    if (dirent.isDirectory()) names.push(dirent.name);
+    else if (dirent.isSymbolicLink()) symlinkNames.push(dirent.name);
+  }
+  if (symlinkNames.length > 0) {
+    // Links that resolve in time are kept even when the pass as a whole runs out of time.
+    yield* Effect.forEach(
+      symlinkNames,
+      (name) =>
+        Effect.promise(() => symlinkTargetsDirectory(path.join(directory, name))).pipe(
+          Effect.timeoutOption(SYMLINK_TARGET_STAT_TIMEOUT),
+          Effect.map((isDirectory) => {
+            if (Option.getOrElse(isDirectory, () => false)) names.push(name);
+          }),
+        ),
+      { concurrency: MAX_PENDING_SYMLINK_TARGET_STATS, discard: true },
+    ).pipe(Effect.timeoutOption(BROWSE_TIMEOUT));
+  }
   return {
-    entries: dirents.value
-      .filter(
-        (dirent) =>
-          dirent.isDirectory() &&
-          (dirent.name.toLowerCase().startsWith(lowerPrefix) ||
-            dirent.name.normalize("NFC").toLowerCase().startsWith(composedPrefix)) &&
-          (showHidden || !dirent.name.startsWith(".")),
-      )
-      .map((dirent) => dirent.name)
-      .toSorted((left, right) => left.localeCompare(right))
+    entries: names
+      // Numeric, so `item2` lists before `item10`.
+      .toSorted((left, right) => left.localeCompare(right, undefined, { numeric: true }))
       .slice(0, BROWSE_MAX_ENTRIES)
       .map((name) => ({ name, fullPath: path.join(directory, name) })),
   };

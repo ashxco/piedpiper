@@ -27,8 +27,6 @@ import {
   setComposerMultiModelSelections,
   useComposerMultiModelStore,
 } from "./composerMultiModelStore";
-import { useReviewCommentDraftStore } from "../../reviewCommentDraftStore";
-import type { ReviewCommentContext } from "../../reviewCommentContext";
 
 vi.mock("../ui/toast", () => ({
   toastManager: { add: vi.fn(() => "toast-id"), update: vi.fn(), close: vi.fn() },
@@ -66,18 +64,6 @@ const SETUP_SCRIPT: ProjectScript = {
   command: "bun install",
   icon: "configure",
   runOnWorktreeCreate: true,
-};
-
-const REVIEW_COMMENT: ReviewCommentContext = {
-  id: "comment-1",
-  sectionId: "section-1",
-  sectionTitle: "Uncommitted",
-  filePath: "src/a.ts",
-  startIndex: 3,
-  endIndex: 3,
-  rangeLabel: "line 3",
-  text: "needs a guard",
-  diff: "+const a = 1;",
 };
 
 const planBase = {
@@ -154,19 +140,6 @@ describe("planComposerMultiModelSend", () => {
   it("allows a provider in a warning state", () => {
     const providers = [provider("claudeAgent"), provider("codex", true, { status: "warning" })];
     expect(planComposerMultiModelSend({ ...planBase, providers }).ok).toBe(true);
-  });
-
-  it("sends review comments to every target, even with no prompt text", () => {
-    const plan = planComposerMultiModelSend({
-      ...planBase,
-      prompt: "",
-      trimmedPrompt: "",
-      reviewComments: [REVIEW_COMMENT],
-    });
-    if (!plan.ok) throw new Error(plan.error);
-    expect(plan.targets).toHaveLength(2);
-    for (const target of plan.targets) expect(target.text).toContain("needs a guard");
-    expect(plan.title).toBe(`Comment on ${REVIEW_COMMENT.filePath} ${REVIEW_COMMENT.rangeLabel}`);
   });
 
   it.each([
@@ -379,7 +352,6 @@ describe("sendComposerMultiModel", () => {
     useComposerDraftStore.getState().clearComposerContent(THREAD_ID);
     useComposerDraftStore.getState().clearDraftThread(THREAD_ID);
     useComposerMultiModelStore.setState({ selectionsByThreadId: {} });
-    useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -502,23 +474,6 @@ describe("sendComposerMultiModel", () => {
     expect(
       useComposerDraftStore.getState().draftsByThreadId[THREAD_ID]?.images[0]?.previewUrl,
     ).toBe("blob:clone");
-  });
-
-  it("clears review comments on send and returns them if a target fails", async () => {
-    useReviewCommentDraftStore.getState().addComment(THREAD_ID, REVIEW_COMMENT);
-    const deps = makeDeps({ failTurnForModel: GPT.model });
-    let commentsDuringRun: number | undefined;
-    deps.createWorktree.mockImplementationOnce(async () => {
-      commentsDuringRun =
-        useReviewCommentDraftStore.getState().commentsByThreadId[THREAD_ID]?.length ?? 0;
-      return { worktree: { branch: "b", path: "/wt/b" } };
-    });
-    await sendComposerMultiModel({ ...makeInput(deps), reviewComments: [REVIEW_COMMENT] });
-
-    expect(commentsDuringRun).toBe(0);
-    expect(useReviewCommentDraftStore.getState().commentsByThreadId[THREAD_ID]).toEqual([
-      REVIEW_COMMENT,
-    ]);
   });
 
   it("uses the toast when the draft became a thread during the send", async () => {

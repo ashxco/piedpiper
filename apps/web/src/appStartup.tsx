@@ -3,9 +3,8 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { createHashHistory, createBrowserHistory } from "@tanstack/react-router";
 
-// Bundled DM Sans (opsz+wght axes, upright and italic) replaces the Google Fonts stylesheet.
-import "@fontsource-variable/dm-sans/standard.css";
-import "@fontsource-variable/dm-sans/standard-italic.css";
+// Bundled Allo (variable weight, plus drawn obliques), so the interface font needs no network.
+import "allo-font";
 import "@xterm/xterm/css/xterm.css";
 import "./index.css";
 
@@ -14,11 +13,13 @@ import { getRouter } from "./router";
 import { APP_DISPLAY_NAME } from "./branding";
 import { isChunkReloadScheduled } from "./lib/chunkReloadGuard";
 import { isAppBooted, markAppBooted, showBootError } from "./lib/bootError";
+import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
 import { syncDocumentWindowControlsOverlayClass } from "./lib/windowControlsOverlay";
 import { resolveAuthToken } from "./rpc/authToken";
 
 export function startApp(): void {
   if (isElectron) syncDocumentWindowControlsOverlayClass();
+  guardDomAgainstPageTranslation();
 
   // Strip ?token= before the router exists; doing it during render notifies the router mid-render.
   resolveAuthToken();

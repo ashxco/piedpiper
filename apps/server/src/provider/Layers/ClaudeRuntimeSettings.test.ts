@@ -130,6 +130,37 @@ describe("Claude runtime settings", () => {
     for (const window of ["", "200000", "1000000", "NaN", "-1"])
       expect(claudeAutoCompactThreshold(window, 200_000)).toEqual({});
   });
+  it.each([
+    ["holds a line separator", "feature\u2028tools"],
+    ["ends in Unicode whitespace", "feature\u3000"],
+  ])("finds the main checkout from a worktree whose name %s", async (_name, worktreeName) => {
+    const worktree = `/repo/.claude/worktrees/${worktreeName}`;
+    const worktreeGitDir = `/repo/.git/worktrees/${worktreeName}`;
+    const files = new Map([
+      [`${worktree}/.git`, `gitdir: ${worktreeGitDir}\n`],
+      [`${worktreeGitDir}/commondir`, "../..\n"],
+      ["/repo/.claude/settings.local.json", '{"autoCompactWindow":150000}'],
+    ]);
+    const fs = FileSystem.makeNoop({
+      exists: (path) => Effect.succeed(files.has(path)),
+      readFileString: (path) => Effect.succeed(files.get(path) ?? "invalid"),
+    });
+    const settings = await Effect.runPromise(
+      readClaudeRuntimeSettings({
+        fileSystem: fs,
+        cwd: worktree,
+        configDir: "/config",
+        model: "claude-opus-4-6",
+        autoCompactWindow: "",
+        launchSettings: undefined,
+        environment: {},
+        platform: "linux",
+        homeDirectory: "/home/user",
+      }),
+    );
+    expect(settings.autoCompactWindow).toBe("150000");
+  });
+
   it("finds main-checkout local settings from a nested worktree and tolerates invalid files", async () => {
     const files = new Map([
       ["/worktrees/one/.git", "gitdir: /repo/.git/worktrees/one"],

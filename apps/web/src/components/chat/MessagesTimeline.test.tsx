@@ -9,10 +9,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { appendTerminalContextsToPrompt } from "../../lib/terminalContext";
 import { RESTART_CONTINUATION_NOTICE } from "../../lib/restartContinuation";
-import {
-  appendReviewCommentsToPrompt,
-  type ReviewCommentContext,
-} from "../../reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../../test/reviewCommentFixtures";
+import { type ReviewCommentContext } from "../../reviewCommentContext";
 import { type TimelineEntry, type WorkLogEntry } from "../../session-logic";
 
 // ChatMarkdown reads the theme store, which has no server snapshot under renderToStaticMarkup.
@@ -124,7 +122,6 @@ describe("MessagesTimeline", () => {
         turnDiffSummaryByAssistantMessageId={new Map()}
         expandedWorkGroups={{}}
         onToggleWorkGroup={() => {}}
-        onOpenTurnDiff={() => {}}
         revertTurnCountByUserMessageId={new Map()}
         onRevertUserMessage={() => {}}
         isRevertingCheckpoint={false}
@@ -169,7 +166,6 @@ describe("MessagesTimeline", () => {
         turnDiffSummaryByAssistantMessageId={new Map()}
         expandedWorkGroups={{}}
         onToggleWorkGroup={() => {}}
-        onOpenTurnDiff={() => {}}
         revertTurnCountByUserMessageId={new Map()}
         onRevertUserMessage={() => {}}
         isRevertingCheckpoint={false}
@@ -211,7 +207,6 @@ function buildTimelineProps(timelineEntries: ReadonlyArray<Record<string, unknow
     turnDiffSummaryByAssistantMessageId: new Map(),
     expandedWorkGroups: {},
     onToggleWorkGroup: () => {},
-    onOpenTurnDiff: () => {},
     revertTurnCountByUserMessageId: new Map(),
     onRevertUserMessage: () => {},
     isRevertingCheckpoint: false,
@@ -1051,6 +1046,13 @@ describe("MessagesTimeline assistant images", () => {
 
   it("still reports an empty reply with no images", () => {
     expect(renderAssistant("", [])).toContain("(empty response)");
+  });
+
+  it("reports a whitespace-only reply as empty, but not beside an image", () => {
+    expect(renderAssistant("\n  ", [])).toContain("(empty response)");
+    const markup = renderAssistant("\n  ", [image("one")]);
+    expect(markup).not.toContain("(empty response)");
+    expect(markup).not.toContain("data-thread-find-text");
   });
 });
 

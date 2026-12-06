@@ -192,6 +192,17 @@ const findGitCheckout = Effect.fn("AgentSessionScanner.findGitCheckout")(functio
   return null;
 });
 
+/**
+ * The path a `.git` file points to. Only the line ending is dropped: the path itself may hold a
+ * Unicode line separator or end in whitespace such as a no-break space.
+ */
+export function parseGitfileTarget(contents: string): string | undefined {
+  const prefix = "gitdir: ";
+  if (!contents.startsWith(prefix)) return undefined;
+  const target = contents.slice(prefix.length).replace(/[\r\n]+$/u, "");
+  return target.length > 0 ? target : undefined;
+}
+
 /** A linked worktree belongs to its main checkout, except for a bare repository, which has none. */
 const readGitIdentity = Effect.fn("AgentSessionScanner.readGitIdentity")(function* (
   checkout: GitCheckout,
@@ -200,7 +211,7 @@ const readGitIdentity = Effect.fn("AgentSessionScanner.readGitIdentity")(functio
   if (checkout.isGitDirectory) return "repository";
 
   const gitPath = path.join(checkout.directory, ".git");
-  const pointer = /^gitdir:\s*(.+)$/m.exec(yield* readGitFile(gitPath))?.[1]?.trim();
+  const pointer = parseGitfileTarget(yield* readGitFile(gitPath));
   if (!pointer) return "none";
   const gitDir = path.resolve(checkout.directory, pointer);
   if (!/[\\/]worktrees[\\/][^\\/]+[\\/]?$/.test(gitDir)) return "repository";

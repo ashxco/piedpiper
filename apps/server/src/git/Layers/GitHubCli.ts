@@ -2,7 +2,7 @@ import { Effect, Layer, Schema } from "effect";
 import { PositiveInt, TrimmedNonEmptyString } from "@piedpiper/contracts";
 
 import { runProcess } from "../../processRunner";
-import { explicitBareRepositoryEnv } from "../gitConfigEnv.ts";
+import { serverGitConfigEnv } from "../gitConfigEnv.ts";
 import { GitHubCliError } from "@piedpiper/contracts";
 import {
   GitHubCli,
@@ -173,7 +173,7 @@ const makeGitHubCli = Effect.sync(() => {
         runProcess("gh", input.args, {
           cwd: input.cwd,
           timeoutMs: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-          env: { ...process.env, ...explicitBareRepositoryEnv(process.env, process.platform) },
+          env: { ...process.env, ...serverGitConfigEnv(process.env, process.platform) },
         }),
       catch: (error) => normalizeGitHubCliError("execute", error),
     });

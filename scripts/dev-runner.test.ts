@@ -11,7 +11,9 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Layer, Logger } from "effect";
+import * as Net from "node:net";
+import { Cause, ConfigProvider, Effect, Layer, Logger } from "effect";
+import { vi } from "vitest";
 import { NetService } from "@piedpiper/shared/Net";
 
 import {
@@ -600,6 +602,69 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
     );
   });
 
+  describe("findFirstAvailableOffset with denied binds", () => {
+    it.effect.each(["EPERM", "EACCES"])(
+      "stops at the first port when binding is denied with %s",
+      (code) =>
+        Effect.gen(function* () {
+          let listenCalls = 0;
+          const spy = vi
+            .spyOn(Net.Server.prototype, "listen")
+            .mockImplementation(function (this: Net.Server) {
+              listenCalls += 1;
+              process.nextTick(() => this.emit("error", Object.assign(new Error(code), { code })));
+              return this;
+            });
+          const exit = yield* findFirstAvailableOffset({
+            startOffset: 0,
+            requireServerPort: true,
+            requireWebPort: true,
+          }).pipe(Effect.provide(NetService.layer), Effect.exit);
+          spy.mockRestore();
+
+          assert.isTrue(exit._tag === "Failure");
+          const cause = exit._tag === "Failure" ? Cause.pretty(exit.cause) : "";
+          assert.notInclude(cause, "No available dev ports");
+          assert.include(cause, code);
+          assert.include(cause, "3773");
+          assert.isBelow(listenCalls, 10);
+        }),
+    );
+
+    it.effect("still skips a port that is in use", () =>
+      Effect.gen(function* () {
+        const spy = vi.spyOn(Net.Server.prototype, "listen").mockImplementation(function (
+          this: Net.Server,
+          ...args: unknown[]
+        ) {
+          const [options] = args as [{ port?: number } | undefined];
+          const taken = options?.port === 3773;
+          process.nextTick(() =>
+            taken
+              ? this.emit("error", Object.assign(new Error("in use"), { code: "EADDRINUSE" }))
+              : this.emit("listening"),
+          );
+          return this;
+        });
+        const closeSpy = vi.spyOn(Net.Server.prototype, "close").mockImplementation(function (
+          this: Net.Server,
+          callback?: (error?: Error) => void,
+        ) {
+          callback?.();
+          return this;
+        });
+        const offset = yield* findFirstAvailableOffset({
+          startOffset: 0,
+          requireServerPort: true,
+          requireWebPort: true,
+        }).pipe(Effect.provide(NetService.layer));
+        spy.mockRestore();
+        closeSpy.mockRestore();
+        assert.equal(offset, 1);
+      }),
+    );
+  });
+
   describe("isBrowserAllowedPort", () => {
     it.each([6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697])(
       "rejects Fetch-blocked port %s",
@@ -852,6 +917,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         // Every port reads as free, so the hashed offset is what reaches the reported ports.
         const allPortsFree = Layer.succeed(NetService, {
           canListenOnHost: () => Effect.succeed(true),
+          probeListenOnHost: () => Effect.succeed(true),
           isPortAvailableOnLoopback: () => Effect.succeed(true),
           reserveLoopbackPort: () => Effect.succeed(0),
           findAvailablePort: (preferred) => Effect.succeed(preferred),

@@ -63,6 +63,7 @@ import {
   isTodoTool,
   normalizeClaudeTokenUsage,
   normalizeSupportedClaudeImageMimeType,
+  resolveClaudeImageMediaType,
   parentToolUseIdFromMessage,
   resolveClaudeResultContextWindow,
   resultOutcome,
@@ -617,6 +618,28 @@ describe("normalizeSupportedClaudeImageMimeType", () => {
     expect(normalizeSupportedClaudeImageMimeType("image/heic")).toBeNull();
     expect(normalizeSupportedClaudeImageMimeType("image/bmp")).toBeNull();
     expect(normalizeSupportedClaudeImageMimeType("image/svg+xml")).toBeNull();
+  });
+});
+
+describe("resolveClaudeImageMediaType", () => {
+  const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  it("sends an image with the media type its bytes have", () => {
+    // A PNG saved as .jpg: the API rejects it under the declared type.
+    expect(resolveClaudeImageMediaType("image/jpeg", PNG_HEADER)).toBe("image/png");
+    expect(resolveClaudeImageMediaType("image/png", Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe(
+      "image/jpeg",
+    );
+    expect(resolveClaudeImageMediaType("image/png", Buffer.from("GIF89a"))).toBe("image/gif");
+    expect(resolveClaudeImageMediaType("image/png", Buffer.from("RIFF\0\0\0\0WEBPVP8 "))).toBe(
+      "image/webp",
+    );
+  });
+
+  it("keeps the declared type when the bytes match it or are not recognized", () => {
+    expect(resolveClaudeImageMediaType("image/png", PNG_HEADER)).toBe("image/png");
+    expect(resolveClaudeImageMediaType("image/png", Buffer.from("hello"))).toBe("image/png");
+    expect(resolveClaudeImageMediaType("image/jpeg", new Uint8Array())).toBe("image/jpeg");
   });
 });
 

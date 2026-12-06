@@ -666,6 +666,8 @@ function makeManager(input?: {
   /** Makes every GitCore.statusDetails call after a successful push fail. */
   failStatusDetailsAfterPush?: boolean;
   autoPull?: Partial<DefaultBranchAutoPullShape>;
+  /** Runs before every GitCore.execute call GitManager makes. */
+  beforeGitExecute?: (args: ReadonlyArray<string>) => void;
 }) {
   const { service: gitHubCli, ghCalls } = createGitHubCliWithFakeGh(input?.ghScenario);
   const textGeneration = createTextGeneration(input?.textGeneration);
@@ -684,12 +686,14 @@ function makeManager(input?: {
   const statusDetailsCalls = input?.statusDetailsCalls;
   const statusDetailsOptions = input?.statusDetailsOptions;
   const failStatusDetailsAfterPush = input?.failStatusDetailsAfterPush === true;
+  const beforeGitExecute = input?.beforeGitExecute;
   let pushed = false;
   const gitCoreLayer =
     configReads === undefined &&
     prepareCommitContextCalls === undefined &&
     statusDetailsCalls === undefined &&
     statusDetailsOptions === undefined &&
+    beforeGitExecute === undefined &&
     !failStatusDetailsAfterPush
       ? baseGitCoreLayer
       : Layer.effect(
@@ -708,6 +712,7 @@ function makeManager(input?: {
                 if (command === "config" && flag === "--get-all" && key !== undefined) {
                   configReads?.push(key);
                 }
+                beforeGitExecute?.(executeInput.args);
                 return core.execute(executeInput);
               },
               prepareCommitContext: (cwd, filePaths, options) => {
@@ -2381,29 +2386,55 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
     }),
   );
 
-  it.effect("commits only selected files when filePaths is provided", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "a.txt"), "file a\n");
-      fs.writeFileSync(path.join(repoDir, "b.txt"), "file b\n");
+  it.effect.each([
+    { indexLockedAfterCommit: false },
+    ...(process.platform === "win32" ? [] : [{ indexLockedAfterCommit: true }]),
+  ])(
+    "commits only selected files when filePaths is provided (index locked after commit: $indexLockedAfterCommit)",
+    ({ indexLockedAfterCommit }) =>
+      Effect.gen(function* () {
+        const repoDir = yield* makeTempDir("piedpiper-git-manager-");
+        yield* initRepo(repoDir);
+        const lockPath = path.join(repoDir, ".git/index.lock");
+        if (indexLockedAfterCommit) {
+          yield* runGit(repoDir, ["config", "core.hooksPath", ".git/hooks"]);
+          fs.mkdirSync(path.join(repoDir, ".git/hooks"), { recursive: true });
+          const hookPath = path.join(repoDir, ".git/hooks/post-commit");
+          fs.writeFileSync(
+            hookPath,
+            '#!/bin/sh\n: > "$(git rev-parse --absolute-git-dir)/index.lock"\n',
+          );
+          fs.chmodSync(hookPath, 0o755);
+        }
+        fs.writeFileSync(path.join(repoDir, "a.txt"), "file a\n");
+        fs.writeFileSync(path.join(repoDir, "b.txt"), "file b\n");
 
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit",
-        filePaths: ["a.txt"],
-      });
+        const { manager } = yield* makeManager();
+        const result = yield* runStackedAction(manager, {
+          cwd: repoDir,
+          action: "commit",
+          filePaths: ["a.txt"],
+        });
 
-      expect(result.commit.status).toBe("created");
+        expect(result.commit.status).toBe("created");
+        expect(result.commit).not.toHaveProperty("indexSyncFailed");
+        expect(fs.existsSync(lockPath)).toBe(indexLockedAfterCommit);
+        if (indexLockedAfterCommit) {
+          expect(result.toast.description).toBe(
+            "Git could not update its index after the commit. Check git status before your next commit.",
+          );
+          fs.rmSync(lockPath);
+        } else {
+          expect(result.toast.description).toBe(result.commit.subject);
+        }
 
-      // b.txt should remain in the working tree
-      const statusStdout = yield* runGit(repoDir, ["status", "--porcelain"]).pipe(
-        Effect.map((r) => r.stdout),
-      );
-      expect(statusStdout).toContain("b.txt");
-      expect(statusStdout).not.toContain("a.txt");
-    }),
+        // b.txt should remain in the working tree
+        const statusStdout = yield* runGit(repoDir, ["status", "--porcelain"]).pipe(
+          Effect.map((r) => r.stdout),
+        );
+        expect(statusStdout).toContain("b.txt");
+        expect(statusStdout).not.toContain("a.txt");
+      }),
   );
 
   it.effect("leaves the user's staging untouched when commit message generation fails", () =>
@@ -3381,7 +3412,7 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
     }),
   );
 
-  it.effect("preserves the upstream of the user's own branch sharing the fork head name", () =>
+  it.effect("opens a fork PR in its own worktree when another worktree holds its head name", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("piedpiper-git-manager-");
       yield* initRepo(repoDir);
@@ -3420,13 +3451,21 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
         mode: "worktree",
       });
 
-      expect(result.worktreePath && fs.realpathSync.native(result.worktreePath)).toBe(
+      // The user's own main is unrelated work: it keeps its checkout and upstream.
+      expect(result.worktreePath).not.toBeNull();
+      const prWorktreePath = result.worktreePath ?? "";
+      expect(fs.realpathSync.native(prWorktreePath)).not.toBe(
         fs.realpathSync.native(mainWorktreePath),
       );
-      // The thread records the branch the reused worktree actually has checked out.
-      expect(result.branch).toBe("main");
-      expect(result.isOnPullRequestHead).toBe(false);
-      expect(result.checkoutChanged).toBe(false);
+      expect(result.branch).toBe("piedpiper/pr-94/main");
+      expect((yield* runGit(prWorktreePath, ["branch", "--show-current"])).stdout.trim()).toBe(
+        result.branch,
+      );
+      expect(result.isOnPullRequestHead).toBe(true);
+      expect(result.checkoutChanged).toBe(true);
+      expect((yield* runGit(mainWorktreePath, ["branch", "--show-current"])).stdout.trim()).toBe(
+        "main",
+      );
       expect((yield* runGit(repoDir, ["config", "branch.main.remote"])).stdout.trim()).toBe(
         "origin",
       );
@@ -3958,36 +3997,173 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
     }),
   );
 
-  it.effect("rejects worktree prep when the PR head branch is checked out in the main repo", () =>
+  it.effect.each([
+    {
+      name: "a branch switch",
+      start: ["switch", "main"],
+      moveTo: ["switch", "terminal-work"],
+      from: "main",
+    },
+    {
+      name: "a detached commit switch",
+      start: ["switch", "--detach", "main"],
+      moveTo: ["switch", "--detach", "terminal-work"],
+      from: "The starting commit",
+    },
+  ])("does not create a feature branch after $name moves the checkout", (scenario) =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("piedpiper-git-manager-");
+      yield* initRepo(cwd);
+      yield* runGit(cwd, ["switch", "-c", "terminal-work"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Unrelated branch commit"]);
+      yield* runGit(cwd, scenario.start);
+      fs.writeFileSync(path.join(cwd, "README.md"), "pending change\n");
+      let moved = false;
+      const { manager } = yield* makeManager({
+        // Another checkout moves HEAD while the branch name is being worked out.
+        beforeGitExecute: (args) => {
+          if (moved || args.join(" ") !== "symbolic-ref --quiet HEAD") return;
+          moved = true;
+          runGitSyncForFakeGh(cwd, scenario.moveTo);
+        },
+      });
+
+      const error = yield* runStackedAction(manager, {
+        cwd,
+        action: "commit",
+        featureBranch: true,
+        commitMessage: "Add local notes",
+      }).pipe(Effect.flip);
+
+      expect(moved).toBe(true);
+      expect(error.message).toContain(`${scenario.from} is no longer checked out at ${cwd}`);
+      expect((yield* runGit(cwd, ["branch", "--list", "feature/*"])).stdout.trim()).toBe("");
+      expect((yield* runGit(cwd, ["status", "--porcelain"])).stdout).toContain("README.md");
+    }),
+  );
+
+  it.effect("starts a feature branch from the starting branch after a later checkout switch", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("piedpiper-git-manager-");
+      yield* initRepo(cwd);
+      const mainSha = (yield* runGit(cwd, ["rev-parse", "main"])).stdout.trim();
+      yield* runGit(cwd, ["switch", "-c", "terminal-work"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Unrelated branch commit"]);
+      yield* runGit(cwd, ["switch", "main"]);
+      fs.writeFileSync(path.join(cwd, "README.md"), "pending change\n");
+      let checked = false;
+      let moved = false;
+      const { manager } = yield* makeManager({
+        // The switch lands after the checkout was verified and before the branch is created.
+        beforeGitExecute: (args) => {
+          const command = args.join(" ");
+          if (command === "symbolic-ref --quiet HEAD") checked = true;
+          if (!checked || moved || command !== "rev-parse --verify --quiet HEAD") return;
+          moved = true;
+          runGitSyncForFakeGh(cwd, ["switch", "terminal-work"]);
+        },
+      });
+
+      const result = yield* runStackedAction(manager, {
+        cwd,
+        action: "commit",
+        featureBranch: true,
+        commitMessage: "Add local notes",
+      });
+
+      expect(moved).toBe(true);
+      expect(result.branch).toEqual({ status: "created", name: "feature/add-local-notes" });
+      expect((yield* runGit(cwd, ["rev-parse", "HEAD^"])).stdout.trim()).toBe(mainSha);
+    }),
+  );
+
+  it.effect("keeps another branch's upstream when a reused PR worktree switches branches", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("piedpiper-git-manager-");
       yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/pr-root-only"]);
-
+      const remoteDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
+      yield* runGit(repoDir, ["branch", "feature/pr-switched"]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "feature/pr-switched"]);
+      yield* runGit(repoDir, ["push", "origin", "feature/pr-switched:refs/pull/91/head"]);
+      yield* runGit(repoDir, ["branch", "separate-work"]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "separate-work"]);
+      const worktreePath = path.join(repoDir, "..", `pr-switched-${path.basename(repoDir)}`);
+      yield* runGit(repoDir, ["worktree", "add", worktreePath, "feature/pr-switched"]);
+      let switched = false;
       const { manager } = yield* makeManager({
+        // The reused worktree's upstream read, after the manager found which branch it holds.
+        beforeGitExecute: (args) => {
+          if (switched || !args.join(" ").endsWith("@{upstream}^{commit}")) return;
+          switched = true;
+          runGitSyncForFakeGh(worktreePath, ["switch", "separate-work"]);
+        },
         ghScenario: {
           pullRequest: {
-            number: 79,
-            title: "Root-only PR",
-            url: "https://github.com/user/repo/pull/79",
+            number: 91,
+            title: "Switched PR worktree",
+            url: "https://github.com/user/repo/pull/91",
             baseRefName: "main",
-            headRefName: "feature/pr-root-only",
+            headRefName: "feature/pr-switched",
             state: "open",
+            headRepositoryNameWithOwner: "user/repo",
+            headRepositoryOwnerLogin: "user",
+          },
+          repositoryCloneUrls: {
+            "user/repo": { url: remoteDir, sshUrl: remoteDir },
           },
         },
       });
 
-      const errorMessage = yield* preparePullRequestThread(manager, {
-        cwd: repoDir,
-        reference: "79",
-        mode: "worktree",
-      }).pipe(
-        Effect.flip,
-        Effect.map((error) => error.message),
+      yield* Effect.exit(
+        preparePullRequestThread(manager, { cwd: repoDir, reference: "91", mode: "worktree" }),
       );
 
-      expect(errorMessage).toContain("already checked out in the main repo");
+      expect(switched).toBe(true);
+      const upstreamOf = (branch: string) =>
+        runGit(repoDir, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`]).pipe(
+          Effect.map((output) => output.stdout.trim()),
+        );
+      expect(yield* upstreamOf("separate-work")).toBe("origin/separate-work");
+      expect(yield* upstreamOf("feature/pr-switched")).toBe("origin/feature/pr-switched");
     }),
+  );
+
+  it.effect.each([{ projectDir: "." }, { projectDir: "package" }])(
+    "rejects worktree prep from $projectDir when the PR head branch is checked out in the main repo",
+    ({ projectDir }) =>
+      Effect.gen(function* () {
+        const repoDir = yield* makeTempDir("piedpiper-git-manager-");
+        yield* initRepo(repoDir);
+        const cwd = path.join(repoDir, projectDir);
+        fs.mkdirSync(cwd, { recursive: true });
+        yield* runGit(repoDir, ["checkout", "-b", "feature/pr-root-only"]);
+
+        const { manager } = yield* makeManager({
+          ghScenario: {
+            pullRequest: {
+              number: 79,
+              title: "Root-only PR",
+              url: "https://github.com/user/repo/pull/79",
+              baseRefName: "main",
+              headRefName: "feature/pr-root-only",
+              state: "open",
+            },
+          },
+        });
+
+        const errorMessage = yield* preparePullRequestThread(manager, {
+          cwd,
+          reference: "79",
+          mode: "worktree",
+        }).pipe(
+          Effect.flip,
+          Effect.map((error) => error.message),
+        );
+
+        expect(errorMessage).toContain("already checked out in the main repo");
+      }),
   );
 
   it.effect("emits ordered progress events for commit hooks", () =>

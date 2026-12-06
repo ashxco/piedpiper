@@ -9,15 +9,24 @@ export const LIVE_COMMAND_OUTPUT_FIELD = "live_output";
 /** Only the tail is displayed, so a chatty command cannot grow the store without bound. */
 export const LIVE_COMMAND_OUTPUT_MAX_CHARS = 64 * 1024;
 
-/** Appends raw output, keeping the latest text from a whole line on when the cap cuts it. */
+/**
+ * Appends raw output, keeping the latest text from a whole line on when the cap cuts it. A first
+ * line too long to drop is kept cut mid-line instead.
+ */
 export function appendLiveCommandOutput(existing: string, delta: string): string {
   const text = `${existing}${delta}`;
   if (text.length <= LIVE_COMMAND_OUTPUT_MAX_CHARS) return text;
-  const tail = text.slice(-LIVE_COMMAND_OUTPUT_MAX_CHARS);
+  const start = text.length - LIVE_COMMAND_OUTPUT_MAX_CHARS;
+  const tail = text.slice(start);
+  // The cut landed on a line start, so the first line is already whole.
+  if (text[start - 1] === "\n") return tail;
   const firstLineEnd = tail.indexOf("\n");
-  if (firstLineEnd !== -1 && firstLineEnd + 1 < tail.length) return tail.slice(firstLineEnd + 1);
+  // Drop the partial first line unless that would discard most of the tail.
+  if (firstLineEnd !== -1 && firstLineEnd < LIVE_COMMAND_OUTPUT_MAX_CHARS / 4) {
+    return tail.slice(firstLineEnd + 1);
+  }
   const first = tail.charCodeAt(0);
-  // No newline to cut at; a cut pair would render as a replacement character.
+  // No newline worth cutting at; a cut pair would render as a replacement character.
   return first >= 0xdc00 && first <= 0xdfff ? tail.slice(1) : tail;
 }
 

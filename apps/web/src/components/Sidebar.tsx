@@ -33,7 +33,7 @@ import {
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { clampIntegerSetting } from "@piedpiper/shared/serverSettings";
 import { isElectron } from "../env";
-import { cn, isLinuxPlatform, isMacPlatform, newCommandId } from "../lib/utils";
+import { isLinuxPlatform, isMacPlatform, newCommandId } from "../lib/utils";
 import { useStore } from "../store";
 import { useTerminalStateStore } from "../terminalStateStore";
 import { isThreadTitleRegenerating } from "../threadTitleRegenerationStore";
@@ -48,7 +48,6 @@ import { resolveProjectIconUpdate } from "./projectIconUpdate.logic";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useAddProjectFromPath } from "../hooks/useAddProjectFromPath";
 import { readCloneRepository, useSidebarCloneProject } from "../hooks/useSidebarCloneProject";
-import { useMacosTrafficLightInset } from "../hooks/useDesktopWindowFullscreen";
 import { useFolderDropZone } from "../hooks/useFolderDropZone";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useSidebarProjectDnd } from "../hooks/useSidebarProjectDnd";
@@ -78,7 +77,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
 } from "./ui/sidebar";
 import {
   deleteThreadsSequentially,
@@ -114,6 +112,7 @@ import {
   useThreadJumpHintVisibility,
 } from "./Sidebar.logic";
 import { readProjectFaviconPath } from "./ProjectFavicon.logic";
+import { canMarkLatestTurnUnread } from "./threadActionMenu.logic";
 import {
   effectiveSnoozed,
   partitionSnoozedThreads,
@@ -175,6 +174,10 @@ type SidebarProjectSnapshot = Project & {
 };
 
 /** Keep the previous value when the new one is structurally equal so memo chains stay stable. */
+/** The top-level destinations (New Chat, Virtual Office, Settings): quiet until hovered or current. */
+const SIDEBAR_NAV_BUTTON_CLASS =
+  "h-8 gap-2.5 rounded-[10px] pl-2.5 pr-3 py-0 text-foreground/60 transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground data-[active=true]:bg-foreground/[0.07] data-[active=true]:text-foreground";
+
 function useStableValue<T>(value: T, isEqual: (previous: T, next: T) => boolean): T {
   const [stable, setStable] = useState(value);
   if (stable !== value && !isEqual(stable, value)) {
@@ -265,7 +268,6 @@ export default function Sidebar() {
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
   const removeFromSelection = useThreadSelectionStore((s) => s.removeFromSelection);
   const setSelectionAnchor = useThreadSelectionStore((s) => s.setAnchor);
-  const macosTrafficLightInset = useMacosTrafficLightInset();
   const isLinuxDesktop = isElectron && isLinuxPlatform(navigator.platform);
   const platform = navigator.platform;
   const shouldBrowseForProjectImmediately = isElectron && !isLinuxDesktop;
@@ -567,11 +569,15 @@ export default function Sidebar() {
         return thread !== undefined && canSnoozeThread(thread);
       });
 
+      // Same rule as the single-thread menu: a stopped or unfinished turn cannot be marked unread.
+      const markUnreadIds = ids.filter((id) => canMarkLatestTurnUnread(summaries[id]?.latestTurn));
+
       const clicked = await api.contextMenu.show(
         buildMultiSelectThreadContextMenuItems({
           count,
           hasRunningThread,
           regenerableCount,
+          markUnreadCount: markUnreadIds.length,
           pinnedCount: pinnedSelectedIds.length,
           ...(canSnoozeSelection
             ? {
@@ -626,7 +632,7 @@ export default function Sidebar() {
 
       if (clicked === "mark-unread") {
         const summaries = useStore.getState().sidebarThreadsById;
-        for (const id of ids) {
+        for (const id of markUnreadIds) {
           markThreadUnread(id, summaries[id]?.latestTurn?.completedAt);
         }
         clearSelection();
@@ -1381,51 +1387,38 @@ export default function Sidebar() {
     });
   });
 
-  const wordmark = <div />;
-
   return (
     <div className="relative flex h-full w-full min-w-0 flex-col pl-1.5" {...dropHandlers}>
-      {isElectron ? (
-        <SidebarHeader
-          className={cn(
-            "drag-region h-[52px] flex-row items-center gap-2 px-4 py-0",
-            macosTrafficLightInset ? "pl-[var(--desktop-window-controls-inset,90px)]" : "pl-[52px]",
-          )}
-        >
-          {wordmark}
-        </SidebarHeader>
-      ) : (
-        <SidebarHeader className="gap-3 px-3 py-2 sm:gap-2.5 sm:px-4 sm:py-3">
-          {wordmark}
-        </SidebarHeader>
-      )}
+      {/* An empty strip that keeps the navigation clear of the sidebar toggle (and, in the
+          desktop app, the window controls); the desktop one doubles as the window drag handle. */}
+      <SidebarHeader className={isElectron ? "drag-region h-[52px] p-0" : "h-12 p-0"} />
 
-      <div className="px-1 pt-1 pb-1">
-        <SidebarMenu className="gap-0">
+      <div className="px-1.5 pt-1 pb-1">
+        <SidebarMenu className="gap-0.5">
           <SidebarMenuItem>
             <SidebarMenuButton
               size="sm"
-              className="h-8 gap-2 pl-2 pr-3 py-0"
+              className={SIDEBAR_NAV_BUTTON_CLASS}
               isActive={pathname === "/"}
               onClick={() => void navigate({ to: "/" })}
             >
-              <SquarePenIcon className="size-3.5" />
-              <span className="text-xs font-medium text-foreground/85">New Chat</span>
+              <SquarePenIcon className="size-[15px]" strokeWidth={1.75} />
+              <span className="text-[13px] font-medium tracking-[-0.005em]">New Chat</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               size="sm"
-              className="h-8 gap-2 pl-2 pr-3 py-0"
+              className={SIDEBAR_NAV_BUTTON_CLASS}
               isActive={pathname === "/virtual-office"}
               onClick={() => void navigate({ to: "/virtual-office" })}
             >
-              <BuildingIcon className="size-3.5" />
-              <span className="text-xs font-medium text-foreground/85">Virtual Office</span>
+              <BuildingIcon className="size-[15px]" strokeWidth={1.75} />
+              <span className="text-[13px] font-medium tracking-[-0.005em]">Virtual Office</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="px-1 pt-1.5">
+        <div className="pt-2">
           <SidebarThreadSearchInput
             query={searchQuery}
             onQueryChange={setSearchQuery}
@@ -1473,11 +1466,12 @@ export default function Sidebar() {
         ) : null}
       </div>
 
-      <div className="shrink-0 px-1 pt-2">
-        <SidebarSeparator className="mx-1 mb-2" />
-        <div className="mb-1.5 flex items-center justify-between pl-2 pr-2">
-          <span className="text-xs font-medium text-foreground/60">Projects</span>
-          <div className="flex items-center gap-1">
+      <div className="shrink-0 px-1.5 pt-4">
+        <div className="mb-1.5 flex items-center justify-between pl-2.5 pr-1.5">
+          <span className="text-[11px] font-semibold tracking-[0.08em] text-foreground/35 uppercase">
+            Projects
+          </span>
+          <div className="flex items-center gap-0.5 opacity-70 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100">
             <ProjectSortMenu
               projectSortOrder={appSettings.sidebarProjectSortOrder}
               threadSortOrder={appSettings.sidebarThreadSortOrder}
@@ -1496,7 +1490,7 @@ export default function Sidebar() {
                       type="button"
                       aria-label="Clone repository"
                       aria-pressed={isCloneFormOpen}
-                      className="inline-flex size-5 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
                       onClick={() => setIsCloneFormOpen((open) => !open)}
                     />
                   }
@@ -1513,7 +1507,7 @@ export default function Sidebar() {
                     type="button"
                     aria-label={shouldShowProjectPathEntry ? "Cancel add project" : "Add project"}
                     aria-pressed={shouldShowProjectPathEntry}
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
                     onClick={handleStartAddProject}
                   />
                 }
@@ -1661,17 +1655,17 @@ export default function Sidebar() {
         />
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-foreground/[0.06] px-1 pt-2 pb-3">
+      <SidebarFooter className="px-1.5 pt-2 pb-3">
         <SidebarUpdatePill update={desktopUpdate} />
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
               size="sm"
-              className="h-8 gap-2 pl-2 pr-3 py-0"
+              className={SIDEBAR_NAV_BUTTON_CLASS}
               onClick={() => void navigate({ to: "/settings" })}
             >
-              <SettingsIcon className="size-3.5" />
-              <span className="text-xs font-medium text-foreground/85">Settings</span>
+              <SettingsIcon className="size-[15px]" strokeWidth={1.75} />
+              <span className="text-[13px] font-medium tracking-[-0.005em]">Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

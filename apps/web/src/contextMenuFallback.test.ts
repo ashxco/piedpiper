@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { showContextMenuFallback } from "./contextMenuFallback";
 
-type Listener = (event: { type: string; key?: string; preventDefault: () => void }) => void;
+type Listener = (event: {
+  type: string;
+  key?: string;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+}) => void;
 
 class FakeElement {
   children: FakeElement[] = [];
@@ -15,6 +20,8 @@ class FakeElement {
   dataset: Record<string, string> = {};
   attributes: Record<string, string> = {};
   private readonly listeners = new Map<string, Listener[]>();
+  readonly captureListeners = new Set<Listener>();
+  propagationStops = 0;
 
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
@@ -40,11 +47,15 @@ class FakeElement {
     this.parent = null;
   }
 
-  addEventListener(type: string, listener: Listener) {
+  addEventListener(type: string, listener: Listener, capture?: boolean) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+    if (capture) this.captureListeners.add(listener);
   }
 
-  removeEventListener(type: string, listener: Listener) {
+  removeEventListener(type: string, listener: Listener, capture?: boolean) {
+    // Like the DOM: a capture listener is only removed by a capture removal.
+    if (this.captureListeners.has(listener) !== Boolean(capture)) return;
+    this.captureListeners.delete(listener);
     this.listeners.set(
       type,
       (this.listeners.get(type) ?? []).filter((existing) => existing !== listener),
@@ -53,7 +64,14 @@ class FakeElement {
 
   dispatch(type: string, key?: string) {
     for (const listener of this.listeners.get(type) ?? []) {
-      listener({ type, ...(key !== undefined ? { key } : {}), preventDefault: () => undefined });
+      listener({
+        type,
+        ...(key !== undefined ? { key } : {}),
+        preventDefault: () => undefined,
+        stopPropagation: () => {
+          this.propagationStops += 1;
+        },
+      });
     }
   }
 
@@ -158,5 +176,18 @@ describe("showContextMenuFallback", () => {
     documentElement.dispatch("keydown", "Escape");
     await expect(selection).resolves.toBeNull();
     expect(activeElement).toBe(opener);
+  });
+
+  it("takes Escape in the capture phase and keeps it from the layer beneath", async () => {
+    const selection = showContextMenuFallback([{ id: "rename", label: "Rename" }]);
+    expect(documentElement.captureListeners.size).toBe(1);
+
+    documentElement.dispatch("keydown", "ArrowDown");
+    expect(documentElement.propagationStops).toBe(0);
+    documentElement.dispatch("keydown", "Escape");
+
+    await expect(selection).resolves.toBeNull();
+    expect(documentElement.propagationStops).toBe(1);
+    expect(documentElement.captureListeners.size).toBe(0);
   });
 });

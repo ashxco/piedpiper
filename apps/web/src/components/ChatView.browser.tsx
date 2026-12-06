@@ -59,8 +59,6 @@ import { requestThreadMessageReveal } from "./sidebar/threadMessageReveal";
 import { useUiStateStore } from "../uiStateStore";
 import { selectThreadTerminalState, useTerminalStateStore } from "../terminalStateStore";
 import { useTerminalTabStateStore } from "../terminalTabStateStore";
-import { appendReviewCommentsToPrompt } from "../reviewCommentContext";
-import { useReviewCommentDraftStore } from "../reviewCommentDraftStore";
 import {
   readComposerMultiModelSelections,
   setComposerMultiModelSelections,
@@ -893,10 +891,6 @@ async function waitForSendButton(): Promise<HTMLButtonElement> {
   );
 }
 
-function findComposerProviderModelPicker(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>('[data-chat-provider-model-picker="true"]');
-}
-
 function findButtonByText(text: string): HTMLButtonElement | null {
   return (Array.from(document.querySelectorAll("button")).find(
     (button) => button.textContent?.trim() === text,
@@ -949,15 +943,13 @@ async function expectComposerActionsContained(): Promise<void> {
   );
 }
 
-async function waitForInteractionModeButton(
-  expectedLabel: "Agent" | "Plan",
-): Promise<HTMLButtonElement> {
+/** The composer's "+" button, whose label names the mode a message will be sent in. */
+async function waitForInteractionMode(expectedLabel: "Agent" | "Plan"): Promise<HTMLButtonElement> {
+  const label =
+    expectedLabel === "Plan" ? "Attach and settings (plan mode)" : "Attach and settings";
   return waitForElement(
-    () =>
-      Array.from(document.querySelectorAll("button")).find(
-        (button) => button.textContent?.trim() === expectedLabel,
-      ) as HTMLButtonElement | null,
-    `Unable to find ${expectedLabel} interaction mode button.`,
+    () => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`),
+    `Unable to find the composer in ${expectedLabel} mode.`,
   );
 }
 
@@ -1514,263 +1506,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
     }
   });
 
-  it("opens the project cwd for draft threads without a worktree path", async () => {
-    setDraftThreadWithoutWorktree();
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createDraftOnlySnapshot(),
-      configureFixture: (nextFixture) => {
-        nextFixture.serverConfig = {
-          ...nextFixture.serverConfig,
-          availableEditors: ["vscode"],
-        };
-      },
-    });
-
-    try {
-      await waitForServerConfigToApply();
-      const openButton = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll("button")).find(
-            (button) => button.textContent?.trim() === "Open",
-          ) as HTMLButtonElement | null,
-        "Unable to find Open button.",
-      );
-      await vi.waitFor(() => {
-        expect(openButton.disabled).toBe(false);
-      });
-      openButton.click();
-
-      await vi.waitFor(
-        () => {
-          const openRequest = wsRequests.find(
-            (request) => request._tag === WS_METHODS.shellOpenInEditor,
-          );
-          expect(openRequest).toMatchObject({
-            _tag: WS_METHODS.shellOpenInEditor,
-            cwd: "/repo/project",
-            editor: "vscode",
-          });
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("opens the project cwd with VS Code Insiders when it is the only available editor", async () => {
-    setDraftThreadWithoutWorktree();
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createDraftOnlySnapshot(),
-      configureFixture: (nextFixture) => {
-        nextFixture.serverConfig = {
-          ...nextFixture.serverConfig,
-          availableEditors: ["vscode-insiders"],
-        };
-      },
-    });
-
-    try {
-      await waitForServerConfigToApply();
-      const openButton = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll("button")).find(
-            (button) => button.textContent?.trim() === "Open",
-          ) as HTMLButtonElement | null,
-        "Unable to find Open button.",
-      );
-      await vi.waitFor(() => {
-        expect(openButton.disabled).toBe(false);
-      });
-      openButton.click();
-
-      await vi.waitFor(
-        () => {
-          const openRequest = wsRequests.find(
-            (request) => request._tag === WS_METHODS.shellOpenInEditor,
-          );
-          expect(openRequest).toMatchObject({
-            _tag: WS_METHODS.shellOpenInEditor,
-            cwd: "/repo/project",
-            editor: "vscode-insiders",
-          });
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("opens the project cwd with Trae when it is the only available editor", async () => {
-    setDraftThreadWithoutWorktree();
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createDraftOnlySnapshot(),
-      configureFixture: (nextFixture) => {
-        nextFixture.serverConfig = {
-          ...nextFixture.serverConfig,
-          availableEditors: ["trae"],
-        };
-      },
-    });
-
-    try {
-      await waitForServerConfigToApply();
-      const openButton = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll("button")).find(
-            (button) => button.textContent?.trim() === "Open",
-          ) as HTMLButtonElement | null,
-        "Unable to find Open button.",
-      );
-      await vi.waitFor(() => {
-        expect(openButton.disabled).toBe(false);
-      });
-      openButton.click();
-
-      await vi.waitFor(
-        () => {
-          const openRequest = wsRequests.find(
-            (request) => request._tag === WS_METHODS.shellOpenInEditor,
-          );
-          expect(openRequest).toMatchObject({
-            _tag: WS_METHODS.shellOpenInEditor,
-            cwd: "/repo/project",
-            editor: "trae",
-          });
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("filters the open picker menu and makes VSCodium the default without launching it", async () => {
-    setDraftThreadWithoutWorktree();
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createDraftOnlySnapshot(),
-      configureFixture: (nextFixture) => {
-        nextFixture.serverConfig = {
-          ...nextFixture.serverConfig,
-          availableEditors: ["vscode-insiders", "vscodium"],
-        };
-      },
-    });
-
-    try {
-      await waitForServerConfigToApply();
-      const menuButton = await waitForElement(
-        () => document.querySelector('button[aria-label="Choose editor"]'),
-        "Unable to find Open picker button.",
-      );
-      (menuButton as HTMLButtonElement).click();
-
-      await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll('[data-slot="menu-item"]')).find((item) =>
-            item.textContent?.includes("VS Code Insiders"),
-          ) ?? null,
-        "Unable to find VS Code Insiders menu item.",
-      );
-
-      expect(
-        Array.from(document.querySelectorAll('[data-slot="menu-item"]')).some((item) =>
-          item.textContent?.includes("Zed"),
-        ),
-      ).toBe(false);
-
-      const vscodiumItem = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll('[data-slot="menu-item"]')).find((item) =>
-            item.textContent?.includes("VSCodium"),
-          ) ?? null,
-        "Unable to find VSCodium menu item.",
-      );
-      (vscodiumItem as HTMLElement).click();
-
-      const openButton = await waitForElement(
-        () => document.querySelector<HTMLButtonElement>('button[aria-label="Open in VSCodium"]'),
-        "Unable to find the Open in VSCodium button.",
-      );
-      expect(wsRequests.some((request) => request._tag === WS_METHODS.shellOpenInEditor)).toBe(
-        false,
-      );
-      openButton.click();
-
-      await vi.waitFor(
-        () => {
-          const openRequest = wsRequests.find(
-            (request) => request._tag === WS_METHODS.shellOpenInEditor,
-          );
-          expect(openRequest).toMatchObject({
-            _tag: WS_METHODS.shellOpenInEditor,
-            cwd: "/repo/project",
-            editor: "vscodium",
-          });
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
-  it("falls back to the first installed editor when the stored favorite is unavailable", async () => {
-    localStorage.setItem("piedpiper:last-editor", JSON.stringify("vscodium"));
-    setDraftThreadWithoutWorktree();
-
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createDraftOnlySnapshot(),
-      configureFixture: (nextFixture) => {
-        nextFixture.serverConfig = {
-          ...nextFixture.serverConfig,
-          availableEditors: ["vscode-insiders"],
-        };
-      },
-    });
-
-    try {
-      await waitForServerConfigToApply();
-      const openButton = await waitForElement(
-        () =>
-          Array.from(document.querySelectorAll("button")).find(
-            (button) => button.textContent?.trim() === "Open",
-          ) as HTMLButtonElement | null,
-        "Unable to find Open button.",
-      );
-      await vi.waitFor(() => {
-        expect(openButton.disabled).toBe(false);
-      });
-      openButton.click();
-
-      await vi.waitFor(
-        () => {
-          const openRequest = wsRequests.find(
-            (request) => request._tag === WS_METHODS.shellOpenInEditor,
-          );
-          expect(openRequest).toMatchObject({
-            _tag: WS_METHODS.shellOpenInEditor,
-            cwd: "/repo/project",
-            editor: "vscode-insiders",
-          });
-        },
-        { timeout: 8_000, interval: 16 },
-      );
-    } finally {
-      await mounted.cleanup();
-    }
-  });
-
   it("runs project scripts from local draft threads at the project cwd", async () => {
     useComposerDraftStore.setState({
       draftThreadsByThreadId: {
@@ -2041,8 +1776,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
     });
 
     try {
-      const initialModeButton = await waitForInteractionModeButton("Agent");
-      expect(initialModeButton.title).toContain("enter plan mode");
+      await waitForInteractionMode("Agent");
 
       window.dispatchEvent(
         new KeyboardEvent("keydown", {
@@ -2054,7 +1788,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
       );
       await waitForLayout();
 
-      expect((await waitForInteractionModeButton("Agent")).title).toContain("enter plan mode");
+      await waitForInteractionMode("Agent");
 
       const composerEditor = await waitForComposerEditor();
       composerEditor.focus();
@@ -2069,9 +1803,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
 
       await vi.waitFor(
         async () => {
-          expect((await waitForInteractionModeButton("Plan")).title).toContain(
-            "return to agent mode",
-          );
+          await waitForInteractionMode("Plan");
         },
         { timeout: 8_000, interval: 16 },
       );
@@ -2087,7 +1819,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
 
       await vi.waitFor(
         async () => {
-          expect((await waitForInteractionModeButton("Agent")).title).toContain("enter plan mode");
+          await waitForInteractionMode("Agent");
         },
         { timeout: 8_000, interval: 16 },
       );
@@ -3064,17 +2796,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
 
     try {
       await collapseSidebar();
-      const footer = await waitForElement(
-        () => document.querySelector<HTMLElement>('[data-chat-composer-footer="true"]'),
-        "Unable to find composer footer.",
-      );
-      const initialModelPicker = await waitForElement(
-        findComposerProviderModelPicker,
-        "Unable to find provider model picker.",
-      );
-      const initialModelPickerOffset =
-        initialModelPicker.getBoundingClientRect().left - footer.getBoundingClientRect().left;
-
       await waitForButtonByText("Implement");
       await waitForElement(
         () =>
@@ -3099,17 +2820,8 @@ describe("ChatView timeline estimator parity (full app)", () => {
         () => {
           const implementRect = implementButton.getBoundingClientRect();
           const implementActionsRect = implementActionsButton.getBoundingClientRect();
-          const compactModelPicker = findComposerProviderModelPicker();
-          expect(compactModelPicker).toBeTruthy();
-
-          const compactModelPickerOffset =
-            compactModelPicker!.getBoundingClientRect().left - footer.getBoundingClientRect().left;
-
           expect(Math.abs(implementRect.right - implementActionsRect.left)).toBeLessThanOrEqual(1);
           expect(Math.abs(implementRect.top - implementActionsRect.top)).toBeLessThanOrEqual(1);
-          expect(Math.abs(compactModelPickerOffset - initialModelPickerOffset)).toBeLessThanOrEqual(
-            1,
-          );
         },
         { timeout: 8_000, interval: 16 },
       );
@@ -3931,15 +3643,15 @@ describe("ChatView timeline estimator parity (full app)", () => {
       await userEvent.keyboard("{Tab}");
       await expectComposerPrompt("1. one\n   1. two");
       await waitForLayout();
-      await waitForInteractionModeButton("Agent");
+      await waitForInteractionMode("Agent");
 
       await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
       await expectComposerPrompt("1. one\n2. two");
       await waitForLayout();
-      await waitForInteractionModeButton("Agent");
+      await waitForInteractionMode("Agent");
 
       await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-      await waitForInteractionModeButton("Plan");
+      await waitForInteractionMode("Plan");
       await expectComposerPrompt("1. one\n2. two");
     } finally {
       await mounted.cleanup();
@@ -3958,7 +3670,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
     try {
       await typeComposerPrompt("  plain");
       await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-      await waitForInteractionModeButton("Plan");
+      await waitForInteractionMode("Plan");
       await expectComposerPrompt("  plain");
     } finally {
       await mounted.cleanup();
@@ -4673,12 +4385,12 @@ describe("ChatView timeline estimator parity (full app)", () => {
           expect(readDraftImages().map((file) => file.name)).toEqual(["notes.txt"]),
         );
         await typeComposerPrompt("Review these notes");
-        await page.getByRole("button", { name: "Stashed prompts" }).click();
+        await page.getByRole("button", { name: "Attach and settings" }).click();
         await page.getByRole("menuitem", { name: "Stash prompt", exact: true }).click();
         await expectComposerPrompt("");
         expect(readDraftImages()).toEqual([]);
         expect(usePromptStashStore.getState().entries[0]?.freshContext).toBe(true);
-        await page.getByRole("button", { name: "Stashed prompts" }).click();
+        await page.getByRole("button", { name: "Attach and settings" }).click();
         await page.getByRole("menuitem", { name: "Review these notes", exact: true }).click();
         await expectComposerPrompt("Review these notes");
         expect(await readDraftImages()[0]?.file.text()).toBe("example text\n");
@@ -5009,54 +4721,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
       }
     });
 
-    it("puts a comment-only message's review comments back as draft chips", async () => {
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createRevertableSnapshot(
-          appendReviewCommentsToPrompt("", [
-            {
-              id: "comment-reverted",
-              sectionId: "uncommitted",
-              sectionTitle: "Uncommitted",
-              filePath: "src/app.ts",
-              startIndex: 0,
-              endIndex: 1,
-              rangeLabel: "L1",
-              text: "rename this variable",
-              diff: "+const a = 1;",
-            },
-          ]),
-        ),
-        resolveRpc: acceptCommands,
-      });
-
-      try {
-        await waitForComposerEditor();
-        await confirmRevert();
-        sendOrchestrationDomainEvent({
-          ...baseEvent(fixture.snapshot.snapshotSequence + 1),
-          type: "thread.reverted",
-          payload: { threadId: THREAD_ID, turnCount: 1 },
-        });
-        await vi.waitFor(
-          () =>
-            expect(
-              useReviewCommentDraftStore
-                .getState()
-                .commentsByThreadId[THREAD_ID]?.map((comment) => comment.text),
-            ).toEqual(["rename this variable"]),
-          { timeout: 8_000, interval: 16 },
-        );
-        await expect
-          .element(page.getByRole("button", { name: "Remove comment on src/app.ts L1" }))
-          .toBeVisible();
-        expect(readDraft()?.prompt ?? "").toBe("");
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
-        await mounted.cleanup();
-      }
-    });
-
     it("leaves the draft alone when the revert fails", async () => {
       const mounted = await mountChatView({
         viewport: DEFAULT_VIEWPORT,
@@ -5353,42 +5017,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
         await waitForLayout();
         expect(hasTurnStartRequest()).toBe(false);
       } finally {
-        await mounted.cleanup();
-      }
-    });
-
-    it("does not send /compact while only review comments are drafted", async () => {
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, {
-        id: "comment-compact-blocked",
-        sectionId: "uncommitted",
-        sectionTitle: "Uncommitted",
-        filePath: "src/app.ts",
-        startIndex: 0,
-        endIndex: 1,
-        rangeLabel: "L1",
-        text: "rename this variable",
-        diff: "+const a = 1;",
-      });
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotForTargetUser({
-          targetMessageId: "msg-user-compact-comment" as MessageId,
-          targetText: "compact comment target",
-        }),
-        resolveRpc: (body) =>
-          body._tag === ORCHESTRATION_WS_METHODS.dispatchCommand ? { sequence: 1 } : undefined,
-      });
-
-      try {
-        await typeComposerPrompt("/comp");
-        await waitForComposerMenuItem("slash:compact");
-        await userEvent.keyboard("{Enter}");
-        await expectComposerPrompt("");
-        await waitForLayout();
-        expect(hasTurnStartRequest()).toBe(false);
-        expect(useReviewCommentDraftStore.getState().commentsByThreadId[THREAD_ID]).toHaveLength(1);
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
         await mounted.cleanup();
       }
     });
@@ -5924,37 +5552,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
       await mounted.cleanup();
     }
   });
-  it("leaves the find shortcut to a diff that has its own find", async () => {
-    const mounted = await mountChatView({
-      viewport: DEFAULT_VIEWPORT,
-      snapshot: createSnapshotForTargetUser({
-        targetMessageId: "msg-user-diff-find" as MessageId,
-        targetText: "diff find target",
-      }),
-      configureFixture: (nextFixture) => {
-        nextFixture.serverConfig = {
-          ...nextFixture.serverConfig,
-          keybindings: [{ command: "chat.find", shortcut: terminalTestShortcut("f") }],
-        };
-      },
-    });
-    const diffScope = document.createElement("div");
-    diffScope.setAttribute("data-diff-find-scope", "");
-    document.body.append(diffScope);
-
-    try {
-      await waitForServerConfigToApply();
-      await waitForComposerEditor();
-      const event = modShortcutEvent("f");
-      diffScope.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(false);
-      expect(useThreadFindStore.getState().openThreadId).toBeNull();
-    } finally {
-      diffScope.remove();
-      closeThreadFind();
-      await mounted.cleanup();
-    }
-  });
 
   it("marks the column the terminal drawer measures its height cap against", async () => {
     const mounted = await mountChatView({
@@ -6112,37 +5709,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
         await mounted.setContainerSize({ width: 560, height: DEFAULT_VIEWPORT.height });
         await expectComposerActionsContained();
         await vi.waitFor(expectFooterControlsClearOfActions, { timeout: 8_000, interval: 16 });
-      } finally {
-        await mounted.cleanup();
-      }
-    });
-
-    it("only offers the overflow menu for the plan follow-up when a block is hidden", async () => {
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotWithPlanFollowUpPrompt(),
-      });
-
-      try {
-        await collapseSidebar();
-        await mounted.setContainerSize({ width: 560, height: DEFAULT_VIEWPORT.height });
-        await expectComposerActionsContained();
-        await vi.waitFor(
-          () => {
-            const trigger = document.querySelector<HTMLElement>(
-              '[aria-label="More composer controls"]',
-            );
-            const triggerVisible =
-              trigger !== null &&
-              getComputedStyle(trigger).visibility !== "hidden" &&
-              trigger.getBoundingClientRect().width > 0;
-            const hasInertBlock =
-              document.querySelector("[data-composer-footer-block][inert]") !== null;
-            expect(triggerVisible).toBe(hasInertBlock);
-            expectFooterControlsClearOfActions();
-          },
-          { timeout: 8_000, interval: 16 },
-        );
       } finally {
         await mounted.cleanup();
       }
@@ -7422,187 +6988,6 @@ describe("ChatView timeline estimator parity (full app)", () => {
         await expectComposerPrompt(PROMPT);
         expect(dispatches()).toEqual([]);
       } finally {
-        await mounted.cleanup();
-      }
-    });
-  });
-
-  describe("review comments in the composer", () => {
-    const reviewComment = {
-      id: "comment-browser-1",
-      sectionId: "uncommitted",
-      sectionTitle: "Uncommitted",
-      filePath: "src/app.ts",
-      startIndex: 0,
-      endIndex: 1,
-      rangeLabel: "L1",
-      text: "rename this variable",
-      diff: "+const a = 1;",
-    };
-
-    function turnStartText(): string | undefined {
-      const request = wsRequests.find(
-        (entry) =>
-          entry._tag === ORCHESTRATION_WS_METHODS.dispatchCommand &&
-          entry.type === "thread.turn.start",
-      ) as { message?: { text?: string } } | undefined;
-      return request?.message?.text;
-    }
-
-    async function sendAndReadText(): Promise<string> {
-      const sendButton = await waitForSendButton();
-      await vi.waitFor(() => expect(sendButton.disabled).toBe(false), {
-        timeout: 8_000,
-        interval: 16,
-      });
-      sendButton.click();
-      await vi.waitFor(() => expect(turnStartText()).toBeDefined(), {
-        timeout: 8_000,
-        interval: 16,
-      });
-      return turnStartText()!;
-    }
-
-    it("removes a comment through its chip, leaving nothing to send", async () => {
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, reviewComment);
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotForTargetUser({
-          targetMessageId: "msg-user-comment-chip" as MessageId,
-          targetText: "comment chip",
-        }),
-      });
-
-      try {
-        const chipLabel = page.getByText("src/app.ts L1", { exact: true });
-        await expect.element(chipLabel).toBeVisible();
-
-        await page.getByRole("button", { name: "Remove comment on src/app.ts L1" }).click();
-
-        await vi.waitFor(
-          () => {
-            expect(
-              useReviewCommentDraftStore.getState().commentsByThreadId[THREAD_ID],
-            ).toBeUndefined();
-          },
-          { timeout: 8_000, interval: 16 },
-        );
-        await expect.element(chipLabel).not.toBeInTheDocument();
-        // The send button stays enabled on an empty composer, so the send itself must do nothing.
-        (await waitForSendButton()).click();
-        await waitForLayout();
-        expect(turnStartText()).toBeUndefined();
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
-        await mounted.cleanup();
-      }
-    });
-
-    it("sends a comment-only message and clears the comment", async () => {
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, reviewComment);
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotForTargetUser({
-          targetMessageId: "msg-user-comment-only" as MessageId,
-          targetText: "comment only",
-        }),
-        resolveRpc: (body) =>
-          body._tag === ORCHESTRATION_WS_METHODS.dispatchCommand ? { sequence: 1 } : undefined,
-      });
-
-      try {
-        const text = await sendAndReadText();
-        expect(text).toContain("<review_comment");
-        expect(text).toContain("rename this variable");
-        expect(useReviewCommentDraftStore.getState().commentsByThreadId[THREAD_ID]).toBeUndefined();
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
-        await mounted.cleanup();
-      }
-    });
-
-    it("sends a comment on a plan follow-up as a refinement, staying in plan mode", async () => {
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, reviewComment);
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotWithPlanFollowUpPrompt(),
-        resolveRpc: (body) =>
-          body._tag === ORCHESTRATION_WS_METHODS.dispatchCommand ? { sequence: 1 } : undefined,
-      });
-
-      try {
-        const refine = await waitForButtonByText("Refine");
-        await vi.waitFor(() => expect(refine.disabled).toBe(false), {
-          timeout: 8_000,
-          interval: 16,
-        });
-        refine.click();
-        await vi.waitFor(() => expect(turnStartText()).toBeDefined(), {
-          timeout: 8_000,
-          interval: 16,
-        });
-        const request = wsRequests.find(
-          (entry) =>
-            entry._tag === ORCHESTRATION_WS_METHODS.dispatchCommand &&
-            entry.type === "thread.turn.start",
-        ) as { interactionMode?: string; message?: { text?: string } } | undefined;
-        expect(request?.interactionMode).toBe("plan");
-        expect(request?.message?.text).toContain("<review_comment");
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
-        await mounted.cleanup();
-      }
-    });
-
-    it("puts the comment back when the send fails", async () => {
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, reviewComment);
-      // The default answer to a dispatch is not a valid receipt, so the send fails.
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotForTargetUser({
-          targetMessageId: "msg-user-comment-restore" as MessageId,
-          targetText: "comment restore",
-        }),
-      });
-
-      try {
-        await sendAndReadText();
-        await vi.waitFor(
-          () => {
-            expect(
-              useReviewCommentDraftStore
-                .getState()
-                .commentsByThreadId[THREAD_ID]?.map((comment) => comment.id),
-            ).toEqual([reviewComment.id]);
-          },
-          { timeout: 8_000, interval: 16 },
-        );
-        await waitForLayout();
-        expect(useReviewCommentDraftStore.getState().commentsByThreadId[THREAD_ID]).toHaveLength(1);
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
-        await mounted.cleanup();
-      }
-    });
-
-    it("does not treat a message carrying comments as a slash command", async () => {
-      useReviewCommentDraftStore.getState().addComment(THREAD_ID, reviewComment);
-      const mounted = await mountChatView({
-        viewport: DEFAULT_VIEWPORT,
-        snapshot: createSnapshotForTargetUser({
-          targetMessageId: "msg-user-comment-slash" as MessageId,
-          targetText: "comment slash",
-        }),
-      });
-
-      try {
-        await page.getByTestId("composer-editor").fill("/plan");
-        await waitForLayout();
-        const text = await sendAndReadText();
-        expect(text.startsWith("/plan")).toBe(true);
-        expect(text).toContain("<review_comment");
-      } finally {
-        useReviewCommentDraftStore.getState().clearComments(THREAD_ID);
         await mounted.cleanup();
       }
     });

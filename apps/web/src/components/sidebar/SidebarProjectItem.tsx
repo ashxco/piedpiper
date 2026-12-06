@@ -51,7 +51,7 @@ import {
 import { SidebarThreadRow } from "./SidebarThreadRow";
 import type { SortableProjectHandleProps } from "./SortableProjectItem";
 import { ThreadStatusLabel } from "./ThreadStatusLabel";
-import { UnicodeSpinner } from "./UnicodeSpinner";
+import { WorkingMark } from "../WorkingMark";
 
 type ProjectStatus = NonNullable<ReturnType<typeof resolveThreadStatusPill>>;
 
@@ -331,7 +331,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
         <SidebarMenuButton
           ref={isManualProjectSorting ? dragHandleProps?.setActivatorNodeRef : undefined}
           size="sm"
-          className={`h-8 gap-2 pl-2 pr-16! py-0 text-left hover:bg-foreground/5 group-hover/project-header:bg-foreground/5 group-hover/project-header:text-sidebar-accent-foreground ${
+          className={`h-8 gap-2.5 rounded-[10px] pl-2.5 pr-16! py-0 text-left hover:bg-foreground/5 group-hover/project-header:bg-foreground/5 group-hover/project-header:text-sidebar-accent-foreground ${
             isManualProjectSorting ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
           }`}
           {...(isManualProjectSorting && dragHandleProps ? dragHandleProps.attributes : {})}
@@ -382,7 +382,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <span className="flex-1 truncate text-xs font-medium text-foreground/50">
+            <span className="flex-1 truncate text-[13px] font-medium tracking-[-0.005em] text-foreground/70">
               {project.name}
             </span>
           )}
@@ -397,7 +397,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
             className={`pointer-events-none absolute top-1/2 right-3 inline-flex size-3 -translate-y-1/2 items-center justify-center group-hover/project-header:hidden ${projectStatus.colorClass}`}
           >
             {projectStatus.pulse ? (
-              <UnicodeSpinner colorClass="bg-foreground" />
+              <WorkingMark seedKey={project.id} className="text-foreground" />
             ) : (
               <span className={`size-[5px] rounded-full ${projectStatus.dotClass}`} />
             )}

@@ -39,7 +39,7 @@ export const ProjectSortMenu = memo(function ProjectSortMenu({
           render={
             <MenuTrigger
               aria-label="Sort projects and threads"
-              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
             />
           }
         >

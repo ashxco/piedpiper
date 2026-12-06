@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MessageId } from "@piedpiper/contracts";
 
-import { appendReviewCommentsToPrompt } from "~/reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../../test/reviewCommentFixtures";
 import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   deriveTimelineMinimapItems,
@@ -12,6 +12,8 @@ import {
   resolveTimelineMinimapHeightStyle,
   resolveTimelineMinimapHighlightedIndices,
   resolveTimelineMinimapIndexFromPointer,
+  resolveTimelineMinimapMarkCount,
+  resolveTimelineMinimapMarkIndex,
   resolveTimelineMinimapNavigationIndex,
   resolveTimelineMinimapNeighborIndices,
   resolveTimelineMinimapPreview,
@@ -234,6 +236,22 @@ describe("resolveTimelineMinimapPreview", () => {
   });
 });
 
+describe("footnotes in previews", () => {
+  it("leaves footnote markers and the footnote list out of the preview", () => {
+    const preview = resolveTimelineMinimapPreview({
+      id: "turn-1",
+      rowIndex: 0,
+      userText: "",
+      assistantText: "Checked the cache first[^1] and it was stale.\n\n[^1]: Redis TTL is 60s.",
+    });
+    expect(preview.assistantText).toBe("Checked the cache first and it was stale.");
+  });
+
+  it("keeps a negated character class inside a code span", () => {
+    expect(markdownToPlainTextPreview("Match `[^a-z]+` here[^note].")).toBe("Match [^a-z]+ here.");
+  });
+});
+
 describe("resolveTimelineMinimapPreview for user text", () => {
   const userPreview = (userText: string) =>
     resolveTimelineMinimapPreview({ id: "u1", rowIndex: 0, userText, assistantText: null })
@@ -261,6 +279,24 @@ describe("minimap geometry", () => {
     expect(resolveTimelineMinimapTopPercent(9, 5)).toBe(100);
     expect(resolveTimelineMinimapTopPercent(0, 1)).toBe(0);
     expect(resolveTimelineMinimapHeightStyle(5)).toBe("min(32px, calc(100% - 6rem))");
+  });
+
+  it("draws one tick per item until the rail is too short to keep them apart", () => {
+    expect(resolveTimelineMinimapMarkCount(5, 32)).toBe(5);
+    expect(resolveTimelineMinimapMarkCount(500, 0)).toBe(500);
+    expect(resolveTimelineMinimapMarkCount(500, 400)).toBe(81);
+    expect(resolveTimelineMinimapMarkCount(500, 3)).toBe(2);
+  });
+
+  it("groups neighbouring items onto the nearest tick, in order and without gaps", () => {
+    expect(resolveTimelineMinimapMarkIndex(3, 5, 5)).toBe(3);
+    const marks = Array.from({ length: 500 }, (_, index) =>
+      resolveTimelineMinimapMarkIndex(index, 500, 81),
+    );
+    expect(marks[0]).toBe(0);
+    expect(marks.at(-1)).toBe(80);
+    expect(new Set(marks).size).toBe(81);
+    expect(marks.every((mark, index) => index === 0 || mark >= marks[index - 1]!)).toBe(true);
   });
 
   it("maps the pointer to the nearest tick and clamps outside the rail", () => {

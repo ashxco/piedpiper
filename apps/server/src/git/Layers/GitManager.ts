@@ -65,6 +65,8 @@ import {
 import type { GitManagerServiceError } from "@piedpiper/contracts";
 
 const COMMIT_TIMEOUT_MS = 10 * 60_000;
+const COMMIT_INDEX_SYNC_FAILED_DESCRIPTION =
+  "Git could not update its index after the commit. Check git status before your next commit.";
 const STATUS_RESULT_CACHE_TTL = Duration.seconds(1);
 const STATUS_RESULT_CACHE_CAPACITY = 2_048;
 // Passive reads cache apart from normal ones: their ahead/behind counts may rest on an older fetch.
@@ -1120,11 +1122,16 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
             },
           }
         : null;
-    const { commitSha } = yield* gitCore.commit(cwd, suggestion.subject, suggestion.body, {
-      timeoutMs: COMMIT_TIMEOUT_MS,
-      ...(commitProgress ? { progress: commitProgress } : {}),
-      stage: filePaths ? { filePaths } : {},
-    });
+    const { commitSha, indexSyncFailed = false } = yield* gitCore.commit(
+      cwd,
+      suggestion.subject,
+      suggestion.body,
+      {
+        timeoutMs: COMMIT_TIMEOUT_MS,
+        ...(commitProgress ? { progress: commitProgress } : {}),
+        stage: filePaths ? { filePaths } : {},
+      },
+    );
     if (currentHookName !== null) {
       yield* emit({
         kind: "hook_finished",
@@ -1138,6 +1145,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
       status: "created" as const,
       commitSha,
       subject: suggestion.subject,
+      indexSyncFailed,
     };
   });
 
@@ -1239,9 +1247,6 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
   )(function* (input) {
     return yield* Effect.gen(function* () {
       const normalizedReference = normalizePullRequestReference(input.reference);
-      const rootWorktreePath = yield* Effect.tryPromise(() =>
-        canonicalizeExistingPath(input.cwd),
-      ).pipe(Effect.catch(() => Effect.succeed(input.cwd)));
       const pullRequestSummary = yield* gitHubCli.getPullRequest({
         cwd: input.cwd,
         reference: normalizedReference,
@@ -1276,19 +1281,25 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         };
       }
 
-      const ensureExistingWorktreeUpstream = Effect.fn("ensureExistingWorktreeUpstream")(function* (
-        worktreePath: string,
-      ) {
-        const details = yield* gitCore.statusDetails(worktreePath);
-        yield* configurePullRequestHeadUpstream(
-          worktreePath,
-          {
-            ...pullRequest,
-            ...toPullRequestHeadRemoteInfo(pullRequestSummary),
-          },
-          details.branch ?? pullRequest.headBranch,
+      // Branch worktree paths name the checkout root, which sits above a nested project's cwd.
+      // Comparing against cwd would let the shared checkout pass as another worktree.
+      const rootWorktreePath = yield* gitCore
+        .execute({
+          operation: "GitManager.preparePullRequestThread.worktreeRoot",
+          cwd: input.cwd,
+          args: ["rev-parse", "--show-toplevel"],
+          timeoutMs: 5_000,
+        })
+        .pipe(
+          Effect.flatMap((result) =>
+            Effect.tryPromise(() => canonicalizeExistingPath(result.stdout.replace(/\n$/, ""))),
+          ),
+          Effect.catch(() =>
+            Effect.tryPromise(() => canonicalizeExistingPath(input.cwd)).pipe(
+              Effect.catch(() => Effect.succeed(input.cwd)),
+            ),
+          ),
         );
-      });
 
       const pullRequestWithRemoteInfo = {
         ...pullRequest,
@@ -1389,33 +1400,20 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         return { moved: false, onTarget: headCommit === pullRequestSummary.headRefOid };
       });
 
-      // findLocalHeadBranch also accepts a branch sharing only the head's bare name (a fork PR from
-      // "main" matches the user's own main); that checkout is left entirely alone and is reported
-      // by its own name so the thread's branch matches the worktree's HEAD.
       const reuseExistingWorktree = Effect.fn("reuseExistingWorktree")(function* (
         worktreePath: string,
-        checkedOutBranch: string,
       ) {
-        if (checkedOutBranch !== localPullRequestBranch) {
-          yield* Effect.logInfo("Reusing a worktree that is not on the pull request head", {
-            pullRequest: pullRequest.number,
-            branch: checkedOutBranch,
-          });
-          return {
-            pullRequest,
-            branch: checkedOutBranch,
-            worktreePath,
-            isOnPullRequestHead: false,
-            checkoutChanged: false,
-          };
-        }
-
         // Read before the upstream is reconfigured below, which can point it at another ref.
         const publishedHeadCommit = yield* resolvePublishedHeadCommit(
           gitCore.execute,
           worktreePath,
         ).pipe(Effect.orElseSucceed(() => null));
-        yield* ensureExistingWorktreeUpstream(worktreePath);
+        // Name the branch found for this worktree; its checkout can switch to another branch meanwhile.
+        yield* configurePullRequestHeadUpstream(
+          worktreePath,
+          pullRequestWithRemoteInfo,
+          localPullRequestBranch,
+        );
 
         const refreshed = yield* refreshReusedWorktree(worktreePath, publishedHeadCommit).pipe(
           Effect.catch((error) =>
@@ -1433,35 +1431,30 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         }
         return {
           pullRequest,
-          branch: checkedOutBranch,
+          branch: localPullRequestBranch,
           worktreePath,
           isOnPullRequestHead: refreshed.onTarget,
           checkoutChanged: refreshed.moved,
         };
       });
 
-      // Query each name and follow every page: the default page holds only the first 100 matches.
+      // Only the pull request's own local branch: a branch sharing just the head's bare name (a
+      // fork PR from "main" and the user's own main) is unrelated work. Follow every page, since
+      // the default page holds only the first 100 matches.
       const findLocalHeadBranch = Effect.fn("findLocalHeadBranch")(function* (cwd: string) {
-        for (const name of new Set([localPullRequestBranch, pullRequest.headBranch])) {
-          let cursor: number | undefined;
-          do {
-            const result = yield* gitCore.listBranches({
-              cwd,
-              query: name,
-              ...(cursor === undefined ? {} : { cursor }),
-            });
-            for (const branch of result.branches) {
-              if (branch.isRemote || branch.name !== name) continue;
-              if (name === localPullRequestBranch) return branch;
-              if (branch.worktreePath === null) continue;
-              const canonPath = yield* Effect.tryPromise(() =>
-                canonicalizeExistingPath(branch.worktreePath!),
-              ).pipe(Effect.catch(() => Effect.succeed(branch.worktreePath!)));
-              if (canonPath !== rootWorktreePath) return branch;
-            }
-            cursor = result.nextCursor ?? undefined;
-          } while (cursor !== undefined);
-        }
+        let cursor: number | undefined;
+        do {
+          const result = yield* gitCore.listBranches({
+            cwd,
+            query: localPullRequestBranch,
+            ...(cursor === undefined ? {} : { cursor }),
+          });
+          const branch = result.branches.find(
+            (candidate) => !candidate.isRemote && candidate.name === localPullRequestBranch,
+          );
+          if (branch) return branch;
+          cursor = result.nextCursor ?? undefined;
+        } while (cursor !== undefined);
         return null;
       });
 
@@ -1475,10 +1468,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         existingBranchBeforeFetch?.worktreePath &&
         existingBranchBeforeFetchPath !== rootWorktreePath
       ) {
-        return yield* reuseExistingWorktree(
-          existingBranchBeforeFetch.worktreePath,
-          existingBranchBeforeFetch.name,
-        );
+        return yield* reuseExistingWorktree(existingBranchBeforeFetch.worktreePath);
       }
       if (existingBranchBeforeFetchPath === rootWorktreePath) {
         return yield* gitManagerError(
@@ -1495,10 +1485,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
           branch: existingBranchBeforeFetch.name,
           path: null,
         });
-        const reused = yield* reuseExistingWorktree(
-          worktree.worktree.path,
-          worktree.worktree.branch,
-        );
+        const reused = yield* reuseExistingWorktree(worktree.worktree.path);
         return { ...reused, checkoutChanged: true };
       }
 
@@ -1518,10 +1505,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         existingBranchAfterFetch?.worktreePath &&
         existingBranchAfterFetchPath !== rootWorktreePath
       ) {
-        return yield* reuseExistingWorktree(
-          existingBranchAfterFetch.worktreePath,
-          existingBranchAfterFetch.name,
-        );
+        return yield* reuseExistingWorktree(existingBranchAfterFetch.worktreePath);
       }
       if (existingBranchAfterFetchPath === rootWorktreePath) {
         return yield* gitManagerError(
@@ -1535,7 +1519,11 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         branch: localPullRequestBranch,
         path: null,
       });
-      yield* ensureExistingWorktreeUpstream(worktree.worktree.path);
+      yield* configurePullRequestHeadUpstream(
+        worktree.worktree.path,
+        pullRequestWithRemoteInfo,
+        worktree.worktree.branch,
+      );
 
       return {
         pullRequest,
@@ -1596,6 +1584,25 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
     commitMessage?: string,
     filePaths?: readonly string[],
   ) {
+    const readCommit = (revision: string) =>
+      gitCore
+        .execute({
+          operation: "GitManager.runFeatureBranchStep.readCommit",
+          cwd,
+          args: ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`],
+          allowNonZeroExit: true,
+          timeoutMs: 5_000,
+        })
+        .pipe(
+          Effect.map((result) => (result.code === 0 ? result.stdout.trim() || null : null)),
+          Effect.orElseSucceed(() => null),
+        );
+    // A detached checkout is identified by its commit; an unborn one has neither.
+    const readStartPoint = (checkedOutBranch: string | null) =>
+      checkedOutBranch !== null
+        ? Effect.succeed<string | null>(`refs/heads/${checkedOutBranch}`)
+        : readCommit("HEAD");
+    const startPoint = yield* readStartPoint(branch);
     const suggestion = yield* resolveCommitAndBranchSuggestion({
       cwd,
       branch,
@@ -1615,6 +1622,30 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
     const existingBranchNames = yield* gitCore.listLocalBranchNames(cwd);
     const resolvedBranch = resolveAutoFeatureBranchName(existingBranchNames, preferredBranch);
 
+    // Another checkout (the agent, a terminal) can switch HEAD while the branch name is generated.
+    const checkedOutBranch = yield* gitCore
+      .execute({
+        operation: "GitManager.runFeatureBranchStep.currentBranch",
+        cwd,
+        args: ["symbolic-ref", "--quiet", "HEAD"],
+        allowNonZeroExit: true,
+        timeoutMs: 5_000,
+      })
+      .pipe(
+        Effect.map((result) => {
+          const ref = result.stdout.trim();
+          return result.code === 0 && ref.startsWith("refs/heads/")
+            ? ref.slice("refs/heads/".length)
+            : null;
+        }),
+      );
+    if (checkedOutBranch !== branch || (yield* readStartPoint(checkedOutBranch)) !== startPoint) {
+      return yield* gitManagerError(
+        "runFeatureBranchStep",
+        `${branch ?? "The starting commit"} is no longer checked out at ${cwd}. Nothing was changed.`,
+      );
+    }
+
     let renamedFromUnbornBranch: string | null = null;
     if (yield* isUnbornHead(cwd)) {
       // No commits yet → rename the unborn branch in place. The commit step
@@ -1625,7 +1656,12 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
       renamedFromUnbornBranch = branch;
       yield* renameCurrentUnbornBranch(cwd, resolvedBranch);
     } else {
-      yield* gitCore.createBranch({ cwd, branch: resolvedBranch });
+      // From the start point, so a switch after the check above cannot change the base.
+      yield* gitCore.createBranch({
+        cwd,
+        branch: resolvedBranch,
+        ...(startPoint !== null ? { startPoint } : {}),
+      });
       yield* Effect.scoped(gitCore.checkoutBranch({ cwd, branch: resolvedBranch }));
     }
 
@@ -1704,7 +1740,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         const currentBranch = branchStep.name ?? initialStatus.branch;
         const commitAction = isCommitAction(input.action) ? input.action : null;
 
-        const commit = commitAction
+        const commitStep = commitAction
           ? yield* Ref.set(currentPhase, Option.some("commit")).pipe(
               Effect.flatMap(() =>
                 runCommitStep(
@@ -1749,6 +1785,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
               ),
             )
           : { status: "skipped_not_requested" as const };
+        const { indexSyncFailed, ...commit } = { indexSyncFailed: false, ...commitStep };
 
         // If we renamed an unborn HEAD into the feature branch above, the
         // original branch (e.g. `main`) no longer exists. Now that the commit
@@ -1789,13 +1826,16 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         // and downstream consumers don't need to special-case its absence.
         const pr = { status: "skipped_not_requested" as const };
 
-        const toast = yield* buildCompletionToast(input.cwd, {
+        const completionToast = yield* buildCompletionToast(input.cwd, {
           action: input.action,
           branch: branchStep,
           commit,
           push,
           pr,
         });
+        const toast = indexSyncFailed
+          ? { ...completionToast, description: COMMIT_INDEX_SYNC_FAILED_DESCRIPTION }
+          : completionToast;
 
         const result = {
           action: input.action,

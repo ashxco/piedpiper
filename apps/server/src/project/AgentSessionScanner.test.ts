@@ -419,6 +419,21 @@ it.layer(NodeServices.layer)("scanAgentSessions", (it) => {
       }).pipe(Effect.scoped),
     );
 
+    it.effect("filters a linked worktree whose git folder path holds a line separator", () =>
+      Effect.gen(function* () {
+        const { realRoot, project, claudeSession, scan } = yield* setup;
+        const directory = yield* project("wt");
+        yield* makeLinkedWorktree(
+          directory,
+          `${realRoot}/ma\u2028in\u00a0/.git`,
+          "[core]\n\tbare = false\n",
+        );
+        yield* claudeSession(directory);
+
+        expect((yield* scan()).candidates).toEqual([]);
+      }).pipe(Effect.scoped),
+    );
+
     it.effect("filters a subfolder of a linked worktree", () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;

@@ -2,6 +2,7 @@ import type { ResolvedKeybindingsConfig, ThreadId } from "@piedpiper/contracts";
 import { useEffect } from "react";
 
 import { KEYBINDING_CAPTURE_SELECTOR } from "../components/AppSidebarLayout.logic";
+import { SHORTCUT_BLOCKING_FLOATING_LAYER_SELECTOR } from "../components/ChatView.logic";
 import { isCommandSurfaceOpen } from "../filePickerStore";
 import { resolveShortcutCommand } from "../keybindings";
 import { isInsideConfirmationDialog } from "../lib/confirmationDialogGuard";
@@ -47,6 +48,8 @@ export function useSidebarThreadPinShortcut(input: {
       if (event.repeat || isCommandSurfaceOpen() || isInsideConfirmationDialog(event.target)) {
         return;
       }
+      // The thread sits behind an open menu or dialog, which owns the keyboard.
+      if (document.querySelector(SHORTCUT_BLOCKING_FLOATING_LAYER_SELECTOR) !== null) return;
       toggleRouteThreadPin(routeThreadId);
     };
     window.addEventListener("keydown", onWindowKeyDown, true);

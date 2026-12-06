@@ -349,6 +349,8 @@ export function SettingsDraftInput({
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (isImeComposingKeyboardEvent(event.nativeEvent)) return;
     if (event.key === "Escape") {
+      // With nothing to revert, the Escape is left unhandled and closes Settings.
+      if (draft === value && error === null) return;
       event.preventDefault();
       updateDraft(value);
       setError(null);

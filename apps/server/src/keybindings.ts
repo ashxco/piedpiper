@@ -63,6 +63,21 @@ export {
 };
 
 /**
+ * Commands earlier releases shipped (and wrote into keybindings.json as defaults) that no longer
+ * exist. Their rules are dropped without an issue, and leave the file with its next write.
+ */
+const RETIRED_KEYBINDING_COMMANDS: ReadonlySet<string> = new Set(["diff.toggle", "diff.close"]);
+
+function isRetiredKeybindingEntry(entry: unknown): boolean {
+  return (
+    Predicate.isObject(entry) &&
+    "command" in entry &&
+    typeof entry.command === "string" &&
+    RETIRED_KEYBINDING_COMMANDS.has(entry.command)
+  );
+}
+
+/**
  * Upgrades the numbered thread-jump rules that older releases wrote into keybindings.json
  * (exactly `{ key: "mod+N", command: "thread.jump.N" }` with no `when`) to the current
  * desktop-only default. Rules the user changed in any way are left untouched.
@@ -356,7 +371,7 @@ const makeKeybindings = Effect.gen(function* () {
       ),
     );
 
-    return rawConfig.map((entry) => {
+    return rawConfig.filter(Predicate.not(isRetiredKeybindingEntry)).map((entry) => {
       const decodedRule = Schema.decodeUnknownExit(KeybindingRule)(entry);
       if (
         decodedRule._tag === "Success" &&
@@ -392,6 +407,7 @@ const makeKeybindings = Effect.gen(function* () {
     const keybindings: KeybindingRule[] = [];
     const issues: ServerConfigIssue[] = [];
     for (const [index, entry] of decodedEntries.value.entries()) {
+      if (isRetiredKeybindingEntry(entry)) continue;
       const decodedRule = Schema.decodeUnknownExit(KeybindingRule)(entry);
       if (decodedRule._tag === "Failure") {
         const detail = Cause.pretty(decodedRule.cause);

@@ -14,7 +14,7 @@ import {
   GitManagerError,
 } from "@piedpiper/contracts";
 import { sanitizeBranchFragment } from "@piedpiper/shared/git";
-import { sliceSurrogateSafe } from "@piedpiper/shared/String";
+import { sliceMarkSafe, sliceSurrogateSafe } from "@piedpiper/shared/String";
 import { realpath } from "node:fs/promises";
 
 import type { GitHubPullRequestSummary } from "../Services/GitHubCli.ts";
@@ -247,7 +247,16 @@ export function matchesBranchHeadContext(
   const hasExpectedIdentity = expectedHeadRepository !== null || expectedHeadOwner !== null;
   const hasPrIdentity = prHeadRepository !== null || prHeadOwner !== null;
 
-  if (expectedHeadRepository && prHeadRepository && expectedHeadRepository !== prHeadRepository) {
+  // A same-repo PR's head is the repository the host listed it from; the remote URL may
+  // still carry that repository's name from before a rename.
+  const isSameRepository = !headContext.isCrossRepository && pr.isCrossRepository === false;
+
+  if (
+    expectedHeadRepository &&
+    prHeadRepository &&
+    !isSameRepository &&
+    expectedHeadRepository !== prHeadRepository
+  ) {
     return false;
   }
   if (expectedHeadOwner && prHeadOwner && expectedHeadOwner !== prHeadOwner) {
@@ -401,7 +410,7 @@ export function truncateText(
   if (!value) return undefined;
   if (value.length <= maxLength) return value;
   if (maxLength <= 3) return "...".slice(0, maxLength);
-  return `${sliceSurrogateSafe(value, Math.max(0, maxLength - 3)).trimEnd()}...`;
+  return `${sliceMarkSafe(value, Math.max(0, maxLength - 3)).trimEnd()}...`;
 }
 
 export function withDescription(title: string, description: string | undefined) {
@@ -478,7 +487,7 @@ export function sanitizeProgressText(value: string): string | null {
   if (trimmed.length <= MAX_PROGRESS_TEXT_LENGTH) {
     return trimmed;
   }
-  return sliceSurrogateSafe(trimmed, MAX_PROGRESS_TEXT_LENGTH).trimEnd();
+  return sliceMarkSafe(trimmed, MAX_PROGRESS_TEXT_LENGTH).trimEnd();
 }
 
 export interface CommitAndBranchSuggestion {

@@ -31,6 +31,12 @@ describe("remarkGithubAlerts", () => {
     expect(output).toContain("<strong>Medium Risk</strong>");
   });
 
+  it("recognizes an alert whose marker line ends in a lone CR", () => {
+    expect(html("> [!NOTE]\r> **Bold** body.")).toBe(
+      '<blockquote data-alert="note">\n<p><strong>Bold</strong> body.</p>\n</blockquote>',
+    );
+  });
+
   it.each(["> [!NOTE] an ordinary quote", "> [!NOTE]**bold**", "[!NOTE]", "> [!OTHER]\n> body"])(
     "leaves %j alone",
     (markdown) => {

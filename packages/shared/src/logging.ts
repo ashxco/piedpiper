@@ -16,6 +16,9 @@ export function parseBackupIndex(entry: string, baseName: string): number | unde
   return Number.isInteger(suffix) && String(suffix) === suffixText ? suffix : undefined;
 }
 
+/** Where the active log waits during a rotation; `parseBackupIndex` never reads it as a backup. */
+const stagedRotationPath = (filePath: string) => `${filePath}.rotating`;
+
 export interface RotatingFileSinkOptions {
   readonly filePath: string;
   readonly maxBytes: number;
@@ -73,21 +76,15 @@ export class RotatingFileSink {
 
   private rotate(): void {
     try {
-      const oldest = this.withSuffix(this.maxFiles);
-      if (fs.existsSync(oldest)) {
-        fs.rmSync(oldest, { force: true });
+      const staged = stagedRotationPath(this.filePath);
+      // A log left staged by an interrupted rotation becomes a backup first.
+      if (fs.existsSync(staged)) {
+        this.publishStaged(staged);
       }
-
-      for (let index = this.maxFiles - 1; index >= 1; index -= 1) {
-        const source = this.withSuffix(index);
-        const target = this.withSuffix(index + 1);
-        if (fs.existsSync(source)) {
-          fs.renameSync(source, target);
-        }
-      }
-
+      // Move the active log aside before touching backups: while it cannot move, none is aged out.
       if (fs.existsSync(this.filePath)) {
-        fs.renameSync(this.filePath, this.withSuffix(1));
+        fs.renameSync(this.filePath, staged);
+        this.publishStaged(staged);
       }
 
       this.currentSize = 0;
@@ -97,6 +94,20 @@ export class RotatingFileSink {
         throw new Error(`Failed to rotate log file ${this.filePath}`);
       }
     }
+  }
+
+  private publishStaged(staged: string): void {
+    fs.rmSync(this.withSuffix(this.maxFiles), { force: true });
+
+    for (let index = this.maxFiles - 1; index >= 1; index -= 1) {
+      const source = this.withSuffix(index);
+      const target = this.withSuffix(index + 1);
+      if (fs.existsSync(source)) {
+        fs.renameSync(source, target);
+      }
+    }
+
+    fs.renameSync(staged, this.withSuffix(1));
   }
 
   private pruneOverflowBackups(): void {
@@ -186,21 +197,36 @@ export const makeAsyncRotatingFileSink = Effect.fnUntraced(function* (
   let currentSize = yield* Effect.promise(readSize);
   const semaphore = yield* Semaphore.make(1);
 
+  /** False when `source` does not exist. */
   const renameIfExists = async (source: string, target: string) => {
     try {
       await fsPromises.rename(source, target);
+      return true;
     } catch (cause) {
       if (!isNotFound(cause)) throw cause;
+      return false;
     }
+  };
+
+  const staged = stagedRotationPath(filePath);
+  const publishStaged = async () => {
+    await fsPromises.rm(`${filePath}.${maxFiles}`, { force: true });
+    for (let index = maxFiles - 1; index >= 1; index -= 1) {
+      await renameIfExists(`${filePath}.${index}`, `${filePath}.${index + 1}`);
+    }
+    await fsPromises.rename(staged, `${filePath}.1`);
   };
 
   const rotate = Effect.tryPromise({
     try: async () => {
-      await fsPromises.rm(`${filePath}.${maxFiles}`, { force: true });
-      for (let index = maxFiles - 1; index >= 1; index -= 1) {
-        await renameIfExists(`${filePath}.${index}`, `${filePath}.${index + 1}`);
-      }
-      await renameIfExists(filePath, `${filePath}.1`);
+      const stagedExists = await fsPromises.stat(staged).then(
+        () => true,
+        () => false,
+      );
+      // A log left staged by an interrupted rotation becomes a backup first.
+      if (stagedExists) await publishStaged();
+      // Move the active log aside before touching backups: while it cannot move, none is aged out.
+      if (await renameIfExists(filePath, staged)) await publishStaged();
       currentSize = 0;
     },
     catch: failure("rotate"),

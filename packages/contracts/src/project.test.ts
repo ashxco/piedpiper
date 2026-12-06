@@ -1,7 +1,12 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { ProjectConfigFile, ProjectWriteFileInput, ProjectWriteFileResult } from "./project";
+import {
+  ProjectConfigFile,
+  ProjectSearchEntriesResult,
+  ProjectWriteFileInput,
+  ProjectWriteFileResult,
+} from "./project";
 
 const decode = Schema.decodeUnknownExit(ProjectConfigFile);
 
@@ -51,5 +56,20 @@ describe("ProjectWriteFileInput", () => {
         contents: "",
       })._tag,
     ).toBe("Failure");
+  });
+});
+
+describe("ProjectSearchEntriesResult", () => {
+  it("keeps the spaces a listed file or folder name has", () => {
+    const entries = [
+      { path: "dir /notes ", kind: "file", parentPath: "dir " },
+      { path: " lead", kind: "directory" },
+    ];
+    const result = Schema.decodeUnknownExit(ProjectSearchEntriesResult)({
+      entries,
+      truncated: false,
+    });
+    expect(result._tag).toBe("Success");
+    if (result._tag === "Success") expect(result.value.entries).toEqual(entries);
   });
 });

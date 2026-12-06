@@ -11,7 +11,6 @@ import {
   isChatNewShortcut,
   isChatNewLocalShortcut,
   isComposerControlCommand,
-  isDiffToggleShortcut,
   isOpenFavoriteEditorShortcut,
   isRepeatedTerminalCloseShortcut,
   isTerminalAppShortcut,
@@ -104,16 +103,6 @@ const DEFAULT_BINDINGS = compile([
     shortcut: modShortcut("w"),
     command: "terminal.close",
     whenAst: whenIdentifier("terminalFocus"),
-  },
-  {
-    shortcut: modShortcut("d"),
-    command: "diff.toggle",
-    whenAst: whenNot(whenIdentifier("terminalFocus")),
-  },
-  {
-    shortcut: modShortcut("w"),
-    command: "diff.close",
-    whenAst: whenNot(whenIdentifier("terminalFocus")),
   },
   {
     shortcut: modShortcut("."),
@@ -393,7 +382,6 @@ describe("shortcutLabelForCommand", () => {
 
   it("returns effective labels for non-terminal commands", () => {
     assert.strictEqual(shortcutLabelForCommand(DEFAULT_BINDINGS, "chat.new", "MacIntel"), "⇧⌘O");
-    assert.strictEqual(shortcutLabelForCommand(DEFAULT_BINDINGS, "diff.toggle", "Linux"), "Ctrl+D");
     assert.strictEqual(
       shortcutLabelForCommand(DEFAULT_BINDINGS, "editor.openFavorite", "Linux"),
       "Ctrl+O",
@@ -420,7 +408,7 @@ describe("shortcutLabelForCommand", () => {
 
   it("respects when-context while resolving labels", () => {
     const bindings = compile([
-      { shortcut: modShortcut("d"), command: "diff.toggle" },
+      { shortcut: modShortcut("d"), command: "commandPalette.toggle" },
       {
         shortcut: modShortcut("d"),
         command: "terminal.split",
@@ -429,14 +417,14 @@ describe("shortcutLabelForCommand", () => {
     ]);
 
     assert.strictEqual(
-      shortcutLabelForCommand(bindings, "diff.toggle", {
+      shortcutLabelForCommand(bindings, "commandPalette.toggle", {
         platform: "Linux",
         context: { terminalFocus: false },
       }),
       "Ctrl+D",
     );
     assert.isNull(
-      shortcutLabelForCommand(bindings, "diff.toggle", {
+      shortcutLabelForCommand(bindings, "commandPalette.toggle", {
         platform: "Linux",
         context: { terminalFocus: true },
       }),
@@ -526,32 +514,16 @@ describe("chat/editor shortcuts", () => {
       }),
     );
   });
-
-  it("matches diff.toggle shortcut outside terminal focus", () => {
-    assert.isTrue(
-      isDiffToggleShortcut(event({ key: "d", metaKey: true }), DEFAULT_BINDINGS, {
-        platform: "MacIntel",
-        context: { terminalFocus: false },
-      }),
-    );
-    assert.isFalse(
-      isDiffToggleShortcut(event({ key: "d", metaKey: true }), DEFAULT_BINDINGS, {
-        platform: "MacIntel",
-        context: { terminalFocus: true },
-      }),
-    );
-  });
 });
 
-describe("diff.close, thread.stop and composer control shortcuts", () => {
-  it("routes mod+w to diff.close outside the terminal and terminal.close inside it", () => {
+describe("thread.stop and composer control shortcuts", () => {
+  it("routes mod+w to terminal.close only inside the terminal", () => {
     const close = event({ key: "w", metaKey: true });
-    assert.strictEqual(
+    assert.isNull(
       resolveShortcutCommand(close, DEFAULT_BINDINGS, {
         platform: "MacIntel",
         context: { terminalFocus: false },
       }),
-      "diff.close",
     );
     assert.strictEqual(
       resolveShortcutCommand(close, DEFAULT_BINDINGS, {
@@ -588,7 +560,7 @@ describe("diff.close, thread.stop and composer control shortcuts", () => {
     assert.strictEqual(command, "modelPicker.toggle");
     assert.isTrue(isComposerControlCommand(command));
     assert.isTrue(isComposerControlCommand("composer.branch"));
-    assert.isFalse(isComposerControlCommand("diff.toggle"));
+    assert.isFalse(isComposerControlCommand("commandPalette.toggle"));
     assert.isFalse(isComposerControlCommand(null));
   });
 
@@ -597,14 +569,6 @@ describe("diff.close, thread.stop and composer control shortcuts", () => {
     assert.strictEqual(resolveContextualShortcutOutcome({ repeat: false }, false), "pass");
     assert.strictEqual(resolveContextualShortcutOutcome({ repeat: true }, true), "swallow");
     assert.strictEqual(resolveContextualShortcutOutcome({ repeat: true }, false), "pass");
-    assert.strictEqual(
-      resolveContextualShortcutOutcome({ repeat: true }, false, { swallowInactiveRepeat: true }),
-      "swallow",
-    );
-    assert.strictEqual(
-      resolveContextualShortcutOutcome({ repeat: false }, false, { swallowInactiveRepeat: true }),
-      "pass",
-    );
   });
 });
 
@@ -671,6 +635,47 @@ describe("cross-command precedence", () => {
 });
 
 describe("resolveShortcutCommand", () => {
+  it.each([
+    ["constructor", whenIdentifier("constructor"), null],
+    ["!constructor", whenNot(whenIdentifier("constructor")), "terminal.toggle"],
+  ] as const)(
+    "treats inherited object properties in when-condition %s as unset",
+    (_, whenAst, expected) => {
+      const keybindings = compile([
+        { shortcut: modShortcut("j"), command: "terminal.toggle", whenAst },
+      ]);
+      assert.strictEqual(
+        resolveShortcutCommand(event({ code: "KeyJ", ctrlKey: true }), keybindings, {
+          platform: "Linux",
+        }),
+        expected,
+      );
+    },
+  );
+
+  it.each([
+    { key: "k", isComposing: true, keyCode: 75 },
+    { key: "Process", code: "KeyK", isComposing: false, keyCode: 229 },
+  ])("leaves a composing keydown to the IME: %o", (composition) => {
+    const keybindings = compile([{ shortcut: modShortcut("k"), command: "chat.new" }]);
+    const options = { platform: "Linux" };
+    assert.strictEqual(
+      resolveShortcutCommand(event({ ...composition, ctrlKey: true }), keybindings, options),
+      null,
+    );
+    assert.isFalse(
+      isChatNewShortcut(event({ ...composition, ctrlKey: true }), keybindings, options),
+    );
+    assert.strictEqual(
+      resolveShortcutCommand(
+        event({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true }),
+        keybindings,
+        options,
+      ),
+      "chat.new",
+    );
+  });
+
   it("returns dynamic script commands", () => {
     const keybindings = compile([{ shortcut: modShortcut("r"), command: "script.setup.run" }]);
 
@@ -707,7 +712,7 @@ describe("resolveShortcutCommand", () => {
 
   it("matches Option-modified letters using the physical key code on macOS", () => {
     const keybindings = compile([
-      { shortcut: modShortcut("b", { altKey: true }), command: "diff.toggle" },
+      { shortcut: modShortcut("b", { altKey: true }), command: "commandPalette.toggle" },
     ]);
     assert.strictEqual(
       resolveShortcutCommand(
@@ -715,22 +720,22 @@ describe("resolveShortcutCommand", () => {
         keybindings,
         { platform: "MacIntel" },
       ),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
   });
 
   it("matches non-Latin layout letters using the physical key code", () => {
-    const keybindings = compile([{ shortcut: modShortcut("d"), command: "diff.toggle" }]);
+    const keybindings = compile([{ shortcut: modShortcut("d"), command: "commandPalette.toggle" }]);
     assert.strictEqual(
       resolveShortcutCommand(event({ key: "в", code: "KeyD", metaKey: true }), keybindings, {
         platform: "MacIntel",
       }),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
   });
 
   it("ignores the physical key code when the layout types a different Latin letter", () => {
-    const keybindings = compile([{ shortcut: modShortcut("d"), command: "diff.toggle" }]);
+    const keybindings = compile([{ shortcut: modShortcut("d"), command: "commandPalette.toggle" }]);
     assert.isNull(
       resolveShortcutCommand(event({ key: "a", code: "KeyD", metaKey: true }), keybindings, {
         platform: "MacIntel",
@@ -740,12 +745,12 @@ describe("resolveShortcutCommand", () => {
       resolveShortcutCommand(event({ key: "d", code: "KeyL", metaKey: true }), keybindings, {
         platform: "MacIntel",
       }),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
   });
 
   it("ignores the physical key code when the layout types ASCII punctuation", () => {
-    // Dvorak puts ',' on KeyW: Cmd+, must not resolve mod+w (terminal.close / diff.close).
+    // Dvorak puts ',' on KeyW: Cmd+, must not resolve mod+w (terminal.close).
     assert.isNull(
       resolveShortcutCommand(event({ key: ",", code: "KeyW", metaKey: true }), DEFAULT_BINDINGS, {
         platform: "MacIntel",
@@ -763,7 +768,7 @@ describe("resolveShortcutCommand", () => {
 
   it("matches punctuation shortcuts through the shifted symbol's physical key", () => {
     const keybindings = compile([
-      { shortcut: modShortcut("/", { shiftKey: true }), command: "diff.toggle" },
+      { shortcut: modShortcut("/", { shiftKey: true }), command: "commandPalette.toggle" },
     ]);
     assert.strictEqual(
       resolveShortcutCommand(
@@ -771,13 +776,13 @@ describe("resolveShortcutCommand", () => {
         keybindings,
         { platform: "MacIntel" },
       ),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
   });
 
   it("matches the punctuation key at its physical position on a layout with another shifted symbol", () => {
     const keybindings = compile([
-      { shortcut: modShortcut("'", { shiftKey: true }), command: "diff.toggle" },
+      { shortcut: modShortcut("'", { shiftKey: true }), command: "commandPalette.toggle" },
     ]);
     assert.strictEqual(
       resolveShortcutCommand(
@@ -785,7 +790,7 @@ describe("resolveShortcutCommand", () => {
         keybindings,
         { platform: "MacIntel" },
       ),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
     assert.isNull(
       resolveShortcutCommand(
@@ -798,19 +803,19 @@ describe("resolveShortcutCommand", () => {
 
   it("prefers the Latin layout letter over the punctuation key at that position", () => {
     const keybindings = compile([
-      { shortcut: modShortcut("m"), command: "diff.toggle" },
+      { shortcut: modShortcut("m"), command: "commandPalette.toggle" },
       { shortcut: modShortcut(";"), command: "terminal.new" },
     ]);
     assert.strictEqual(
       resolveShortcutCommand(event({ key: "m", code: "Semicolon", metaKey: true }), keybindings, {
         platform: "MacIntel",
       }),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
   });
 
   it("does not fire mod+. for AZERTY Cmd+: on the Period position", () => {
-    const keybindings = compile([{ shortcut: modShortcut("."), command: "diff.toggle" }]);
+    const keybindings = compile([{ shortcut: modShortcut("."), command: "commandPalette.toggle" }]);
     assert.isNull(
       resolveShortcutCommand(event({ key: ":", code: "Period", metaKey: true }), keybindings, {
         platform: "MacIntel",
@@ -821,7 +826,7 @@ describe("resolveShortcutCommand", () => {
   describe("AltGr", () => {
     const altGraph = { ctrlKey: true, altKey: true, getModifierState: () => true };
     const keybindings = compile([
-      { shortcut: modShortcut("e", { altKey: true }), command: "diff.toggle" },
+      { shortcut: modShortcut("e", { altKey: true }), command: "commandPalette.toggle" },
       { shortcut: modShortcut("enter", { altKey: true }), command: "terminal.new" },
     ]);
 
@@ -859,14 +864,14 @@ describe("resolveShortcutCommand", () => {
           keybindings,
           { platform: "Win32" },
         ),
-        "diff.toggle",
+        "commandPalette.toggle",
       );
     });
   });
 
   it("keeps the physical key code for dead keys", () => {
     const keybindings = compile([
-      { shortcut: modShortcut("e", { altKey: true }), command: "diff.toggle" },
+      { shortcut: modShortcut("e", { altKey: true }), command: "commandPalette.toggle" },
     ]);
     assert.strictEqual(
       resolveShortcutCommand(
@@ -874,7 +879,7 @@ describe("resolveShortcutCommand", () => {
         keybindings,
         { platform: "MacIntel" },
       ),
-      "diff.toggle",
+      "commandPalette.toggle",
     );
   });
 });
@@ -1035,7 +1040,7 @@ describe("terminal.splitVertical", () => {
 describe("isTerminalAppShortcut", () => {
   const mac = { platform: "MacIntel" };
 
-  it("matches terminal toggle/split/new/close and diff toggle with terminal focus implied", () => {
+  it("matches terminal toggle/split/new/close with terminal focus implied", () => {
     assert.isTrue(isTerminalAppShortcut(event({ key: "j", metaKey: true }), DEFAULT_BINDINGS, mac));
     assert.isTrue(isTerminalAppShortcut(event({ key: "d", metaKey: true }), DEFAULT_BINDINGS, mac));
     assert.isTrue(
@@ -1046,13 +1051,6 @@ describe("isTerminalAppShortcut", () => {
       ),
     );
     assert.isTrue(isTerminalAppShortcut(event({ key: "w", metaKey: true }), DEFAULT_BINDINGS, mac));
-    assert.isTrue(
-      isTerminalAppShortcut(
-        event({ key: "d", metaKey: true }),
-        compile([{ shortcut: modShortcut("d"), command: "diff.toggle" }]),
-        mac,
-      ),
-    );
   });
 
   it("ignores other commands and unbound keys", () => {

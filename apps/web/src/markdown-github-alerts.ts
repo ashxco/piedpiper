@@ -12,7 +12,7 @@ interface MarkdownAstNode {
   children?: MarkdownAstNode[];
 }
 
-const GITHUB_ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r?\n|$)/i;
+const GITHUB_ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r\n|\r|\n|$)/i;
 const GITHUB_ALERT_MARKER_LINE =
   /^(?: {0,3}> ?)+\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\\?[ \t]*$/i;
 
@@ -34,7 +34,7 @@ function readGithubAlert(node: MarkdownAstNode): void {
   const remainder = text.value.slice(match[0].length);
   // `[!NOTE]**x**` leaves an empty remainder too, but the marker shares its line, so it stays a quote.
   const hardBreak = paragraph.children?.[1]?.type === "break";
-  const markerEndsItsLine = match[0].endsWith("\n") || hardBreak;
+  const markerEndsItsLine = /[\r\n]$/.test(match[0]) || hardBreak;
   if (remainder.length > 0) {
     text.value = remainder;
   } else if (markerEndsItsLine || paragraph.children?.length === 1) {

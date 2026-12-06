@@ -88,6 +88,8 @@ describe("formatting", () => {
     expect(formatDiagnosticsBytes(2048)).toBe("2 KB");
     expect(formatDiagnosticsBytes(5 * 1024 ** 2)).toBe("5.0 MB");
     expect(formatDiagnosticsBytes(3 * 1024 ** 3)).toBe("3.00 GB");
+    expect(formatDiagnosticsBytes(1024 ** 2 - 1)).toBe("1.0 MB");
+    expect(formatDiagnosticsBytes(1024 ** 3 - 1)).toBe("1.00 GB");
   });
 
   it("formats durations", () => {

@@ -40,12 +40,6 @@ it.effect("parses keybinding rules", () =>
     });
     assert.strictEqual(parsedClose.command, "terminal.close");
 
-    const parsedDiffToggle = yield* decode(KeybindingRule, {
-      key: "mod+d",
-      command: "diff.toggle",
-    });
-    assert.strictEqual(parsedDiffToggle.command, "diff.toggle");
-
     const parsedLocal = yield* decode(KeybindingRule, {
       key: "mod+shift+n",
       command: "chat.newLocal",
@@ -66,7 +60,6 @@ it.effect("parses the ported shortcut commands", () =>
       "sidebar.toggle",
       "navigation.back",
       "navigation.forward",
-      "diff.close",
       "modelPicker.toggle",
       "composer.effort",
       "composer.increaseEffort",
@@ -89,7 +82,7 @@ it.effect("parses the ported shortcut commands", () =>
     }
     assert.deepEqual(
       [...COMPOSER_CONTROL_KEYBINDING_COMMANDS, ...COMPOSER_SEND_KEYBINDING_COMMANDS],
-      commands.slice(4, 13),
+      commands.slice(3, 12),
     );
     assert.deepEqual(
       [...NAVIGATION_KEYBINDING_COMMANDS],

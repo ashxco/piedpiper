@@ -90,6 +90,10 @@ describe("parseGitCloneProgressLine", () => {
       percent: 78,
       detail: null,
     });
+    assert.deepEqual(
+      parseGitCloneProgressLine("Filtering content:  42% (5/12), 1.2 GiB | 30 MiB/s"),
+      { stage: "checkout", percent: 42, detail: "1.2 GiB | 30 MiB/s" },
+    );
   });
 
   it("ignores anything else", () => {

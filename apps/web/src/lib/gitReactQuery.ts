@@ -1,7 +1,6 @@
 import {
   type GitActionProgressEvent,
   type GitCreateWorktreeProgressEvent,
-  type GitDiffPreviewScope,
   type GitStackedAction,
   type GitStatusResult,
 } from "@piedpiper/contracts";
@@ -19,25 +18,10 @@ const GIT_STATUS_REFETCH_INTERVAL_MS = 15_000;
 const GIT_BRANCHES_STALE_TIME_MS = 15_000;
 const GIT_BRANCHES_REFETCH_INTERVAL_MS = 60_000;
 export const GIT_BRANCHES_PAGE_SIZE = 100;
-const GIT_DIFF_PREVIEW_STALE_TIME_MS = 5_000;
 
 /** The chat does not render file counts or the working-tree file list. */
 export function selectChatGitStatus(status: GitStatusResult) {
   return { isRepo: status.isRepo, branch: status.branch, pr: status.pr };
-}
-
-export function gitCommitHistoryQueryOptions(cwd: string | null, enabled: boolean) {
-  return infiniteQueryOptions({
-    queryKey: ["git", "commits", cwd],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => {
-      if (!cwd) throw new Error("No repository selected.");
-      return ensureNativeApi().git.listCommits({ cwd, cursor: pageParam, limit: 50 });
-    },
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: enabled && cwd !== null,
-    staleTime: GIT_STATUS_STALE_TIME_MS,
-  });
 }
 
 // Read structurally: without the method a create still works, just unreported.
@@ -49,14 +33,6 @@ export const gitQueryKeys = {
   branches: (cwd: string | null) => ["git", "branches", cwd] as const,
   branchSearch: (cwd: string | null, query: string) =>
     ["git", "branches", cwd, "search", query] as const,
-  diffPreviewForCwd: (cwd: string | null) => ["git", "diff-preview", cwd] as const,
-  diffPreview: (
-    cwd: string | null,
-    scope: GitDiffPreviewScope | null,
-    ignoreWhitespace: boolean,
-    cacheScope: string | null,
-    commit?: string,
-  ) => ["git", "diff-preview", cwd, scope, ignoreWhitespace, cacheScope, commit] as const,
 };
 
 export const gitMutationKeys = {
@@ -74,7 +50,6 @@ export function invalidateGitQueries(queryClient: QueryClient, input?: { cwd?: s
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: gitQueryKeys.status(cwd) }),
       queryClient.invalidateQueries({ queryKey: gitQueryKeys.branches(cwd) }),
-      queryClient.invalidateQueries({ queryKey: gitQueryKeys.diffPreviewForCwd(cwd) }),
     ]);
   }
 
@@ -82,7 +57,7 @@ export function invalidateGitQueries(queryClient: QueryClient, input?: { cwd?: s
 }
 
 /**
- * Refreshes what a git write can change: status and live patches for the touched checkouts
+ * Refreshes what a git write can change: status for the touched checkouts
  * (and other cwds cached under the same root) and every branch list. Other repos' status polls and
  * PR lookups stay put, so the caller only waits on its own repo. No cwd is a no-op.
  */
@@ -107,10 +82,9 @@ export function invalidateGitAfterMutation(
 
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: gitQueryKeys.allBranches }),
-    ...[...cwds].flatMap((cwd) => [
+    ...[...cwds].map((cwd) =>
       queryClient.invalidateQueries({ queryKey: gitQueryKeys.status(cwd) }),
-      queryClient.invalidateQueries({ queryKey: gitQueryKeys.diffPreviewForCwd(cwd) }),
-    ]),
+    ),
   ]);
 }
 
@@ -135,53 +109,6 @@ export function gitStatusQueryOptions(cwd: string | null) {
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
     refetchInterval: GIT_STATUS_REFETCH_INTERVAL_MS,
-  });
-}
-
-/**
- * Live uncommitted or branch patch. `cacheScope` refetches as soon as the turn or git status moves
- * on; the interval catches edits the status counts cannot see, while the patch is on screen.
- */
-export function gitDiffPreviewQueryOptions(input: {
-  cwd: string | null;
-  scope: GitDiffPreviewScope | null;
-  commit?: string | undefined;
-  ignoreWhitespace: boolean;
-  cacheScope: string | null;
-  enabled: boolean;
-}) {
-  const { cwd, scope, ignoreWhitespace } = input;
-  return queryOptions({
-    queryKey: gitQueryKeys.diffPreview(
-      cwd,
-      scope,
-      ignoreWhitespace,
-      input.cacheScope,
-      input.commit,
-    ),
-    queryFn: async () => {
-      if (!cwd || !scope) throw new Error("Uncommitted and branch diffs are unavailable.");
-      return ensureNativeApi().git.diffPreview({
-        cwd,
-        scope,
-        ignoreWhitespace,
-        ...(input.commit ? { commit: input.commit } : {}),
-      });
-    },
-    enabled: input.enabled && cwd !== null && scope !== null,
-    staleTime: GIT_DIFF_PREVIEW_STALE_TIME_MS,
-    refetchInterval: GIT_STATUS_REFETCH_INTERVAL_MS,
-    retry: 1,
-    // Holds the patch on screen across a status refresh, but never shows another scope's patch.
-    placeholderData: (previous, previousQuery) => {
-      const key = previousQuery?.queryKey;
-      return key?.[2] === cwd &&
-        key?.[3] === scope &&
-        key?.[4] === ignoreWhitespace &&
-        key?.[6] === input.commit
-        ? previous
-        : undefined;
-    },
   });
 }
 

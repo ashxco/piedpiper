@@ -80,6 +80,7 @@ describe("fixPath", () => {
         throw new Error("ETIMEDOUT");
       },
       readLaunchctlPath: noop,
+      listCliDirs: () => [],
       userShell: "/bin/zsh",
       logWarning,
     });
@@ -88,6 +89,43 @@ describe("fixPath", () => {
     expect(logWarning).toHaveBeenCalledWith(
       "No login shell or launchctl PATH was found; keeping the inherited PATH.",
     );
+  });
+
+  it("falls back to existing CLI dirs when probes return no PATH", () => {
+    const home = "/Users/test";
+    const cases = [
+      {
+        cliDirs: ["/opt/homebrew/bin", "/usr/local/bin", `${home}/.local/bin`],
+        inherited: `${home}/.nvm/bin:/usr/local/bin:/usr/bin:/opt/homebrew/bin:/usr/bin`,
+        probe: undefined,
+        expected: `${home}/.nvm/bin:/usr/local/bin:/usr/bin:/opt/homebrew/bin:${home}/.local/bin`,
+      },
+      {
+        cliDirs: ["/opt/homebrew/bin", "/usr/local/bin"],
+        inherited: "/usr/local/bin:/opt/homebrew/bin:/usr/bin",
+        probe: undefined,
+        expected: "/usr/local/bin:/opt/homebrew/bin:/usr/bin",
+      },
+      {
+        cliDirs: ["/opt/homebrew/bin", `${home}/.local/bin`],
+        inherited: "/usr/bin",
+        probe: "/opt/tools/bin",
+        expected: "/opt/tools/bin:/usr/bin",
+      },
+    ];
+    for (const testCase of cases) {
+      const env: NodeJS.ProcessEnv = { HOME: home, SHELL: "/bin/zsh", PATH: testCase.inherited };
+      fixPath({
+        env,
+        platform: "darwin",
+        readEnvironment: () => (testCase.probe ? { PATH: testCase.probe } : {}),
+        readLaunchctlPath: noop,
+        listCliDirs: () => testCase.cliDirs,
+        userShell: "/bin/zsh",
+        logWarning: noop,
+      });
+      expect(env.PATH).toBe(testCase.expected);
+    }
   });
 
   it("forwards __MISE_DIFF only when PATH came from the login shell", () => {

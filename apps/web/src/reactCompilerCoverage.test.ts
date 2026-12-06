@@ -9,8 +9,6 @@ const webRoot = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.m
 
 // Files the React Compiler currently bails out on; each must keep bailing out, so fixed files come off.
 const KNOWN_BAILOUTS = new Set<string>([
-  // Deliberate: isolates TanStack's useVirtualizer, which the compiler flags as incompatible.
-  "src/components/BranchToolbarBranchSelector.virtualizer.ts",
   "src/components/chat/ChatPlanPanel.tsx",
   // Deliberate: isolates TanStack's useVirtualizer, which the compiler flags as incompatible.
   "src/components/chat/MessagesTimeline.virtualizer.ts",

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { buildThreadActionMenuItems, resolveThreadWorkspacePath } from "./threadActionMenu.logic";
+import {
+  buildThreadActionMenuItems,
+  canMarkLatestTurnUnread,
+  resolveThreadWorkspacePath,
+} from "./threadActionMenu.logic";
 
 const find = (items: ReturnType<typeof buildThreadActionMenuItems>) =>
   items.find((item) => item.id === "regenerate-title");
@@ -17,6 +21,20 @@ describe("buildThreadActionMenuItems", () => {
       { id: "archive", label: "Archive thread", disabled: false },
       { id: "delete", label: "Delete", destructive: true },
     ]);
+  });
+
+  it("omits mark unread when the latest turn cannot be marked unread", () => {
+    const ids = buildThreadActionMenuItems({
+      branch: null,
+      pinned: false,
+      canMarkUnread: false,
+    }).map((item) => item.id);
+    expect(ids).not.toContain("mark-unread");
+    expect(
+      buildThreadActionMenuItems({ branch: null, pinned: false, canMarkUnread: true }).map(
+        (item) => item.id,
+      ),
+    ).toContain("mark-unread");
   });
 
   it("disables archive while the thread cannot be archived", () => {
@@ -123,5 +141,24 @@ describe("buildThreadActionMenuItems find in thread", () => {
     expect(ids(true)).toContain("find-in-thread");
     expect(ids(false)).not.toContain("find-in-thread");
     expect(ids()).not.toContain("find-in-thread");
+  });
+});
+
+describe("canMarkLatestTurnUnread", () => {
+  const completedAt = "2026-01-01T00:00:00.000Z";
+
+  it.each([
+    ["completed", true],
+    ["error", true],
+    ["interrupted", false],
+  ] as const)("a %s latest turn can be marked unread: %s", (state, expected) => {
+    // A stopped turn never shows as unread, so marking it would change nothing.
+    expect(canMarkLatestTurnUnread({ state, completedAt })).toBe(expected);
+  });
+
+  it("is false before any turn has completed", () => {
+    expect(canMarkLatestTurnUnread(null)).toBe(false);
+    expect(canMarkLatestTurnUnread(undefined)).toBe(false);
+    expect(canMarkLatestTurnUnread({ state: "running", completedAt: null })).toBe(false);
   });
 });

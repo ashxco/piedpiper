@@ -9,15 +9,16 @@
 export const TILE_W = 5506;
 export const TILE_H = 3072;
 
+// The two blocks of desks stand apart, which leaves the middle of the hall open for furniture.
 const X = {
-  L1: 515 / TILE_W,
-  L2: 835 / TILE_W,
-  L3: 1315 / TILE_W,
-  L4: 1614 / TILE_W,
-  R1: 3030 / TILE_W,
-  R2: 3350 / TILE_W,
-  R3: 3830 / TILE_W,
-  R4: 4150 / TILE_W,
+  L1: 365 / TILE_W,
+  L2: 685 / TILE_W,
+  L3: 1165 / TILE_W,
+  L4: 1464 / TILE_W,
+  R1: 3120 / TILE_W,
+  R2: 3440 / TILE_W,
+  R3: 3920 / TILE_W,
+  R4: 4240 / TILE_W,
 };
 
 const Y = {

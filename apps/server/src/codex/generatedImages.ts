@@ -15,6 +15,7 @@ import {
 import { Effect, type FileSystem, Schema } from "effect";
 
 import { resolveAttachmentPath, toSafeThreadAttachmentSegment } from "../attachmentStore.ts";
+import { sniffImageMimeType } from "../imageMimeType.ts";
 
 const GENERATED_IMAGE_ATTACHMENT_KEY = "generatedImageAttachment";
 const TRACKER_MEMORY_LIMIT = 512;
@@ -78,14 +79,7 @@ export function readCodexGeneratedImagePath(item: unknown): string | undefined {
 }
 
 /** Trusts the file's bytes rather than its name; SVG is left out because it can carry script. */
-export function sniffGeneratedImageMimeType(bytes: Uint8Array): string | undefined {
-  const ascii = (start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
-  if (ascii(1, 4) === "PNG" && bytes[0] === 0x89) return "image/png";
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  if (ascii(0, 4) === "GIF8") return "image/gif";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
-  return undefined;
-}
+export const sniffGeneratedImageMimeType = sniffImageMimeType;
 
 /** Stable for one saved file, so a repeated delivery overwrites the same attachment. */
 function generatedImageAttachmentId(threadId: string, savedPath: string): string | null {

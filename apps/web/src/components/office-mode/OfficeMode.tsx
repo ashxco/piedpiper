@@ -2,7 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveThreadStatusPill } from "../Sidebar.logic";
 import type { SidebarThreadSummary } from "../../types";
 import type { Project } from "../../types";
-import { ChevronLeftIcon, ArrowRightLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ArrowRightLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  XIcon,
+} from "lucide-react";
 import { parseNpcCharacter } from "../../lib/npcIdentity";
 import { compareByProminence } from "../../lib/npcProminence";
 import { CHARACTER_LINES } from "./characterLines";
@@ -14,24 +20,53 @@ import type { ThreadId } from "@piedpiper/contracts";
 
 import { Joystick } from "./Joystick";
 import { TIER_2, TIER_3, TIER_4, TIER_5, TIER_6, TIER_7 } from "./npcCharacters";
+import { NPC_HOME_SPOTS } from "./officeKit";
 import {
-  CLUSTERS,
-  CLUSTERS_PER_TILE,
-  CLUSTER_CENTERS,
-  SEATS_PER_CLUSTER,
-  TILE_H,
-  TILE_W,
-} from "./seatLayout";
+  MAX_ZOOM,
+  MIN_OFFICE_HEIGHT,
+  MIN_ZOOM,
+  OfficeRenderer,
+  type AgentMood,
+  type EdgeOverscroll,
+  type OfficeAgent,
+  type OfficeNpc,
+} from "./officeRenderer";
+import { CLUSTERS_PER_TILE, SEATS_PER_CLUSTER, TILE_H, TILE_W } from "./seatLayout";
 
-const BG_URL = "/office-bg-base.jpg";
-const DESK_URL = "/desk-small.png";
-const DESK_EMPTY_URL = "/desk-empty-small.png";
-const CHAIR_FRONT_URL = "/chair-front-small.png";
-const CHAIR_BACK_URL = "/chair-back-small.png";
+const ZOOM_KEY = "office-mode-zoom";
+function loadZoom(): number {
+  if (typeof window === "undefined") return 1;
+  const stored = window.localStorage.getItem(ZOOM_KEY);
+  const parsed = stored ? Number.parseFloat(stored) : 1;
+  return Number.isFinite(parsed) && parsed >= MIN_ZOOM && parsed <= MAX_ZOOM ? parsed : 1;
+}
 
-// Edge-glow scaling: maps the user's over-scroll pixels to a glow width
-// (slower growth, reaches the 80px max at ~300px overflow). Opacity scales
-// the same way.
+function hourOfDay(): number {
+  const now = new Date();
+  return now.getHours() + now.getMinutes() / 60;
+}
+
+function formatHour(hour: number): string {
+  const h = hour % 24;
+  const whole = Math.floor(h);
+  const minutes = Math.round((h - whole) * 60) % 60;
+  return `${String(whole).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+const NPC_COUNT_PER_TILE = 8;
+
+const HUD_PILL_STYLE: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 2,
+  padding: 4,
+  borderRadius: 999,
+  backgroundColor: "rgba(0,0,0,0.3)",
+  backdropFilter: "blur(8px)",
+  WebkitBackdropFilter: "blur(8px)",
+  border: "1px solid rgba(255,255,255,0.15)",
+};
+
 const NPC_SWAPS_KEY = "office-mode-npc-swaps";
 function loadNpcSwaps(): Record<string, string> {
   try {
@@ -45,6 +80,9 @@ function saveNpcSwaps(swaps: Record<string, string>) {
   window.localStorage.setItem(NPC_SWAPS_KEY, JSON.stringify(swaps));
 }
 
+// Edge-glow scaling: maps the user's over-scroll pixels to a glow width
+// (slower growth, reaches the 80px max at ~300px overflow). Opacity scales
+// the same way.
 const glowSize = (over: number) => Math.min(over * 0.27, 80);
 const glowOpacity = (over: number) => Math.min((over * 0.27) / 80, 1) * 0.5;
 
@@ -206,30 +244,24 @@ const SwapPicker = memo(function SwapPicker({
 });
 
 export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeModeProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{
-    startX: number;
-    startY: number;
-    scrollLeft: number;
-    scrollTop: number;
-  } | null>(null);
-  const [tileSizePx, setTileSizePx] = useState({ w: 0, h: 0 });
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [zoom, setZoom] = useState<number>(() => {
-    if (typeof window === "undefined") return 1;
-    const stored = window.localStorage.getItem("office-mode-zoom");
-    const parsed = stored ? Number.parseFloat(stored) : 1;
-    return Number.isFinite(parsed) && parsed >= 1 && parsed <= 2 ? parsed : 1;
-  });
-  useEffect(() => {
-    window.localStorage.setItem("office-mode-zoom", String(zoom));
-  }, [zoom]);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<OfficeRenderer | null>(null);
+  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  const [zoom, setZoom] = useState<number>(loadZoom);
   const adjustZoom = useCallback((delta: number) => {
-    setZoom((prev) => Math.min(2, Math.max(1, Math.round((prev + delta) * 100) / 100)));
+    setZoom((prev) =>
+      Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((prev + delta) * 100) / 100)),
+    );
   }, []);
-  const adjustZoomRef = useRef(adjustZoom);
-  adjustZoomRef.current = adjustZoom;
   const resetZoom = useCallback(() => setZoom(1), []);
+  // The time of day the office is shown in; null follows the real clock.
+  const [chosenHour, setChosenHour] = useState<number | null>(null);
+  const [realHour, setRealHour] = useState(hourOfDay);
+  useEffect(() => {
+    const id = setInterval(() => setRealHour(hourOfDay()), 20_000);
+    return () => clearInterval(id);
+  }, []);
   const [npcSwaps, setNpcSwaps] = useState<Record<string, string>>(loadNpcSwaps);
 
   const handleSwapNpc = useCallback((npcId: string, newCharacterFile: string) => {
@@ -239,25 +271,23 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
       return next;
     });
   }, []);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const tileSizePxRef = useRef({ w: 0, h: 0 });
-  tileSizePxRef.current = tileSizePx;
 
-  const [hoveredSeatId, setHoveredSeatId] = useState<string | null>(null);
-  const [hoveredDeskKey, setHoveredDeskKey] = useState<string | null>(null);
   const setHoveredThreadId = useOfficeHoverStore((s) => s.setHoveredThreadId);
   const threadLastVisitedAtById = useUiStateStore((s) => s.threadLastVisitedAtById);
   const [floatingCardMode, setFloatingCardMode] = useState<"quote" | "swap">("quote");
-  // Ticks every 20s so working messages rotate
+  // Ticks every 30s so working messages rotate
   const [workingTick, setWorkingTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setWorkingTick((t) => t + 1), 30_000);
     return () => clearInterval(id);
   }, []);
   // Each edge stores the amount of scroll overflow in px (0 = no glow)
-  const [edgeGlow, setEdgeGlow] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
-  const setEdgeGlowRef = useRef(setEdgeGlow);
-  setEdgeGlowRef.current = setEdgeGlow;
+  const [edgeGlow, setEdgeGlow] = useState<EdgeOverscroll>({
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  });
   const [speechBubble, setSpeechBubble] = useState<{
     kind: "npc" | "agent";
     bubbleId: string;
@@ -310,108 +340,51 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
     });
   }, []);
 
-  // Measure actual rendered tile dimensions from the first image
+  // The canvas renderer draws every frame and handles the pointer; React hands it the data.
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const measure = () => {
-      const img = imgRef.current;
-      if (img && img.clientWidth > 0 && img.clientHeight > 0) {
-        setTileSizePx({ w: img.clientWidth, h: img.clientHeight });
-      }
-      if (el.clientWidth > 0) {
-        setContainerWidth(el.clientWidth);
-      }
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const renderer = new OfficeRenderer(
+      canvas,
+      {
+        onHoverAgent: (agent) =>
+          setHoveredThreadId(agent && !agent.isPlaceholder ? (agent.id as ThreadId) : null),
+        onClickAgent: (agent) => handleAgentClick(agent.id, agent.character, agent.name),
+        onClickNpc: (npc) => handleNpcClick(npc.id, npc.characterFile),
+        onZoom: setZoom,
+        onOverscroll: setEdgeGlow,
+      },
+      loadZoom(),
+    );
+    rendererRef.current = renderer;
+    return () => {
+      renderer.destroy();
+      rendererRef.current = null;
     };
+  }, [handleAgentClick, handleNpcClick, setHoveredThreadId]);
+
+  useEffect(() => {
+    window.localStorage.setItem(ZOOM_KEY, String(zoom));
+    rendererRef.current?.setZoom(zoom);
+  }, [zoom]);
+
+  useEffect(() => {
+    rendererRef.current?.setHour(chosenHour);
+  }, [chosenHour]);
+
+  const handlePan = useCallback((dx: number, dy: number) => {
+    rendererRef.current?.panBy(dx, dy);
+  }, []);
+
+  // Measure the frame, to know how many tiles it takes to fill it
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const measure = () => setViewport({ w: el.clientWidth, h: el.clientHeight });
     measure();
     const obs = new ResizeObserver(measure);
     obs.observe(el);
-    // Also observe the image itself — the container may already be at
-    // its final size when the effect runs, so its ResizeObserver won't
-    // fire again once the image loads and acquires dimensions.
-    const img = imgRef.current;
-    if (img) {
-      obs.observe(img);
-      if (!img.complete) {
-        img.addEventListener("load", measure, { once: true });
-      }
-    }
-    return () => {
-      obs.disconnect();
-      if (img) img.removeEventListener("load", measure);
-    };
-  }, []);
-
-  // Drag to pan horizontally
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const onDown = (e: PointerEvent) => {
-      // Don't capture if clicking on an NPC
-      if ((e.target as HTMLElement).closest("[data-npc]")) return;
-      el.setPointerCapture(e.pointerId);
-      dragRef.current = {
-        startX: e.clientX,
-        startY: e.clientY,
-        scrollLeft: el.scrollLeft,
-        scrollTop: el.scrollTop,
-      };
-      el.style.cursor = "grabbing";
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!dragRef.current) return;
-      const dx = e.clientX - dragRef.current.startX;
-      const dy = e.clientY - dragRef.current.startY;
-      const targetLeft = dragRef.current.scrollLeft - dx;
-      const targetTop = dragRef.current.scrollTop - dy;
-      const maxLeft = el.scrollWidth - el.clientWidth;
-      const maxTop = el.scrollHeight - el.clientHeight;
-      // Dead zone before glow appears (px)
-      const deadZone = 10;
-      // How far past the edge user is trying to scroll
-      const overLeft = Math.max(0, -targetLeft - deadZone);
-      const overRight = Math.max(0, targetLeft - maxLeft - deadZone);
-      const overTop = Math.max(0, -targetTop - deadZone);
-      const overBottom = Math.max(0, targetTop - maxTop - deadZone);
-      setEdgeGlowRef.current({
-        left: overLeft,
-        right: overRight,
-        top: overTop,
-        bottom: overBottom,
-      });
-      el.scrollLeft = targetLeft;
-      el.scrollTop = targetTop;
-    };
-    const onUp = () => {
-      dragRef.current = null;
-      el.style.cursor = "grab";
-      setEdgeGlowRef.current({ left: 0, right: 0, top: 0, bottom: 0 });
-    };
-
-    el.style.cursor = "grab";
-    el.addEventListener("pointerdown", onDown);
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointerleave", onUp);
-
-    // Cmd/Ctrl + scroll to zoom (also handles trackpad pinch which reports ctrlKey)
-    const onWheel = (e: WheelEvent) => {
-      if (!e.metaKey && !e.ctrlKey) return;
-      e.preventDefault();
-      const direction = e.deltaY > 0 ? -1 : 1;
-      const step = Math.abs(e.deltaY) > 50 ? 0.1 : 0.05;
-      adjustZoomRef.current(direction * step);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-
-    return () => {
-      el.removeEventListener("pointerdown", onDown);
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointerleave", onUp);
-      el.removeEventListener("wheel", onWheel);
-    };
+    return () => obs.disconnect();
   }, []);
 
   const assignments = useMemo(() => {
@@ -465,8 +438,6 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
       statusLabel: string | null;
       statusPulse: boolean;
       tileIndex: number;
-      xFrac: number;
-      yFrac: number;
       seatIdx: number;
       clusterInTile: number;
       projectName: string;
@@ -494,7 +465,6 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
       if (stableThreads.length === 0) {
         const tileIndex = Math.floor(clusterCursor / CLUSTERS_PER_TILE);
         const clusterInTile = clusterCursor % CLUSTERS_PER_TILE;
-        const seat = CLUSTERS[clusterInTile]![0]!;
         result.push({
           id: `empty-${project.id}`,
           title: project.name,
@@ -502,8 +472,6 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
           statusLabel: null,
           statusPulse: false,
           tileIndex,
-          xFrac: seat[0],
-          yFrac: seat[1],
           seatIdx: 0,
           clusterInTile,
           projectName: project.name,
@@ -518,7 +486,6 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
         const seatIdx = seatInProject % SEATS_PER_CLUSTER;
         const tileIndex = Math.floor(globalCluster / CLUSTERS_PER_TILE);
         const clusterInTile = globalCluster % CLUSTERS_PER_TILE;
-        const seat = CLUSTERS[clusterInTile]![seatIdx]!;
         const status = resolveThreadStatusPill({
           thread: { ...thread, lastVisitedAt: threadLastVisitedAtById[thread.id] },
         });
@@ -530,8 +497,6 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
           statusLabel: status?.label ?? null,
           statusPulse: status?.pulse ?? false,
           tileIndex,
-          xFrac: seat[0],
-          yFrac: seat[1],
           seatIdx,
           clusterInTile,
           projectName: project.name,
@@ -548,38 +513,58 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
     return result;
   }, [projectThreads, threadLastVisitedAtById]);
 
-  // Number of tiles needed to fill the viewport width
+  // Number of tiles needed to fill the viewport width (at zoom 1, where tiles are narrowest)
   const viewportTileCount = useMemo(() => {
-    if (tileSizePx.w === 0 || containerWidth === 0) return 1;
-    return Math.ceil(containerWidth / tileSizePx.w);
-  }, [containerWidth, tileSizePx.w]);
+    if (viewport.w === 0) return 1;
+    const tileWidthPx = (Math.max(viewport.h, MIN_OFFICE_HEIGHT) * TILE_W) / TILE_H;
+    return Math.max(1, Math.ceil(viewport.w / tileWidthPx));
+  }, [viewport]);
 
-  const npcTileCount = useMemo(() => {
+  const tileCount = useMemo(() => {
     const fromAssignments =
       assignments.length === 0 ? 1 : assignments[assignments.length - 1]!.tileIndex + 1;
     return Math.max(fromAssignments, viewportTileCount);
   }, [assignments, viewportTileCount]);
 
-  const npcsPerTile = useMemo(() => {
-    const spots: [number, number][] = [
-      [2194 / TILE_W, 993 / TILE_H],
-      [227 / TILE_W, 1284 / TILE_H],
-      [2670 / TILE_W, 1334 / TILE_H],
-      [2797 / TILE_W, 1531 / TILE_H],
-      [1976 / TILE_W, 1879 / TILE_H],
-      [3607 / TILE_W, 1580 / TILE_H],
-      [1501 / TILE_W, 2797 / TILE_H],
-      [3745 / TILE_W, 2876 / TILE_H],
-      [4473 / TILE_W, 2025 / TILE_H],
-      [5216 / TILE_W, 1883 / TILE_H],
-      [400 / TILE_W, 854 / TILE_H],
-      [4549 / TILE_W, 891 / TILE_H],
-      [1201 / TILE_W, 2205 / TILE_H],
-      [2786 / TILE_W, 2163 / TILE_H],
-      [4349 / TILE_W, 2886 / TILE_H],
-    ];
+  const agents = useMemo(
+    () =>
+      assignments.map((seat): OfficeAgent => {
+        // Working = pulsing (active session). Sleeping = truly idle (no status at all).
+        // Resting = finished, one way or the other. Anything else is waiting on the user.
+        const mood: AgentMood = seat.statusPulse
+          ? "working"
+          : seat.statusLabel === null
+            ? "sleeping"
+            : seat.statusLabel === "Completed" || seat.statusLabel === "Failed"
+              ? "resting"
+              : "active";
+        // Pick a stable working message based on thread id + a coarse time bucket
+        // so the label changes naturally over time
+        let hash = 0;
+        for (let i = 0; i < seat.id.length; i++) hash = (hash * 31 + seat.id.charCodeAt(i)) >>> 0;
+        return {
+          id: seat.id,
+          tile: seat.tileIndex,
+          cluster: seat.clusterInTile,
+          seatIdx: seat.seatIdx,
+          character: seat.agentCharacter,
+          name: seat.agentName,
+          title: seat.title,
+          projectName: seat.projectName,
+          isPlaceholder: seat.isPlaceholder,
+          mood,
+          message:
+            mood === "working"
+              ? WORKING_MESSAGES[(hash + workingTick) % WORKING_MESSAGES.length]!
+              : null,
+        };
+      }),
+    [assignments, workingTick],
+  );
+
+  const npcs = useMemo(() => {
     // Seeded shuffle per tile so positions are randomized but stable
-    const seededShuffle = <T,>(arr: T[], seed: number): T[] => {
+    const seededShuffle = <T,>(arr: readonly T[], seed: number): T[] => {
       const copy = [...arr];
       let s = seed;
       for (let i = copy.length - 1; i > 0; i--) {
@@ -599,502 +584,54 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
       ...seededShuffle(TIER_6, CHAR_SEED + 5),
       ...seededShuffle(TIER_7, CHAR_SEED + 6),
     ];
-    const NPC_COUNT_PER_TILE = 8;
-    const result: {
-      id: string;
-      characterFile: string;
-      xFrac: number;
-      yFrac: number;
-      tileIndex: number;
-    }[] = [];
-    for (let tile = 0; tile < npcTileCount; tile++) {
+    const spots = NPC_HOME_SPOTS.map((_, index) => index);
+    const result: OfficeNpc[] = [];
+    for (let tile = 0; tile < tileCount; tile++) {
       const shuffledSpots = seededShuffle(spots, tile * 7919 + 42);
       for (let i = 0; i < NPC_COUNT_PER_TILE; i++) {
-        const spot = shuffledSpots[i % shuffledSpots.length]!;
+        const id = `npc-${tile}-${i}`;
         const charIdx = (tile * NPC_COUNT_PER_TILE + i) % tieredCharacters.length;
         result.push({
-          id: `npc-${tile}-${i}`,
-          characterFile: tieredCharacters[charIdx]!,
-          xFrac: spot[0],
-          yFrac: spot[1],
-          tileIndex: tile,
+          id,
+          tile,
+          spot: shuffledSpots[i % shuffledSpots.length]!,
+          // User swaps from localStorage win over the default cast
+          characterFile: npcSwaps[id] ?? tieredCharacters[charIdx]!,
         });
       }
     }
-    // Apply user swaps from localStorage
-    for (const npc of result) {
-      if (npcSwaps[npc.id]) {
-        npc.characterFile = npcSwaps[npc.id]!;
-      }
-    }
     return result;
-  }, [npcTileCount, npcSwaps]);
+  }, [tileCount, npcSwaps]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    renderer.setTileCount(tileCount);
+    renderer.setAgents(agents);
+    renderer.setNpcs(npcs);
+  }, [tileCount, agents, npcs]);
+
+  const shownHour = chosenHour ?? realHour;
 
   return (
-    <div style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>
-      <div
-        ref={containerRef}
-        className="office-scroll"
+    <div
+      ref={frameRef}
+      style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0, background: "#1c1814" }}
+    >
+      <canvas
+        ref={canvasRef}
         style={{
           position: "absolute",
           inset: 0,
-          height: "100vh",
-          overflowX: "scroll",
-          overflowY: "scroll",
-          scrollbarWidth: "none",
+          width: "100%",
+          height: "100%",
+          display: "block",
+          cursor: "grab",
           touchAction: "none",
           userSelect: "none",
           WebkitUserSelect: "none",
         }}
-      >
-        {/* Tiled background images in a flex row — no gaps */}
-        {(() => {
-          const maxTile = npcTileCount;
-          return (
-            <div
-              style={{
-                display: "inline-flex",
-                pointerEvents: "none",
-                height: `calc(max(100%, 1024px) * ${zoom})`,
-              }}
-            >
-              {Array.from({ length: maxTile }, (_, i) => (
-                <img
-                  key={`tile-${i}`}
-                  ref={i === 0 ? imgRef : undefined}
-                  src={BG_URL}
-                  alt=""
-                  draggable={false}
-                  style={{
-                    height: "100%",
-                    maxWidth: "none",
-                    width: "auto",
-                    display: "block",
-                    flexShrink: 0,
-                    userSelect: "none",
-                  }}
-                />
-              ))}
-            </div>
-          );
-        })()}
-
-        {/* Desk clusters manually placed */}
-        {tileSizePx.w > 0 &&
-          (() => {
-            const maxTile = npcTileCount;
-            // Desk scale: tune to match the cluster footprint
-            const deskWidthFrac = 0.12; // fraction of tile width
-            // Track which cluster slots have at least one agent assigned
-            const occupiedClusters = new Set<string>();
-            // Map cluster key → project name (uses the first agent in that cluster)
-            const clusterProjectName = new Map<string, string>();
-            for (const seat of assignments) {
-              const key = `${seat.tileIndex}-${seat.clusterInTile}`;
-              occupiedClusters.add(key);
-              if (!clusterProjectName.has(key)) {
-                clusterProjectName.set(key, seat.projectName);
-              }
-            }
-            const desks: React.ReactNode[] = [];
-            for (let tileIdx = 0; tileIdx < maxTile; tileIdx++) {
-              CLUSTER_CENTERS.forEach(([cx, cy], clusterIdx) => {
-                const key = `${tileIdx}-${clusterIdx}`;
-                const hasAgent = occupiedClusters.has(key);
-                const deskSrc = hasAgent ? DESK_URL : DESK_EMPTY_URL;
-                const projectName = clusterProjectName.get(key);
-                const leftPx = (tileIdx + cx) * tileSizePx.w;
-                const topPx = cy * tileSizePx.h;
-                const deskW = tileSizePx.w * deskWidthFrac;
-                const isHovered = hoveredDeskKey === key;
-                desks.push(
-                  <div
-                    key={`desk-${key}`}
-                    style={{
-                      position: "absolute",
-                      left: leftPx,
-                      top: topPx,
-                      width: deskW,
-                      transform: "translate(-50%, -50%)",
-                      zIndex: Math.round(topPx),
-                    }}
-                    onMouseEnter={() => hasAgent && setHoveredDeskKey(key)}
-                    onMouseLeave={() =>
-                      setHoveredDeskKey((current) => (current === key ? null : current))
-                    }
-                  >
-                    <img
-                      src={deskSrc}
-                      alt=""
-                      draggable={false}
-                      style={{
-                        width: "100%",
-                        height: "auto",
-                        display: "block",
-                        pointerEvents: hasAgent ? "auto" : "none",
-                      }}
-                    />
-                    {isHovered && projectName && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: "calc(50% - 12px)",
-                          left: "50%",
-                          transform: "translate(-50%, -50%)",
-                          maxWidth: deskW * 0.85,
-                          padding: "4px 10px",
-                          borderRadius: 8,
-                          backgroundColor: "rgba(0,0,0,0.5)",
-                          backdropFilter: "blur(20px)",
-                          WebkitBackdropFilter: "blur(20px)",
-                          border: "1px solid rgba(255,255,255,0.08)",
-                          color: "white",
-                          fontSize: 11,
-                          fontWeight: 500,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          pointerEvents: "none",
-                          zIndex: 100,
-                        }}
-                      >
-                        {projectName}
-                      </div>
-                    )}
-                  </div>,
-                );
-              });
-            }
-            return desks;
-          })()}
-
-        {/* Empty chairs at seat positions where no agent is assigned */}
-        {tileSizePx.w > 0 &&
-          (() => {
-            const maxTile = npcTileCount;
-            // Build set of occupied seats by their tile + cluster + seat index
-            const occupiedSeats = new Set<string>();
-            for (const seat of assignments) {
-              occupiedSeats.add(`${seat.tileIndex}-${seat.clusterInTile}-${seat.seatIdx}`);
-            }
-            const chairs: React.ReactNode[] = [];
-            // Chair display height
-            const chairHeight = 72 * zoom;
-            for (let tileIdx = 0; tileIdx < maxTile; tileIdx++) {
-              CLUSTERS.forEach((seats, clusterIdx) => {
-                seats.forEach((seat, seatIdx) => {
-                  const key = `${tileIdx}-${clusterIdx}-${seatIdx}`;
-                  if (occupiedSeats.has(key)) return;
-                  // seatIdx 0,1 = back row → chair-front
-                  // seatIdx 2,3 = front row → chair-back
-                  const isBackRow = seatIdx < 2;
-                  const chairSrc = isBackRow ? CHAIR_FRONT_URL : CHAIR_BACK_URL;
-                  const leftPx = (tileIdx + seat[0]) * tileSizePx.w;
-                  const topPx = seat[1] * tileSizePx.h + 24 * zoom;
-                  chairs.push(
-                    <img
-                      key={`chair-${key}`}
-                      src={chairSrc}
-                      alt=""
-                      draggable={false}
-                      style={{
-                        position: "absolute",
-                        left: leftPx,
-                        top: topPx,
-                        height: chairHeight,
-                        width: "auto",
-                        maxWidth: "none",
-                        transform: "translate(-50%, -100%)",
-                        pointerEvents: "none",
-                        zIndex: Math.round(topPx),
-                      }}
-                    />,
-                  );
-                });
-              });
-            }
-            return chairs;
-          })()}
-
-        {tileSizePx.w > 0 &&
-          assignments.map((seat) => {
-            const leftPx = (seat.tileIndex + seat.xFrac) * tileSizePx.w;
-            const topPx = seat.yFrac * tileSizePx.h;
-
-            const isBackSeat = seat.seatIdx >= 2;
-            return (
-              <div
-                key={seat.id}
-                data-npc
-                style={{
-                  position: "absolute",
-                  left: leftPx,
-                  top: topPx + 10 * zoom,
-                  transform: "translate(-50%, -100%)",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 2,
-                  zIndex: Math.round(topPx),
-                  cursor: "pointer",
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleAgentClick(seat.id, seat.agentCharacter, seat.agentName);
-                }}
-                onMouseEnter={() => {
-                  setHoveredSeatId(seat.id);
-                  setHoveredDeskKey(`${seat.tileIndex}-${seat.clusterInTile}`);
-                  if (!seat.isPlaceholder) {
-                    setHoveredThreadId(seat.id as ThreadId);
-                  }
-                }}
-                onMouseLeave={() => {
-                  setHoveredSeatId((current) => (current === seat.id ? null : current));
-                  setHoveredDeskKey((current) => {
-                    const seatKey = `${seat.tileIndex}-${seat.clusterInTile}`;
-                    return current === seatKey ? null : current;
-                  });
-                  if (!seat.isPlaceholder) {
-                    setHoveredThreadId(null);
-                  }
-                }}
-              >
-                {(() => {
-                  // Seats 0, 1 → row 1/3 (front-facing 2d)
-                  // Seats 2, 3 → row 2/4 (back-facing 2d)
-                  // On hover, back-facing agents flip to front so you can see their face
-                  const showFront = !isBackSeat || hoveredSeatId === seat.id;
-                  // Stagger the float animation by seat position so they don't all sync
-                  const floatDelay = ((seat.xFrac * 7 + seat.yFrac * 13) % 1) * 2;
-                  // Resting = no active state (null, "Completed" or "Failed") — stops floating
-                  const isResting =
-                    !seat.statusPulse &&
-                    (seat.statusLabel === null ||
-                      seat.statusLabel === "Completed" ||
-                      seat.statusLabel === "Failed");
-                  // Sleeping = truly idle (null only) — sleeping sprite + Z animation
-                  const isSleeping = !seat.statusPulse && seat.statusLabel === null;
-                  // Working = pulsing (active session)
-                  const isWorking = seat.statusPulse;
-                  // Pick a stable working message based on thread id + a coarse time bucket
-                  // (rotates every ~8s) so the label changes naturally over time
-                  let hash = 0;
-                  for (let i = 0; i < seat.id.length; i++)
-                    hash = (hash * 31 + seat.id.charCodeAt(i)) >>> 0;
-                  const workingMessage =
-                    WORKING_MESSAGES[(hash + workingTick) % WORKING_MESSAGES.length]!;
-                  // Use sleeping variant for sleeping front-facing agents (back agents keep -back-2d)
-                  const suffix = showFront ? (isSleeping ? "-2d-sleeping" : "-2d") : "-back-2d";
-                  const agentFile = `/characters/resized-agents/${seat.agentCharacter}${suffix}.png`;
-                  return (
-                    <div
-                      style={{
-                        position: "relative",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        animation: seat.statusPulse
-                          ? "office-bob 1s ease-in-out infinite"
-                          : undefined,
-                      }}
-                    >
-                      {isWorking && (
-                        <div
-                          style={{
-                            position: "absolute",
-                            bottom: `calc(100% + ${4 * zoom}px)`,
-                            left: "50%",
-                            transform: "translateX(-50%)",
-                            pointerEvents: "none",
-                            opacity: hoveredDeskKey === null ? 1 : 0,
-                            transition: "opacity 0.2s ease",
-                          }}
-                        >
-                          <div
-                            style={{
-                              padding: `${3.2 * zoom}px ${8.8 * zoom}px`,
-                              borderRadius: 999,
-                              backgroundColor: "rgba(0,0,0,0.28)",
-                              backdropFilter: "blur(24px) saturate(140%)",
-                              WebkitBackdropFilter: "blur(24px) saturate(140%)",
-                              border: "1px solid rgba(255,255,255,0.14)",
-                              color: "rgba(255,255,255,0.95)",
-                              fontSize: 8.8 * zoom,
-                              fontWeight: 600,
-                              whiteSpace: "nowrap",
-                              boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
-                              animation: "agent-float 2s ease-in-out infinite",
-                              animationDelay: `${floatDelay}s`,
-                            }}
-                          >
-                            {workingMessage}…
-                          </div>
-                        </div>
-                      )}
-                      {isSleeping && (
-                        <div
-                          style={{
-                            position: "absolute",
-                            top: 4 * zoom,
-                            left: "50%",
-                            width: 0,
-                            height: 0,
-                            pointerEvents: "none",
-                          }}
-                        >
-                          {[0, 1, 2].map((i) => (
-                            <span
-                              key={i}
-                              style={{
-                                position: "absolute",
-                                left: 0,
-                                bottom: 0,
-                                color: "rgba(255,255,255,0.9)",
-                                fontSize: 13 * zoom,
-                                fontWeight: 700,
-                                fontFamily: "system-ui, sans-serif",
-                                fontStyle: "italic",
-                                textShadow: "0 1px 2px rgba(0,0,0,0.6)",
-                                animation: "zzz-rise 3s ease-out infinite",
-                                animationDelay: `${(floatDelay + i) % 3}s`,
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              z
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <img
-                        src={agentFile}
-                        alt=""
-                        draggable={false}
-                        style={{
-                          height: 60 * zoom,
-                          width: "auto",
-                          maxWidth: "none",
-                          animation: isResting ? undefined : "agent-float 2s ease-in-out infinite",
-                          animationDelay: isResting ? undefined : `${floatDelay}s`,
-                        }}
-                      />
-                      <div
-                        style={{
-                          width: 38 * zoom,
-                          height: 10 * zoom,
-                          borderRadius: "50%",
-                          backgroundColor: "rgba(0,0,0,0.25)",
-                          marginTop: -6 * zoom,
-                          animation: isResting
-                            ? undefined
-                            : "agent-shadow-pulse 2s ease-in-out infinite",
-                          animationDelay: isResting ? undefined : `${floatDelay}s`,
-                        }}
-                      />
-                    </div>
-                  );
-                })()}
-              </div>
-            );
-          })}
-
-        {/* NPC sprites */}
-        {tileSizePx.w > 0 &&
-          npcsPerTile.map((npc) => {
-            const leftPx = (npc.tileIndex + npc.xFrac) * tileSizePx.w;
-            const topPx = npc.yFrac * tileSizePx.h;
-            const charFile = `/characters/npcs/${npc.characterFile}.png`;
-            return (
-              <div
-                key={npc.id}
-                data-npc
-                style={{
-                  position: "absolute",
-                  left: leftPx,
-                  top: topPx,
-                  transform: "translate(-50%, -100%)",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  zIndex: Math.round(topPx),
-                  cursor: "pointer",
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleNpcClick(npc.id, npc.characterFile);
-                }}
-              >
-                <img
-                  src={charFile}
-                  alt=""
-                  draggable={false}
-                  style={{
-                    height: 101 * zoom,
-                    width: "auto",
-                    maxWidth: "none",
-                  }}
-                />
-                <div
-                  style={{
-                    width: 56 * zoom,
-                    height: 15 * zoom,
-                    borderRadius: "50%",
-                    backgroundColor: "rgba(0,0,0,0.25)",
-                    marginTop: -9 * zoom,
-                  }}
-                />
-              </div>
-            );
-          })}
-
-        {/* Spacer to enable horizontal scrolling across all tiles */}
-        {tileSizePx.w > 0 &&
-          (() => {
-            const maxTile = npcTileCount;
-            return (
-              <div
-                style={{
-                  width: maxTile * tileSizePx.w,
-                  height: 1,
-                  pointerEvents: "none",
-                }}
-              />
-            );
-          })()}
-
-        <style>{`
-          @keyframes office-bob {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-3px); }
-          }
-          @keyframes agent-float {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-6px); }
-          }
-          @keyframes agent-shadow-pulse {
-            0%, 100% { transform: scale(0.85); }
-            50% { transform: scale(1); }
-          }
-          @keyframes zzz-rise {
-            0% {
-              transform: translate(-50%, 0) scale(0.6);
-              opacity: 0;
-            }
-            15% {
-              opacity: 1;
-            }
-            100% {
-              transform: translate(60%, -36px) scale(1.15);
-              opacity: 0;
-            }
-          }
-          @keyframes npc-speech-in {
-            from { opacity: 0; transform: translateY(4px); }
-            to { opacity: 1; transform: translateY(0); }
-          }
-.office-scroll::-webkit-scrollbar { display: none; }
-        `}</style>
-      </div>
+      />
 
       {/* Edge glow overlays — scale with how far user tries to scroll past edge */}
       {(() => {
@@ -1162,9 +699,9 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
       })()}
 
       {/* Joystick overlay */}
-      <Joystick containerRef={containerRef} />
+      <Joystick onPan={handlePan} />
 
-      {/* Zoom controls — top right, matches the joystick bg */}
+      {/* Time of day and zoom controls — top right, match the joystick bg */}
       <div
         // Classes, not inline, so it can clear the native window buttons on Windows and Linux.
         className="top-4 right-4 wco:right-[calc(100vw-env(titlebar-area-width)-env(titlebar-area-x)+1em)]"
@@ -1174,88 +711,127 @@ export const OfficeMode = memo(function OfficeMode({ projectThreads }: OfficeMod
             zIndex: 9999999,
             display: "flex",
             alignItems: "center",
-            gap: 2,
-            padding: 4,
-            borderRadius: 999,
-            backgroundColor: "rgba(0,0,0,0.3)",
-            backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
-            border: "1px solid rgba(255,255,255,0.15)",
+            gap: 8,
             WebkitAppRegion: "no-drag",
           } as React.CSSProperties
         }
       >
-        <button
-          type="button"
-          onClick={() => adjustZoom(-0.1)}
-          aria-label="Zoom out"
-          style={{
-            width: 28,
-            height: 28,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "none",
-            borderRadius: 999,
-            background: "transparent",
-            color: "rgba(255,255,255,0.85)",
-            cursor: "pointer",
-            fontSize: 16,
-            fontWeight: 300,
-            transition: "background 0.15s ease",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-        >
-          −
-        </button>
-        <button
-          type="button"
-          onClick={resetZoom}
-          aria-label="Reset zoom"
-          style={{
-            minWidth: 46,
-            height: 28,
-            padding: "0 10px",
-            border: "none",
-            borderRadius: 999,
-            background: "transparent",
-            color: "rgba(255,255,255,0.85)",
-            cursor: "pointer",
-            fontSize: 12,
-            fontWeight: 600,
-            fontVariantNumeric: "tabular-nums",
-            transition: "background 0.15s ease",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-        >
-          {Math.round(zoom * 100)}%
-        </button>
-        <button
-          type="button"
-          onClick={() => adjustZoom(0.1)}
-          aria-label="Zoom in"
-          style={{
-            width: 28,
-            height: 28,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "none",
-            borderRadius: 999,
-            background: "transparent",
-            color: "rgba(255,255,255,0.85)",
-            cursor: "pointer",
-            fontSize: 15,
-            fontWeight: 300,
-            transition: "background 0.15s ease",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-        >
-          +
-        </button>
+        <div style={{ ...HUD_PILL_STYLE, gap: 6, padding: "4px 4px 4px 12px" }}>
+          <span
+            style={{
+              minWidth: 38,
+              color: "rgba(255,255,255,0.85)",
+              fontSize: 12,
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {formatHour(shownHour)}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={24}
+            step={0.25}
+            value={shownHour}
+            onChange={(e) => setChosenHour(Number(e.target.value))}
+            aria-label="Time of day"
+            style={{ width: 110, accentColor: "#ffc777", cursor: "pointer" }}
+          />
+          <button
+            type="button"
+            onClick={() => setChosenHour(null)}
+            aria-label="Use the real time"
+            title="Use the real time"
+            style={{
+              width: 28,
+              height: 28,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "none",
+              borderRadius: 999,
+              background: chosenHour === null ? "rgba(255,199,119,0.35)" : "transparent",
+              color: "rgba(255,255,255,0.85)",
+              cursor: "pointer",
+            }}
+          >
+            <ClockIcon size={14} />
+          </button>
+        </div>
+        <div style={HUD_PILL_STYLE}>
+          <button
+            type="button"
+            onClick={() => adjustZoom(-0.1)}
+            aria-label="Zoom out"
+            style={{
+              width: 28,
+              height: 28,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "none",
+              borderRadius: 999,
+              background: "transparent",
+              color: "rgba(255,255,255,0.85)",
+              cursor: "pointer",
+              fontSize: 16,
+              fontWeight: 300,
+              transition: "background 0.15s ease",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            onClick={resetZoom}
+            aria-label="Reset zoom"
+            style={{
+              minWidth: 46,
+              height: 28,
+              padding: "0 10px",
+              border: "none",
+              borderRadius: 999,
+              background: "transparent",
+              color: "rgba(255,255,255,0.85)",
+              cursor: "pointer",
+              fontSize: 12,
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+              transition: "background 0.15s ease",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => adjustZoom(0.1)}
+            aria-label="Zoom in"
+            style={{
+              width: 28,
+              height: 28,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "none",
+              borderRadius: 999,
+              background: "transparent",
+              color: "rgba(255,255,255,0.85)",
+              cursor: "pointer",
+              fontSize: 15,
+              fontWeight: 300,
+              transition: "background 0.15s ease",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            +
+          </button>
+        </div>
       </div>
 
       {/* Unified floating card — switches between quote and swap mode */}

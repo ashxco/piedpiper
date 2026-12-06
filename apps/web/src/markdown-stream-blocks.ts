@@ -1,10 +1,14 @@
 import { resolveMarkdownFileChipMeta } from "./markdown-file-chip";
 import { resolveInlineCodeFileHref } from "./markdown-inline-code";
 
-// Definitions, footnotes, raw HTML, container directives and display math can tie blocks together.
+// Footnotes, raw HTML, container directives and display math can tie blocks together.
 // `<details>` holds later blocks even when it opens mid-line.
-const DOCUMENT_WIDE_SYNTAX =
-  /^ {0,3}(?:\[[^\]\n]+\]:|<[A-Za-z!?/]|:::|\$\$)|\[\^|<\/?(?:details|summary)\b/im;
+const DOCUMENT_WIDE_SYNTAX = /^ {0,3}(?:<[A-Za-z!?/]|:::|\$\$)|\[\^|<\/?(?:details|summary)\b/im;
+// Link definitions apply document-wide, even inside quotes or list items and with multiline labels.
+const REFERENCE_DEFINITION_PATTERN =
+  /^[ \t]*(?:(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]*)*\[(?:\\[\s\S]|[^[\]\\])+\]:/m;
+// Markdown's blank lines hold only spaces and tabs; `trim()` would also drop a nonbreaking space.
+const BLANK_LINE_PATTERN = /^[ \t]*$/;
 // A fence may open on a list item's marker line (`1. \`\`\`sh`).
 const FENCE_PATTERN = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})/;
 
@@ -15,6 +19,15 @@ function fenceOpener(line: string): string | undefined {
   if (!opener || (opener[0] === "`" && line.slice(match[0].length).includes("`"))) return undefined;
   return opener;
 }
+
+/** A closing fence stands alone on its line, with nothing but spaces and tabs around it. */
+function isBareFenceLine(line: string, opener: string): boolean {
+  const start = line.indexOf(opener);
+  return (
+    BLANK_LINE_PATTERN.test(line.slice(0, start)) &&
+    BLANK_LINE_PATTERN.test(line.slice(start + opener.length))
+  );
+}
 // After a blank line these still continue the previous block: a list item or indented content.
 const CONTINUATION_PATTERN = /^(?:[ \t]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/;
 
@@ -23,7 +36,13 @@ const CONTINUATION_PATTERN = /^(?:[ \t]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/;
  * would inside the whole text. Returns null when the text uses syntax that spans blocks.
  */
 export function splitMarkdownBlocks(text: string): string[] | null {
-  if (text.includes("\r") || DOCUMENT_WIDE_SYNTAX.test(text)) return null;
+  if (
+    text.includes("\r") ||
+    DOCUMENT_WIDE_SYNTAX.test(text) ||
+    REFERENCE_DEFINITION_PATTERN.test(text)
+  ) {
+    return null;
+  }
   const blocks: string[] = [];
   let blockStart = 0;
   let lineStart = 0;
@@ -39,11 +58,11 @@ export function splitMarkdownBlocks(text: string): string[] | null {
         opener &&
         opener[0] === fence[0] &&
         opener.length >= fence.length &&
-        line.trim() === opener
+        isBareFenceLine(line, opener)
       ) {
         fence = null;
       }
-    } else if (line.trim() === "") {
+    } else if (BLANK_LINE_PATTERN.test(line)) {
       afterBlankLine = true;
     } else {
       if (afterBlankLine && lineStart > blockStart && !CONTINUATION_PATTERN.test(line)) {
@@ -75,7 +94,7 @@ function textOutsideFences(text: string): string {
       if (opener) fence = opener;
       else kept.push(line);
     } else if (opener && opener[0] === fence[0] && opener.length >= fence.length) {
-      if (line.trim() === opener) fence = null;
+      if (isBareFenceLine(line, opener)) fence = null;
     }
   }
   return kept.join("\n");

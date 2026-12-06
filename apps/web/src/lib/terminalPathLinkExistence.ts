@@ -73,17 +73,26 @@ export function createTerminalPathKindCache(options: {
   return { resolve };
 }
 
-/** Keeps links whose path exists or cannot be checked; `getPath` returns null for non-path links. */
+/**
+ * Keeps links whose path exists or cannot be checked; `getPath` returns null for non-path links.
+ * A link whose path is missing is replaced by its fallback from `getFallback` when that one's
+ * path exists, and only then: the fallback is not checked while the link itself may exist.
+ */
 export async function filterExistingTerminalPathLinks<T>(
   links: ReadonlyArray<T>,
   getPath: (link: T) => string | null,
   cache: TerminalPathKindCache,
+  getFallback?: (link: T) => { readonly link: T; readonly path: string } | null,
 ): Promise<T[]> {
-  const kinds = await Promise.all(
-    links.map((link) => {
+  const resolved = await Promise.all(
+    links.map(async (link): Promise<{ readonly link: T } | null> => {
       const path = getPath(link);
-      return path === null ? Promise.resolve(null) : cache.resolve(path);
+      if (path === null || (await cache.resolve(path)) !== "missing") return { link };
+      const fallback = getFallback?.(link) ?? null;
+      if (fallback === null) return null;
+      const fallbackKind = await cache.resolve(fallback.path);
+      return fallbackKind === null || fallbackKind === "missing" ? null : { link: fallback.link };
     }),
   );
-  return links.filter((_, index) => kinds[index] !== "missing");
+  return resolved.flatMap((entry) => (entry === null ? [] : [entry.link]));
 }

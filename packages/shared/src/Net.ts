@@ -7,6 +7,15 @@ export class NetError extends Data.TaggedError("NetError")<{
   readonly cause?: unknown;
 }> {}
 
+/** A bind that failed for a reason other than the port being taken, such as a denied bind. */
+export class NetListenError extends Data.TaggedError("NetListenError")<{
+  readonly host: string;
+  readonly port: number;
+  readonly code: string;
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 function isErrnoExceptionWithCode(cause: unknown): cause is {
   readonly code: string;
 } {
@@ -67,6 +76,14 @@ export interface NetServiceShape {
   readonly canListenOnHost: (port: number, host: string) => Effect.Effect<boolean>;
 
   /**
+   * Like `canListenOnHost`, but only EADDRINUSE yields `false`; other bind errors fail.
+   */
+  readonly probeListenOnHost: (
+    port: number,
+    host: string,
+  ) => Effect.Effect<boolean, NetListenError>;
+
+  /**
    * Checks loopback availability on both IPv4 and IPv6 localhost addresses.
    */
   readonly isPortAvailableOnLoopback: (port: number) => Effect.Effect<boolean>;
@@ -90,38 +107,53 @@ export class NetService extends ServiceMap.Service<NetService, NetServiceShape>(
 ) {
   static readonly layer = Layer.sync(NetService, () => {
     /**
-     * Returns true when a TCP server can bind to {host, port}.
-     * `EADDRNOTAVAIL`/`EAFNOSUPPORT` are treated as available so IPv6-absent hosts don't fail
-     * loopback availability checks.
+     * Succeeds with true when a TCP server can bind to {host, port} and false when the port is
+     * taken. `EADDRNOTAVAIL`/`EAFNOSUPPORT` are treated as available so IPv6-absent hosts don't
+     * fail loopback availability checks. Any other bind error (EACCES, EPERM) fails.
      */
-    const canListenOnHost = (port: number, host: string): Effect.Effect<boolean> =>
-      Effect.callback<boolean>((resume) => {
+    const probeListenOnHost = (
+      port: number,
+      host: string,
+    ): Effect.Effect<boolean, NetListenError> =>
+      Effect.callback<boolean, NetListenError>((resume) => {
         const server = Net.createServer();
         let settled = false;
 
-        const settle = (value: boolean) => {
+        const settle = (effect: Effect.Effect<boolean, NetListenError>) => {
           if (settled) return;
           settled = true;
-          resume(Effect.succeed(value));
+          resume(effect);
         };
 
         server.unref();
 
         server.once("error", (cause) => {
+          const code = isErrnoExceptionWithCode(cause) ? cause.code : "UNKNOWN";
           // Missing IPv6 addresses or kernel support do not mean the port is occupied.
-          if (
-            isErrnoExceptionWithCode(cause) &&
-            (cause.code === "EADDRNOTAVAIL" || cause.code === "EAFNOSUPPORT")
-          ) {
-            settle(true);
+          if (code === "EADDRNOTAVAIL" || code === "EAFNOSUPPORT") {
+            settle(Effect.succeed(true));
             return;
           }
-          settle(false);
+          if (code === "EADDRINUSE") {
+            settle(Effect.succeed(false));
+            return;
+          }
+          settle(
+            Effect.fail(
+              new NetListenError({
+                host,
+                port,
+                code,
+                message: `Cannot listen on ${host}:${port} (${code}).`,
+                cause,
+              }),
+            ),
+          );
         });
 
         server.once("listening", () => {
           server.close(() => {
-            settle(true);
+            settle(Effect.succeed(true));
           });
         });
 
@@ -131,6 +163,10 @@ export class NetService extends ServiceMap.Service<NetService, NetServiceShape>(
           closeServer(server);
         });
       });
+
+    /** Returns true when a TCP server can bind to {host, port}; any bind error reads as false. */
+    const canListenOnHost = (port: number, host: string): Effect.Effect<boolean> =>
+      probeListenOnHost(port, host).pipe(Effect.catch(() => Effect.succeed(false)));
 
     /**
      * Reserve an ephemeral loopback port and release it immediately.
@@ -170,6 +206,7 @@ export class NetService extends ServiceMap.Service<NetService, NetServiceShape>(
 
     return {
       canListenOnHost,
+      probeListenOnHost,
       isPortAvailableOnLoopback: (port) =>
         Effect.zipWith(
           canListenOnHost(port, "127.0.0.1"),

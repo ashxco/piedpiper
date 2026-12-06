@@ -1,6 +1,7 @@
 import * as OS from "node:os";
 import * as Path from "node:path";
 import { Effect, type FileSystem } from "effect";
+import { parseGitfileTarget } from "../../project/AgentSessionScanner.ts";
 import { parseClaudeLaunchSettings } from "./ClaudeAdapterHelpers.ts";
 
 // Match Claude Code's auto:N parser, including grouped and scientific integers.
@@ -101,9 +102,8 @@ export const readClaudeRuntimeSettings = Effect.fn("readClaudeRuntimeSettings")(
     for (let directory = input.cwd; ; directory = Path.dirname(directory)) {
       if (yield* fs.exists(Path.join(directory, ".git")).pipe(Effect.orElseSucceed(() => false))) {
         localDirectory = directory;
-        const pointer = /^gitdir:\s*(.+)$/m
-          .exec(yield* read(Path.join(directory, ".git")))?.[1]
-          ?.trim();
+        // Not a regex and trim: a worktree path may hold U+2028 or end in Unicode whitespace.
+        const pointer = parseGitfileTarget(yield* read(Path.join(directory, ".git")));
         if (pointer) {
           const gitDir = Path.resolve(directory, pointer);
           const commonDir = (yield* read(Path.join(gitDir, "commondir"))).trim();

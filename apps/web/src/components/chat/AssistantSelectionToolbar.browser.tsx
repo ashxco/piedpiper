@@ -210,6 +210,37 @@ describe("AssistantSelectionToolbar", () => {
     }
   });
 
+  it("consumes the Escape that dismisses the button, and no other", async () => {
+    const unmount = await mount(vi.fn());
+    const onWindowKeyDown = vi.fn();
+    window.addEventListener("keydown", onWindowKeyDown);
+    const pressEscape = () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    try {
+      select(textNode("first"), 0, textNode("first"), 5);
+      releaseMouse(document.getElementById("first")!);
+      await expect.poll(quoteButton).toBeTruthy();
+
+      // A window listener, like Find in Thread's, must not see the Escape that closed the button.
+      expect(pressEscape().defaultPrevented).toBe(true);
+      await expect.poll(quoteButton).toBeNull();
+      expect(onWindowKeyDown).not.toHaveBeenCalled();
+
+      expect(pressEscape().defaultPrevented).toBe(false);
+      expect(onWindowKeyDown).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("keydown", onWindowKeyDown);
+      await unmount();
+    }
+  });
+
   it("stays dismissed when a key is released over the same selection", async () => {
     const unmount = await mount(vi.fn());
     try {

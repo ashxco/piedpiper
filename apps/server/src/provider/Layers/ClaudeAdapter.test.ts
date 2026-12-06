@@ -9320,8 +9320,10 @@ describe("ClaudeAdapterLive", () => {
         }
         yield* TestClock.adjust("5 minutes");
         if (variant === "retrying") {
-          // Later retry frames and a subagent still talking cannot extend the budget.
+          // A later attempt restarts the budget; a subagent still talking does not.
           harness.query.emit(retryFrame(2));
+          yield* settle;
+          yield* TestClock.adjust("5 minutes");
           harness.query.emit(textDeltaFrame("subagent-delta", "task-tool-1"));
           yield* settle;
         }
@@ -10640,8 +10642,11 @@ describe("ClaudeAdapterLive", () => {
         { model: "claude-sonnet-4-6", texts: [plan, update], promoted: false },
         { model: "claude-opus-5-5", texts: [plan], promoted: false },
         { model: "claude-opus-5-5", texts: [plan, " \n "], promoted: false },
-        { model: "claude-opus-5-5", texts: [" \n ", update], promoted: false },
-        { model: "claude-opus-5-5", texts: [plan, "", update], promoted: false },
+        // Default display sends the first pre-tool thinking block empty.
+        { model: "claude-opus-5-5", texts: ["", update], promoted: true },
+        { model: "claude-opus-5", texts: ["", update], promoted: false },
+        { model: "claude-opus-5-5", texts: [" \n ", update], promoted: true },
+        { model: "claude-opus-5-5", texts: [plan, "", update], promoted: true },
         { model: "claude-opus-5-5", texts: [plan, update, ""], promoted: false },
       ] as const;
 

@@ -8,6 +8,7 @@ import { sanitizeFeatureBranchName } from "@piedpiper/shared/git";
 import { resolveSpawnCommand } from "@piedpiper/shared/windowsCommand";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { codexHomeEnv } from "../../codex/homePath.ts";
 import { ServerConfig } from "../../config.ts";
 import { TextGenerationError } from "@piedpiper/contracts";
@@ -392,7 +393,8 @@ const makeCodexTextGeneration = Effect.gen(function* () {
       const reasoningEffort =
         selectionOptions?.reasoningEffort ?? CODEX_GIT_TEXT_GENERATION_REASONING_EFFORT;
       const env = {
-        ...process.env,
+        // Commands codex runs inherit this env; an AppImage mount's libraries would shadow the system's.
+        ...stripAppImageRuntimeEnv(process.env),
         ...codexHomeEnv(codexSettings?.homePath),
       };
       const binary = codexSettings?.binaryPath || "codex";

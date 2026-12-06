@@ -10,7 +10,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "@piedpiper/shared/imageOnlyBootstrapPrompt";
-import { appendReviewCommentsToPrompt, type ReviewCommentContext } from "../reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../test/reviewCommentFixtures";
+import { type ReviewCommentContext } from "../reviewCommentContext";
 import { useStore } from "../store";
 import { type ChatMessage, type Thread, type TurnDiffSummary } from "../types";
 import {
@@ -18,7 +19,6 @@ import {
   fetchRevertedMessageImages,
   isThreadReverting,
   mergeRevertedPrompt,
-  restorableReviewComments,
   revertedImagesFitDraft,
   setThreadReverting,
   unrestoredImagesToast,
@@ -350,7 +350,7 @@ describe("buildRevertedComposerImages", () => {
   });
 });
 
-describe("restorableReviewComments", () => {
+describe("mergeRevertedPrompt with sent diff comments", () => {
   const comment: ReviewCommentContext = {
     id: "comment-1",
     sectionId: "uncommitted",
@@ -361,36 +361,15 @@ describe("restorableReviewComments", () => {
     rangeLabel: "L1",
     text: "rename this",
     diff: "+const a = 1;",
-    selection: { start: 1, side: "additions", end: 1, endSide: "additions" },
   };
 
-  it("returns nothing for a message without comments", () => {
-    expect(restorableReviewComments("just a prompt")).toEqual([]);
+  it("restores the prompt without the comment blocks", () => {
+    expect(mergeRevertedPrompt("", appendReviewCommentsToPrompt("fix this", [comment]))).toBe(
+      "fix this",
+    );
   });
 
-  it("parses the comments, leaving the prompt to mergeRevertedPrompt", () => {
-    const text = appendReviewCommentsToPrompt("fix this", [comment]);
-    const [restored] = restorableReviewComments(text);
-    expect(restored).toMatchObject({
-      filePath: "src/app.ts",
-      rangeLabel: "L1",
-      text: "rename this",
-      diff: "+const a = 1;",
-    });
-    expect(restored?.selection).toBeUndefined();
-    expect(mergeRevertedPrompt("", text)).toBe("fix this");
-  });
-
-  it("restores a comment-only message, which leaves the prompt empty", () => {
-    const text = appendReviewCommentsToPrompt("", [comment]);
-    expect(restorableReviewComments(text)).toHaveLength(1);
-    expect(mergeRevertedPrompt("", text)).toBe("");
-  });
-
-  it("gives parsed comments fresh ids, so another message's same-range comment is kept", () => {
-    const text = appendReviewCommentsToPrompt("", [comment]);
-    const [first] = restorableReviewComments(text);
-    const [second] = restorableReviewComments(text);
-    expect(first?.id).not.toBe(second?.id);
+  it("leaves the draft alone for a comment-only message", () => {
+    expect(mergeRevertedPrompt("draft", appendReviewCommentsToPrompt("", [comment]))).toBe("draft");
   });
 });

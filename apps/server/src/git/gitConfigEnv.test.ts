@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   explicitBareRepositoryEnv,
   gitConfigEnv,
+  serverGitConfigEnv,
   unsetInheritedRepositoryEnv,
 } from "./gitConfigEnv.ts";
 
@@ -67,6 +68,24 @@ describe("explicitBareRepositoryEnv", () => {
         GIT_CONFIG_VALUE_0: "explicit",
       });
     }
+  });
+});
+
+describe("serverGitConfigEnv", () => {
+  it("adds the bare repository guard and turns auto maintenance off after inherited entries", () => {
+    expect(serverGitConfigEnv({ GIT_CONFIG_COUNT: "1" }, "linux")).toEqual({
+      GIT_CONFIG_COUNT: "4",
+      GIT_CONFIG_KEY_1: "safe.bareRepository",
+      GIT_CONFIG_VALUE_1: "explicit",
+      GIT_CONFIG_KEY_2: "maintenance.auto",
+      GIT_CONFIG_VALUE_2: "false",
+      GIT_CONFIG_KEY_3: "gc.auto",
+      GIT_CONFIG_VALUE_3: "0",
+    });
+  });
+
+  it("leaves a count git would reject alone", () => {
+    expect(serverGitConfigEnv({ GIT_CONFIG_COUNT: "nope" }, "darwin")).toEqual({});
   });
 });
 

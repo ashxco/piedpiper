@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "../lib/imageOnlyBootstrapPrompt";
 import { appendTerminalContextsToPrompt } from "../lib/terminalContext";
-import { appendReviewCommentsToPrompt, type ReviewCommentContext } from "../reviewCommentContext";
+import { appendReviewCommentsToPrompt } from "../../test/reviewCommentFixtures";
+import { type ReviewCommentContext } from "../reviewCommentContext";
 import { USER_MESSAGE_REVIEW_COMMENT_ESTIMATED_HEIGHT_PX } from "./chat/UserMessageReviewComments";
 import { buildInlineTerminalContextText } from "./chat/userMessageTerminalContexts";
 import {

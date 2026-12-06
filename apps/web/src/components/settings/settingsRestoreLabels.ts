@@ -36,11 +36,6 @@ export const RESTORABLE_SETTING_LABELS: ReadonlyArray<
   ["fontSizeTerminal", "Terminal font size"],
   ["fontFamilyTerminal", "Terminal font"],
   ["sidebarThreadPreviewCount", "Sidebar threads"],
-  // Diffs
-  ["diffLayout", "Diff layout"],
-  ["diffWordWrap", "Diff line wrapping"],
-  ["diffFilesCollapsed", "Collapse files"],
-  ["diffIgnoreWhitespace", "Hide whitespace changes"],
   ["diffColorScheme", "Diff colours"],
   // Git
   ["commitMessageStyle", "Commit message style"],

@@ -1,4 +1,5 @@
-const SCP_SSH_REMOTE_PATTERN = /^[a-zA-Z0-9._-]+@([^:/\s]+):(?!\/\/)(\S+)$/;
+// The user may hold `+` or `@` (`alice+ci`, `alice@corp.com`); a leading `-` would read as an option.
+const SCP_SSH_REMOTE_PATTERN = /^[^-@/\\:\s][^/\\:\s]*@([^@:/\s]+):(?!\/\/)(\S+)$/;
 // Git also reads `host:path` as SSH. A single letter is a Windows drive and `::` names a remote helper.
 const USERLESS_SCP_SSH_REMOTE_PATTERN = /^([^@:/\\\s]{2,}):(?!:)(\/?[^/\s]+(?:\/[^/\s]+)*\/?)$/;
 const URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;

@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { resolveGitExecutableCached } from "@piedpiper/shared/shell";
 import { sliceSurrogateSafe } from "@piedpiper/shared/String";
 
-import { explicitBareRepositoryEnv, unsetInheritedRepositoryEnv } from "./gitConfigEnv.ts";
+import { serverGitConfigEnv, unsetInheritedRepositoryEnv } from "./gitConfigEnv.ts";
 
 const GIT_WORK_TREE_PROBE_TIMEOUT_MS = 5_000;
 
@@ -28,7 +28,7 @@ function isInsideGitWorkTree(cwd: string): Promise<boolean> {
         env: {
           ...process.env,
           ...unsetInheritedRepositoryEnv(process.env, process.platform),
-          ...explicitBareRepositoryEnv(process.env, process.platform),
+          ...serverGitConfigEnv(process.env, process.platform),
         },
         timeout: GIT_WORK_TREE_PROBE_TIMEOUT_MS,
         killSignal: "SIGKILL",

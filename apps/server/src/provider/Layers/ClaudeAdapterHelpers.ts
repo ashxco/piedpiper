@@ -48,6 +48,7 @@ import { fromLenientJson } from "@piedpiper/shared/schemaJson";
 import { Cause, Effect, Exit, FileSystem, Schema } from "effect";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { sniffImageMimeType } from "../../imageMimeType.ts";
 import { expandHomePathForPlatform } from "../../os-jank.ts";
 import {
   ProviderAdapterRequestError,
@@ -672,6 +673,18 @@ export function normalizeSupportedClaudeImageMimeType(mimeType: string): string 
   return isProviderSendTurnSupportedImageMimeType(normalized) ? normalized : null;
 }
 
+/**
+ * The media type to send an image with: the one its bytes have when Claude supports it, else the
+ * declared one. The API rejects an image whose bytes disagree with its type (a PNG saved as .jpg),
+ * and a rejected image stays in the thread history.
+ */
+export function resolveClaudeImageMediaType(declaredMimeType: string, bytes: Uint8Array): string {
+  const sniffed = sniffImageMimeType(bytes);
+  return sniffed !== undefined && SUPPORTED_CLAUDE_IMAGE_MIME_TYPES.has(sniffed)
+    ? sniffed
+    : declaredMimeType;
+}
+
 export const CLAUDE_SETTING_SOURCES = [
   "user",
   "project",
@@ -1100,7 +1113,13 @@ const readClaudeImageContentBlock = Effect.fn("readClaudeImageContentBlock")(fun
     ),
   );
 
-  return { block: buildClaudeImageContentBlock({ mimeType, bytes }), byteLength: bytes.byteLength };
+  return {
+    block: buildClaudeImageContentBlock({
+      mimeType: resolveClaudeImageMediaType(mimeType, bytes),
+      bytes,
+    }),
+    byteLength: bytes.byteLength,
+  };
 });
 
 /** Undefined for anything unreadable or oversized, which then stays path-only. */

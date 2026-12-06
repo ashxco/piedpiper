@@ -1,5 +1,5 @@
 import { RotateCcwIcon, Trash2Icon } from "lucide-react";
-import { Link, Outlet, createLazyFileRoute, useLocation } from "@tanstack/react-router";
+import { Link, Outlet, createLazyFileRoute, useLocation, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { useArchivedThreadIds } from "../components/settings/panels/ArchivedThreadsPanel";
@@ -37,6 +37,27 @@ function SettingsContentLayout() {
   const headerInsetPx = useElectronHeaderInsetPx();
   const navigateToMainApp = useNavigateToMainApp();
   useSettingsSearchTarget();
+  const router = useRouter();
+
+  // Leaving Settings another way than Escape (Navigation: Back) unmounts a focused field without
+  // a blur, so a commit-on-blur row would drop what was typed. Blur it before the route changes.
+  // Only fields in the settings pane: the sidebar search field changes the route as it is typed in.
+  // Not onBeforeNavigate: the router skips it while a past redirect is still recorded.
+  useEffect(
+    () =>
+      router.subscribe("onBeforeLoad", ({ pathChanged }) => {
+        const focused = document.activeElement;
+        if (
+          pathChanged &&
+          focused instanceof HTMLElement &&
+          focused.matches("input, textarea, [contenteditable]") &&
+          focused.closest('[data-workspace-area="settings"]')
+        ) {
+          focused.blur();
+        }
+      }),
+    [router],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

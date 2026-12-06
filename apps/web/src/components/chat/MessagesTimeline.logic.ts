@@ -16,7 +16,7 @@ import {
   type WorkLogEntry,
 } from "../../session-logic";
 import {
-  CHANGED_FILES_MORE_BUTTON_HEIGHT_PX,
+  CHANGED_FILES_MORE_LABEL_HEIGHT_PX,
   checkpointFileTotals,
 } from "../../lib/checkpointFileTotals";
 import { isRestartContinuationMessageId } from "../../lib/restartContinuation";
@@ -119,7 +119,8 @@ const ASSISTANT_INSIGHT_HEADER_PATTERN = /^`?★ Insight(?:\s|─|`)/mu;
 
 /** Whether an assistant reply holds an insight block, whose single newlines must stay line breaks. */
 export function shouldPreserveAssistantLineBreaks(text: string): boolean {
-  return ASSISTANT_INSIGHT_HEADER_PATTERN.test(text);
+  // A leading byte-order mark would otherwise sit between the line start and the header.
+  return ASSISTANT_INSIGHT_HEADER_PATTERN.test(text.replace(/^\uFEFF/u, ""));
 }
 
 /** The row kept mounted so screen readers can always reach the thread's first heading. */
@@ -913,7 +914,7 @@ function estimateChangedFilesCardHeight(turnDiffSummary: TurnDiffSummary): numbe
 
   const moreButtonHeight =
     checkpointFileTotals(turnDiffSummary).hiddenFileCount > 0
-      ? CHANGED_FILES_MORE_BUTTON_HEIGHT_PX
+      ? CHANGED_FILES_MORE_LABEL_HEIGHT_PX
       : 0;
 
   // Card chrome: top/bottom padding, header row, and tree spacing.

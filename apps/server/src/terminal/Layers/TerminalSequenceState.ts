@@ -92,3 +92,17 @@ export function terminalSequenceEnd(state: number, text: string): number {
   }
   return index;
 }
+
+/**
+ * How much of `text` to drop when a cut left a terminal in `state` at its start: the rest of the
+ * cut sequence. The scan stops at the first ESC, which ends that sequence and starts one that must
+ * replay whole; only `ESC \`, the cut sequence's own terminator, goes with it.
+ */
+export function clippedTerminalSequenceEnd(state: number, text: string): number {
+  if (state === TERMINAL_SEQUENCE_GROUND) return 0;
+  const escape = text.indexOf("\u001b");
+  if (escape < 0) return terminalSequenceEnd(state, text);
+  const end = terminalSequenceEnd(state, text.slice(0, escape));
+  if (terminalSequenceStateAfter(state, text, 0, end) === TERMINAL_SEQUENCE_GROUND) return end;
+  return text[escape + 1] === "\\" ? escape + 2 : escape;
+}

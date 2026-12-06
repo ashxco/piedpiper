@@ -20,6 +20,10 @@ const IMAGE_DIMENSIONS_HEADER_BYTES = 256 * 1024;
 /** Tried in order until the encoding fits; below the floor resolution drops instead. */
 const QUALITY_STEPS = [0.92, 0.85, 0.78, 0.68] as const;
 const FALLBACK_SCALE_STEPS = [0.75, 0.55] as const;
+/** Attachment contracts cap names at 255 characters. */
+const MAX_ATTACHMENT_NAME_LENGTH = 255;
+/** A real ICC profile is a few KiB; refuse to inflate a compression bomb. */
+const MAX_INFLATED_ICC_PROFILE_BYTES = 1024 * 1024;
 
 export interface ImageSize {
   readonly width: number;
@@ -141,6 +145,143 @@ function readJpegDimensions(bytes: Uint8Array): ImageSize | null {
   return null;
 }
 
+// D50-adapted Display P3 primaries, as an ICC profile's rXYZ, gXYZ and bXYZ tags carry them.
+const DISPLAY_P3_ICC_PRIMARIES = [
+  [0x7258595a, 0.5151, 0.2412, -0.0011],
+  [0x6758595a, 0.292, 0.6922, 0.0419],
+  [0x6258595a, 0.1571, 0.0666, 0.7841],
+] as const;
+
+function iccProfileIsDisplayP3(view: DataView, start: number, end: number): boolean {
+  if (start + 132 > end) return false;
+  const tagCount = Math.min(view.getUint32(start + 128), Math.floor((end - start - 132) / 12));
+  let matched = 0;
+  for (let index = 0; index < tagCount; index += 1) {
+    const entry = start + 132 + index * 12;
+    const primary = DISPLAY_P3_ICC_PRIMARIES.find(
+      ([signature]) => signature === view.getUint32(entry),
+    );
+    if (!primary) continue;
+    const tag = start + view.getUint32(entry + 4);
+    if (tag < start || tag + 20 > end || view.getUint32(tag) !== 0x58595a20) return false;
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (Math.abs(view.getInt32(tag + 8 + axis * 4) / 65536 - primary[axis + 1]!) > 0.005) {
+        return false;
+      }
+    }
+    matched += 1;
+  }
+  return matched === DISPLAY_P3_ICC_PRIMARIES.length;
+}
+
+const iccProfileBytesAreDisplayP3 = (profile: Uint8Array) =>
+  iccProfileIsDisplayP3(dataView(profile), 0, profile.byteLength);
+
+async function inflateIccProfile(deflated: Uint8Array<ArrayBuffer>): Promise<Uint8Array | null> {
+  if (typeof DecompressionStream !== "function") return null;
+  const reader = new Blob([deflated])
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate"))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > MAX_INFLATED_ICC_PROFILE_BYTES) return null;
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  const profile = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    profile.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return profile;
+}
+
+/** A PNG says Display P3 with a cICP chunk (primaries 12) or an embedded iCCP profile. */
+async function pngIsDisplayP3(bytes: Uint8Array, view: DataView): Promise<boolean> {
+  for (let offset = 8; offset + 8 <= bytes.length; ) {
+    const length = view.getUint32(offset);
+    const type = view.getUint32(offset + 4);
+    const data = offset + 8;
+    if (type === 0x49444154 || data + length > bytes.length) return false;
+    if (type === 0x63494350) return length >= 1 && bytes[data] === 12;
+    if (type === 0x69434350) {
+      const nameEnd = bytes.subarray(data, data + Math.min(length, 80)).indexOf(0);
+      if (nameEnd < 0) return false;
+      const profile = await inflateIccProfile(bytes.slice(data + nameEnd + 2, data + length));
+      return profile !== null && iccProfileBytesAreDisplayP3(profile);
+    }
+    offset = data + length + 4;
+  }
+  return false;
+}
+
+/** A JPEG carries its ICC profile in one or more APP2 `ICC_PROFILE` segments. */
+function jpegIsDisplayP3(bytes: Uint8Array, view: DataView): boolean {
+  const segments: Uint8Array[] = [];
+  for (let offset = 2; offset + 4 <= bytes.length && bytes[offset] === 0xff; ) {
+    const marker = bytes[offset + 1]!;
+    if (marker === 0xda || marker === 0xd9) break;
+    const length = view.getUint16(offset + 2);
+    const end = offset + 2 + length;
+    if (length < 2 || end > bytes.length) break;
+    if (marker === 0xe2 && length >= 16 && asciiAt(bytes, offset + 4, "ICC_PROFILE\0")) {
+      segments.push(bytes.subarray(offset + 18, end));
+    }
+    offset = end;
+  }
+  if (segments.length === 0) return false;
+  const profile = new Uint8Array(segments.reduce((total, segment) => total + segment.length, 0));
+  let offset = 0;
+  for (const segment of segments) {
+    profile.set(segment, offset);
+    offset += segment.length;
+  }
+  return iccProfileBytesAreDisplayP3(profile);
+}
+
+function webpIsDisplayP3(bytes: Uint8Array, view: DataView): boolean {
+  if (!asciiAt(bytes, 8, "WEBP")) return false;
+  for (let offset = 12; offset + 8 <= bytes.length; ) {
+    const length = view.getUint32(offset + 4, true);
+    const data = offset + 8;
+    if (data + length > bytes.length) return false;
+    if (asciiAt(bytes, offset, "ICCP")) return iccProfileIsDisplayP3(view, data, data + length);
+    offset = data + length + (length % 2);
+  }
+  return false;
+}
+
+/**
+ * The canvas color space to re-encode `file` on. A Display P3 source drawn on the default sRGB
+ * canvas is clipped to sRGB, so its colors shift; anything else stays sRGB.
+ */
+export async function readImageColorSpace(file: Blob): Promise<PredefinedColorSpace> {
+  try {
+    const bytes = await readFileHeader(file);
+    if (bytes.length < 16) return "srgb";
+    const view = dataView(bytes);
+    const signature = view.getUint32(0);
+    let displayP3 = false;
+    if (signature === 0x89504e47) displayP3 = await pngIsDisplayP3(bytes, view);
+    else if (signature >>> 16 === 0xffd8) displayP3 = jpegIsDisplayP3(bytes, view);
+    else if (signature === 0x52494646) displayP3 = webpIsDisplayP3(bytes, view);
+    return displayP3 ? "display-p3" : "srgb";
+  } catch {
+    return "srgb";
+  }
+}
+
 function canRecompress(): boolean {
   return (
     typeof createImageBitmap === "function" &&
@@ -153,17 +294,21 @@ interface Canvas2D {
   context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 }
 
-function createCanvas(width: number, height: number): Canvas2D | null {
+function createCanvas(
+  width: number,
+  height: number,
+  colorSpace: PredefinedColorSpace,
+): Canvas2D | null {
   if (typeof OffscreenCanvas === "function") {
     const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext("2d", { colorSpace });
     return context ? { canvas, context } : null;
   }
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { colorSpace });
   return context ? { canvas, context } : null;
 }
 
@@ -185,7 +330,7 @@ let webpEncodeSupport: Promise<boolean> | null = null;
 /** Probed once on a 1x1 canvas; browsers without a WebP encoder hand back PNG. */
 function supportsWebpEncoding(): Promise<boolean> {
   webpEncodeSupport ??= (async () => {
-    const probe = createCanvas(1, 1);
+    const probe = createCanvas(1, 1, "srgb");
     if (!probe) return false;
     try {
       return (await encodeCanvas(probe.canvas, QUALITY_STEPS[0], "image/webp")) !== null;
@@ -204,7 +349,12 @@ export function resetWebpEncodeSupportForTests(): void {
 function fileNameForMimeType(name: string, mimeType: string): string {
   const extension = mimeType === "image/webp" ? ".webp" : ".jpg";
   const dotIndex = name.lastIndexOf(".");
-  return `${dotIndex > 0 ? name.slice(0, dotIndex) : name}${extension}`;
+  const base = (dotIndex > 0 ? name.slice(0, dotIndex) : name).slice(
+    0,
+    MAX_ATTACHMENT_NAME_LENGTH - extension.length,
+  );
+  // Don't leave half of a surrogate pair where the name was cut.
+  return `${/[\uD800-\uDBFF]$/.test(base) ? base.slice(0, -1) : base}${extension}`;
 }
 
 /** Scales a PNG/JPEG over the max edge down in its own format; null when it fits or cannot be read. */
@@ -220,7 +370,7 @@ async function fitImageToMaxEdge(
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
     const imageSize = fitImageAttachmentSize(bitmap);
     if (!imageSize) return null;
-    const target = createCanvas(imageSize.width, imageSize.height);
+    const target = createCanvas(imageSize.width, imageSize.height, await readImageColorSpace(file));
     if (!target) return null;
     target.context.imageSmoothingQuality = "high";
     target.context.drawImage(bitmap, 0, 0, imageSize.width, imageSize.height);
@@ -239,13 +389,14 @@ async function fitImageToMaxEdge(
 
 async function encodeWithinBytes(
   bitmap: ImageBitmap,
+  colorSpace: PredefinedColorSpace,
   maxDimension: number,
   maxBytes: number,
 ): Promise<{ blob: Blob; mimeType: string; imageSize: ImageSize } | null> {
   const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
-  const target = createCanvas(width, height);
+  const target = createCanvas(width, height, colorSpace);
   if (!target) return null;
   // WebP keeps alpha and is smaller; JPEG needs a white matte drawn first.
   const mimeType = (await supportsWebpEncoding()) ? "image/webp" : "image/jpeg";
@@ -271,10 +422,12 @@ async function reencodeWithinBytes(
 > {
   if (!canRecompress()) return { ok: false, reason: "too-large" };
   let bitmap: ImageBitmap;
+  let colorSpace: PredefinedColorSpace;
   try {
     if (exceedsDecodablePixels(readDecodeDimensions(await readFileHeader(file)))) {
       return { ok: false, reason: "too-large" };
     }
+    colorSpace = await readImageColorSpace(file);
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
     return { ok: false, reason: "unreadable" };
@@ -290,7 +443,7 @@ async function reencodeWithinBytes(
       const targetDimension = Math.max(1, Math.round(baseDimension * dimensionScale));
       let encoded: Awaited<ReturnType<typeof encodeWithinBytes>>;
       try {
-        encoded = await encodeWithinBytes(bitmap, targetDimension, maxBytes);
+        encoded = await encodeWithinBytes(bitmap, colorSpace, targetDimension, maxBytes);
       } catch {
         // Canvas allocation can fail because the target is too big; a smaller pass may work.
         encodeFailed = true;
@@ -310,6 +463,8 @@ async function reencodeWithinBytes(
  * anything still over `maxBytes`. Images that already fit keep their exact bytes.
  */
 export async function fitImageForAttachment(file: File, maxBytes: number): Promise<FitImageResult> {
+  // An empty file would otherwise pass as "already fits" and attach as a broken preview.
+  if (file.size === 0) return { ok: false, reason: "unreadable" };
   const header = downscalableImageMimeType(file.type)
     ? await readFileHeader(file)
         .then(readImageDimensions)

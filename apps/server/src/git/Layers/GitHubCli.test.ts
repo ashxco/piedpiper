@@ -33,8 +33,10 @@ layer("GitHubCliLive", (it) => {
 
       const env = mockedRunProcess.mock.calls[0]?.[2]?.env ?? {};
       const count = Number(env.GIT_CONFIG_COUNT);
-      expect(env[`GIT_CONFIG_KEY_${count - 1}`]).toBe("safe.bareRepository");
-      expect(env[`GIT_CONFIG_VALUE_${count - 1}`]).toBe("explicit");
+      expect(env[`GIT_CONFIG_KEY_${count - 3}`]).toBe("safe.bareRepository");
+      expect(env[`GIT_CONFIG_VALUE_${count - 3}`]).toBe("explicit");
+      expect(env[`GIT_CONFIG_KEY_${count - 1}`]).toBe("gc.auto");
+      expect(env[`GIT_CONFIG_VALUE_${count - 1}`]).toBe("0");
       expect(env.PATH).toBe(process.env.PATH);
     }),
   );

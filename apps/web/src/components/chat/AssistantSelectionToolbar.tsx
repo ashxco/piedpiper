@@ -108,6 +108,12 @@ export function AssistantSelectionToolbar({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+        // An open button owns this Escape, so it does not also close Find in Thread behind it.
+        if (buttonRef.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         dismiss();
         return;
       }

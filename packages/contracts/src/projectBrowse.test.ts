@@ -10,6 +10,11 @@ describe("ProjectBrowseDirectoriesInput", () => {
     expect(decode({ partialPath: "  ~/code " })).toEqual({ partialPath: "~/code" });
   });
 
+  it("accepts paths up to 4096 characters", () => {
+    const deepPath = `/${"a".repeat(4095)}`;
+    expect(decode({ partialPath: deepPath })).toEqual({ partialPath: deepPath });
+  });
+
   it("rejects empty and oversized paths", () => {
     expect(() => decode({ partialPath: "   " })).toThrow();
     expect(() =>

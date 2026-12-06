@@ -3,6 +3,8 @@ import ReactMarkdown, { type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { describe, expect, it } from "vitest";
 
+import { remarkCodexDirectives } from "@piedpiper/shared/codexMarkdownDirectives";
+
 import { remarkKeepAutolinkSuffixes } from "./markdown-autolink-suffix";
 import { createIncrementalMarkdownPlugin } from "./markdown-incremental";
 import { remarkNormalizeListItemIndentation } from "./markdown-list-indentation";
@@ -37,6 +39,18 @@ function renderMarkdown(markdown: string, incremental?: RemarkPlugin, parsedSour
 }
 
 describe("remarkNormalizeListItemIndentation", () => {
+  it("renders a leading directive in over-indented list content", () => {
+    const html = renderToStaticMarkup(
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkNormalizeListItemIndentation, remarkCodexDirectives]}
+      >
+        {'-       :codex-file-citation{path="src/a.ts"}'}
+      </ReactMarkdown>,
+    );
+
+    expect(html).toBe('<ul>\n<li><a href="src/a.ts">a.ts</a></li>\n</ul>');
+  });
+
   it("renders same-line over-indented list content as list text", () => {
     const html = renderMarkdown(`why did you do this?
 
@@ -153,7 +167,7 @@ describe("remarkNormalizeListItemIndentation", () => {
     expect(renderMarkdown(next, incremental, parsedSources)).toBe(renderMarkdown(next));
     // The recovery parse must not reset the document cache, so the full text is never reparsed.
     expect(parsedSources).not.toContain(next);
-    expect(parsedSources.some((text) => text.startsWith("piedpiper-markdown-inline-prefix:"))).toBe(
+    expect(parsedSources.some((text) => text.startsWith("piedpiper-markdown-inline-prefix "))).toBe(
       true,
     );
   });

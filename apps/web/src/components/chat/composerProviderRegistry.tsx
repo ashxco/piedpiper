@@ -7,12 +7,7 @@ import {
 import { isClaudeUltrathinkPrompt, resolveEffort } from "@piedpiper/shared/model";
 import type { ReactNode } from "react";
 import { getProviderModelCapabilities } from "../../providerModels";
-import {
-  type PromptUltrathink,
-  type TraitsPickerOpenControl,
-  TraitsMenuContent,
-  TraitsPicker,
-} from "./TraitsPicker";
+import { type PromptUltrathink, TraitsMenuContent } from "./TraitsPicker";
 import {
   normalizeClaudeModelOptionsWithCapabilities,
   normalizeCodexModelOptionsWithCapabilities,
@@ -45,16 +40,6 @@ type ProviderRegistryEntry = {
     promptUltrathink: PromptUltrathink;
     onPromptEdit: (edit: (prompt: string) => string) => void;
   }) => ReactNode;
-  renderTraitsPicker: (
-    input: {
-      threadId: ThreadId;
-      model: string;
-      models: ReadonlyArray<ServerProviderModel>;
-      modelOptions: ProviderModelOptions[ProviderKind] | undefined;
-      promptUltrathink: PromptUltrathink;
-      onPromptEdit: (edit: (prompt: string) => string) => void;
-    } & TraitsPickerOpenControl,
-  ) => ReactNode;
 };
 
 function getProviderStateFromCapabilities(
@@ -116,32 +101,6 @@ const composerProviderRegistry: Record<ProviderKind, ProviderRegistryEntry> = {
         onPromptEdit={onPromptEdit}
       />
     ),
-    renderTraitsPicker: ({
-      threadId,
-      model,
-      models,
-      modelOptions,
-      promptUltrathink,
-      onPromptEdit,
-      open,
-      onOpenChange,
-      triggerTitle,
-      iconOnly,
-    }) => (
-      <TraitsPicker
-        provider="codex"
-        models={models}
-        threadId={threadId}
-        model={model}
-        modelOptions={modelOptions}
-        promptUltrathink={promptUltrathink}
-        onPromptEdit={onPromptEdit}
-        open={open}
-        onOpenChange={onOpenChange}
-        triggerTitle={triggerTitle}
-        iconOnly={iconOnly}
-      />
-    ),
   },
   claudeAgent: {
     getState: (input) => getProviderStateFromCapabilities(input),
@@ -161,32 +120,6 @@ const composerProviderRegistry: Record<ProviderKind, ProviderRegistryEntry> = {
         modelOptions={modelOptions}
         promptUltrathink={promptUltrathink}
         onPromptEdit={onPromptEdit}
-      />
-    ),
-    renderTraitsPicker: ({
-      threadId,
-      model,
-      models,
-      modelOptions,
-      promptUltrathink,
-      onPromptEdit,
-      open,
-      onOpenChange,
-      triggerTitle,
-      iconOnly,
-    }) => (
-      <TraitsPicker
-        provider="claudeAgent"
-        models={models}
-        threadId={threadId}
-        model={model}
-        modelOptions={modelOptions}
-        promptUltrathink={promptUltrathink}
-        onPromptEdit={onPromptEdit}
-        open={open}
-        onOpenChange={onOpenChange}
-        triggerTitle={triggerTitle}
-        iconOnly={iconOnly}
       />
     ),
   },
@@ -212,30 +145,5 @@ export function renderProviderTraitsMenuContent(input: {
     modelOptions: input.modelOptions,
     promptUltrathink: input.promptUltrathink,
     onPromptEdit: input.onPromptEdit,
-  });
-}
-
-export function renderProviderTraitsPicker(
-  input: {
-    provider: ProviderKind;
-    threadId: ThreadId;
-    model: string;
-    models: ReadonlyArray<ServerProviderModel>;
-    modelOptions: ProviderModelOptions[ProviderKind] | undefined;
-    promptUltrathink: PromptUltrathink;
-    onPromptEdit: (edit: (prompt: string) => string) => void;
-  } & TraitsPickerOpenControl,
-): ReactNode {
-  return composerProviderRegistry[input.provider].renderTraitsPicker({
-    threadId: input.threadId,
-    model: input.model,
-    models: input.models,
-    modelOptions: input.modelOptions,
-    promptUltrathink: input.promptUltrathink,
-    onPromptEdit: input.onPromptEdit,
-    open: input.open,
-    onOpenChange: input.onOpenChange,
-    triggerTitle: input.triggerTitle,
-    iconOnly: input.iconOnly,
   });
 }

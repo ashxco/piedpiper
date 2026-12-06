@@ -23,6 +23,7 @@ import {
   Ref,
   Schedule,
   Scope,
+  Tracer,
 } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it as vitestIt, vi } from "vitest";
@@ -44,7 +45,7 @@ import {
 } from "./Manager";
 import { historyName, encodedHistoryName } from "./TerminalSessionKeys";
 import { takePendingProcessEvent } from "./PendingProcessEventQueue";
-import { INHERITED_MODE_RESET } from "./TerminalSanitizer";
+import { INHERITED_MODE_RESET, MAX_HELD_SEQUENCE_LENGTH } from "./TerminalSanitizer";
 
 // Spy on the drain helper so tests can inspect the live session queue it consumes.
 vi.mock("./PendingProcessEventQueue", async (importOriginal) => {
@@ -119,6 +120,8 @@ class FakePtyAdapter implements PtyAdapterShape {
   readonly spawnInputs: PtySpawnInput[] = [];
   readonly processes: FakePtyProcess[] = [];
   readonly spawnFailures: Error[] = [];
+  /** When set, the next spawn signals `spawning` and waits for `release`. */
+  gate: { spawning: Deferred.Deferred<void>; release: Deferred.Deferred<void> } | null = null;
   private nextPid = 9000;
 
   constructor(
@@ -128,6 +131,14 @@ class FakePtyAdapter implements PtyAdapterShape {
   ) {}
 
   spawn(input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> {
+    const gate = this.gate;
+    if (gate) {
+      this.gate = null;
+      return Deferred.succeed(gate.spawning, undefined).pipe(
+        Effect.andThen(Deferred.await(gate.release)),
+        Effect.andThen(Effect.suspend(() => this.spawn(input))),
+      );
+    }
     this.spawnInputs.push(input);
     const failure = this.spawnFailures.shift();
     if (failure) {
@@ -727,6 +738,68 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
         const reopened = yield* manager.open(openInput());
         assert.equal(reopened.history, `before \u001b(Bafter\n${INHERITED_MODE_RESET}`);
       }),
+  );
+
+  it.effect("starts a snapshot inside the sequence the terminal has not finished", () =>
+    Effect.gen(function* () {
+      const { manager, ptyAdapter, logsDir } = yield* createManager();
+      yield* manager.open(openInput());
+      const process = ptyAdapter.processes[0]!;
+      const outputs = yield* Queue.unbounded<void>();
+      const unsubscribe = yield* manager.subscribe((event) =>
+        event.type === "output" ? Queue.offer(outputs, undefined).pipe(Effect.asVoid) : Effect.void,
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+      const historyAfter = Effect.fnUntraced(function* (data: string) {
+        process.emitData(data);
+        yield* Queue.take(outputs);
+        return (yield* manager.open(openInput())).history;
+      });
+
+      expect(yield* historyAfter("A\u001b]0;ti")).toBe("A\u001b]0;ti");
+      // A long string would add its size to every resync, so its payload is left out.
+      expect(yield* historyAfter("x".repeat(4_096))).toBe("A\u001b]");
+      // Past the limit only the introducer is left to replay.
+      expect(yield* historyAfter("x".repeat(MAX_HELD_SEQUENCE_LENGTH))).toBe("A\u001b\\\u001b]");
+      expect(yield* historyAfter("\u0007B")).toBe("A\u001b\\B");
+
+      // Saved history has no live output to finish the sequence.
+      process.emitData("\u001b]0;open");
+      yield* Queue.take(outputs);
+      yield* manager.close({ threadId: "thread-1" });
+      expect(yield* readFileString(historyLogPath(logsDir))).toBe("A\u001b\\B");
+    }),
+  );
+
+  it.effect("does not start a trace span for each output chunk", () =>
+    Effect.gen(function* () {
+      let spans = 0;
+      const tracer = Tracer.make({
+        span(options) {
+          spans++;
+          return new Tracer.NativeSpan(options);
+        },
+      });
+      const { manager, ptyAdapter } = yield* createManager().pipe(
+        Effect.provideService(Tracer.Tracer, tracer),
+      );
+      const outputs = yield* Queue.unbounded<void>();
+      const unsubscribe = yield* manager.subscribe((event) =>
+        event.type === "output" ? Queue.offer(outputs, undefined).pipe(Effect.asVoid) : Effect.void,
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+      yield* manager.open(openInput());
+      const process = ptyAdapter.processes[0]!;
+
+      const chunks = 50;
+      const before = spans;
+      for (let index = 0; index < chunks; index++) {
+        process.emitData(`line ${index}\n`);
+        yield* Queue.take(outputs);
+      }
+
+      expect(spans - before).toBeLessThan(chunks);
+    }),
   );
 
   it.effect("strips replayable CSI and DCS traffic while preserving setters", () =>
@@ -1621,18 +1694,19 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
         terminalId: "second",
         hasRunningSubprocess: true,
       });
-      // A running child keeps the poller awake.
+      // A steady child slows the poller to every fifth tick after one more unchanged snapshot.
       yield* TestClock.adjust("2 seconds");
-      assert.equal(snapshots, 5);
+      assert.equal(snapshots, 4);
 
       entries = [];
-      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("4 seconds");
+      assert.equal(snapshots, 5);
       expect(yield* Queue.take(activity)).toMatchObject({
         terminalId: "second",
         hasRunningSubprocess: false,
       });
       yield* TestClock.adjust("3 seconds");
-      assert.equal(snapshots, 7);
+      assert.equal(snapshots, 6);
 
       entries = [{ pid: 101, ppid: first!.pid }];
       first!.emitData("server started\r\n");
@@ -1642,7 +1716,7 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
         terminalId: DEFAULT_TERMINAL_ID,
         hasRunningSubprocess: true,
       });
-      assert.equal(snapshots, 8);
+      assert.equal(snapshots, 7);
 
       entries = [];
       duringSnapshot = Effect.suspend(() => {
@@ -1657,9 +1731,51 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
       expect(yield* Queue.take(activity)).toMatchObject({ hasRunningSubprocess: false });
       // Input during the snapshot still needs two later unchanged snapshots.
       yield* TestClock.adjust("2 seconds");
-      assert.equal(snapshots, 11);
+      assert.equal(snapshots, 10);
       yield* TestClock.adjust("3 seconds");
-      assert.equal(snapshots, 11);
+      assert.equal(snapshots, 10);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("backs off polling a steady command and still sees it exit within five seconds", () =>
+    Effect.gen(function* () {
+      const shell = { pid: 9000, ppid: 1, name: "zsh" };
+      let table = [shell, { pid: 200, ppid: 9000, name: "node" }];
+      let queries = 0;
+      const { manager, ptyAdapter, getEvents } = yield* createManager(5, {
+        subprocessPollIntervalMs: 1_000,
+        ptyAdapter: new FakePtyAdapter("sync", true),
+        platform: "linux",
+        processTableSource: () =>
+          Effect.sync(() => {
+            queries += 1;
+            return table;
+          }),
+      });
+      const activity = Effect.map(getEvents, (events) =>
+        events.flatMap((event) =>
+          event.type === "activity" ? [event.hasRunningSubprocess ? event.label : null] : [],
+        ),
+      );
+      yield* manager.open(openInput());
+
+      yield* TestClock.adjust("10 minutes");
+      expect(yield* activity).toEqual(["node"]);
+      expect(queries).toBeGreaterThanOrEqual(115);
+      expect(queries).toBeLessThanOrEqual(125);
+
+      // Output wakes the poller, and a changed process tree keeps it awake for another snapshot.
+      table = [...table, { pid: 201, ppid: 200, name: "esbuild" }];
+      ptyAdapter.processes[0]!.emitData("rebuilt\r\n");
+      queries = 0;
+      yield* TestClock.adjust("1 second");
+      expect(queries).toBe(1);
+
+      yield* TestClock.adjust("1 minute");
+      table = [shell];
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* activity).toEqual(["node", null]);
+      yield* manager.close({ threadId: "thread-1" });
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
@@ -1781,8 +1897,9 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
       yield* TestClock.adjust("1 second");
       yield* TestClock.adjust("1 second");
 
+      // A steady command is polled every fifth tick.
       children = [];
-      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("5 seconds");
       expect((yield* manager.open(openInput())).label).toBeUndefined();
 
       expect(yield* activity).toMatchObject([
@@ -2446,6 +2563,39 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
         const resumed = yield* manager.open(openInput({ resume: true }));
         assert.equal(resumed.status, "running");
       }),
+    );
+
+    it.effect(
+      "keeps a slow terminal available for reattachment after another terminal starts",
+      () =>
+        Effect.gen(function* () {
+          const { manager, ptyAdapter } = yield* createManager(5, {
+            maxRetainedInactiveSessions: 1,
+          });
+          const slow = openInput({ threadId: "first" });
+          const gate = {
+            spawning: yield* Deferred.make<void>(),
+            release: yield* Deferred.make<void>(),
+          };
+          yield* Effect.addFinalizer(() => Deferred.succeed(gate.release, undefined));
+          ptyAdapter.gate = gate;
+          const opening = yield* manager
+            .open(slow)
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Deferred.await(gate.spawning);
+          yield* Effect.gen(function* () {
+            yield* manager.open(openInput({ threadId: "second" }));
+            // A failed startup adds an inactive session, which runs eviction past the limit of one.
+            ptyAdapter.spawnFailures.push(new Error("forkpty(3) failed."));
+            expect((yield* manager.open(openInput({ threadId: "third" }))).status).toBe("error");
+            ptyAdapter.spawnFailures.push(new Error("forkpty(3) failed."));
+            expect((yield* manager.open(openInput({ threadId: "fourth" }))).status).toBe("error");
+          }).pipe(Effect.ensuring(Deferred.succeed(gate.release, undefined)));
+          expect((yield* Fiber.join(opening)).status).toBe("running");
+
+          const resumed = yield* manager.open({ ...slow, resume: true });
+          expect(resumed.status).toBe("running");
+        }),
     );
 
     it.effect("fails for an evicted session", () =>

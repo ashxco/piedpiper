@@ -6,17 +6,13 @@ const KNOB_RADIUS = 14;
 const MAX_PAN_SPEED = 12;
 
 /**
- * Floating circular joystick that pans the office tile container.
+ * Floating circular joystick that pans the office.
  *
  * The user drags the inner knob away from center; the displacement is
- * mapped to a continuous scroll velocity (px/frame) applied via rAF.
- * Releasing the knob snaps it back and stops the scroll.
+ * mapped to a continuous pan velocity (px/frame) applied via rAF.
+ * Releasing the knob snaps it back and stops the pan.
  */
-export function Joystick({
-  containerRef,
-}: {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-}) {
+export function Joystick({ onPan }: { onPan: (dx: number, dy: number) => void }) {
   const baseRef = useRef<HTMLDivElement>(null);
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const draggingRef = useRef(false);
@@ -26,17 +22,13 @@ export function Joystick({
   // Animation loop — runs while knob is displaced
   useEffect(() => {
     const tick = () => {
-      const el = containerRef.current;
       const { dx, dy } = velocityRef.current;
-      if (el && (dx !== 0 || dy !== 0)) {
-        el.scrollLeft += dx;
-        el.scrollTop += dy;
-      }
+      if (dx !== 0 || dy !== 0) onPan(dx, dy);
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [containerRef]);
+  }, [onPan]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     const base = baseRef.current;
@@ -63,7 +55,7 @@ export function Joystick({
 
     setKnobOffset({ x: dx, y: dy });
 
-    // Map displacement to scroll velocity
+    // Map displacement to pan velocity
     const normX = dx / maxDist;
     const normY = dy / maxDist;
     velocityRef.current = {

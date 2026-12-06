@@ -100,24 +100,28 @@ function stripHtmlMarkup(markdown: string): string {
 }
 
 function stripInlineMarkdown(markdown: string): string {
-  return markdown
-    .replace(/^ {0,3}\[[^\]]+\]:\s+\S.*$/gm, "")
-    .replace(/^ {0,3}(?:[-*_][ \t]*){3,}$/gm, "")
-    .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/gm, "")
-    .replace(/^ {0,3}#{1,6}[ \t]+/gm, "")
-    .replace(/^ {0,3}(?:>[ \t]?)+/gm, "")
-    .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/!\[([^\]]*)\]\[[^\]]*\]/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
-    .replace(/(`+)([\s\S]*?)\1/g, "$2")
-    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
-    .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1$2")
-    .replace(/(^|[^\w_])_(?=\S)([^_]*?\S)_(?![\w_])/g, "$1$2")
-    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "$1")
-    .replace(/(?<!\\)\|/g, " ")
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, "$1");
+  return (
+    markdown
+      .replace(/^ {0,3}\[[^\]]+\]:\s+\S.*$/gm, "")
+      // Footnote markers (`[^1]`); a code span keeps its text, where `[^a-z]` is a character class.
+      .replace(/(`+)[\s\S]*?\1|\[\^[^\]\s]+\]/g, (match) => (match.startsWith("`") ? match : ""))
+      .replace(/^ {0,3}(?:[-*_][ \t]*){3,}$/gm, "")
+      .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/gm, "")
+      .replace(/^ {0,3}#{1,6}[ \t]+/gm, "")
+      .replace(/^ {0,3}(?:>[ \t]?)+/gm, "")
+      .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/!\[([^\]]*)\]\[[^\]]*\]/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+      .replace(/(`+)([\s\S]*?)\1/g, "$2")
+      .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
+      .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1$2")
+      .replace(/(^|[^\w_])_(?=\S)([^_]*?\S)_(?![\w_])/g, "$1$2")
+      .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "$1")
+      .replace(/(?<!\\)\|/g, " ")
+      .replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, "$1")
+  );
 }
 
 /** Plain-text preview of a minimap item, with terminal context blocks and markdown removed. */
@@ -150,6 +154,27 @@ export function resolveTimelineMinimapHeightStyle(itemCount: number): string {
 export function resolveTimelineMinimapTopPercent(index: number, itemCount: number): number {
   if (itemCount <= 1) return 0;
   return (Math.max(0, Math.min(index, itemCount - 1)) / (itemCount - 1)) * 100;
+}
+
+// Ticks are 2px tall; centers 4px apart or closer merge into one bar once layout rounds their
+// positions.
+const TIMELINE_MINIMAP_MIN_MARK_SPACING = 5;
+
+/** Ticks that fit the measured rail; past that, neighbouring items share one. */
+export function resolveTimelineMinimapMarkCount(itemCount: number, railHeight: number): number {
+  if (!(railHeight > 0)) return itemCount;
+  const capacity = Math.floor(railHeight / TIMELINE_MINIMAP_MIN_MARK_SPACING) + 1;
+  return Math.min(itemCount, Math.max(2, capacity));
+}
+
+/** The tick nearest the item's own position on the rail. */
+export function resolveTimelineMinimapMarkIndex(
+  itemIndex: number,
+  itemCount: number,
+  markCount: number,
+): number {
+  if (markCount >= itemCount) return itemIndex;
+  return Math.round((itemIndex / (itemCount - 1)) * (markCount - 1));
 }
 
 export function resolveTimelineMinimapIndexFromPointer(input: {

@@ -4,6 +4,7 @@ import {
   MACOS_TRAFFIC_LIGHTS_INSET,
   useMacosTrafficLightInset,
 } from "../hooks/useDesktopWindowFullscreen";
+import { useSettings } from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
 import { useLocation, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { PanelLeftIcon } from "lucide-react";
@@ -15,7 +16,11 @@ import { isTerminalFocused } from "../lib/terminalFocus";
 import { moveWorkspaceFocus, startWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { useServerKeybindings } from "../rpc/serverState";
 import { useTerminalStateStore } from "../terminalStateStore";
-import { resolveAppShellShortcut, shouldAcceptThreadSidebarWidth } from "./AppSidebarLayout.logic";
+import {
+  resolveAppShellShortcut,
+  resolveThreadSidebarMinimumWidth,
+  shouldAcceptThreadSidebarWidth,
+} from "./AppSidebarLayout.logic";
 import ThreadSidebar from "./Sidebar";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
 import { isSettingsPathname } from "./sidebar/settingsRoute";
@@ -24,7 +29,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
 const THREAD_SIDEBAR_WIDTH_STORAGE_KEY = "chat_thread_sidebar_width";
 const THREAD_SIDEBAR_OPEN_STORAGE_KEY = "chat_thread_sidebar_open";
-const THREAD_SIDEBAR_MIN_WIDTH = 13 * 16;
 const THREAD_MAIN_CONTENT_MIN_WIDTH = 40 * 16;
 
 function SidebarToggleButton() {
@@ -144,12 +148,15 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
   const isOnSettings = useLocation({ select: (location) => isSettingsPathname(location.pathname) });
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
+  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(
+    useSettings((settings) => settings.fontSizeInterface),
+  );
 
   return (
     <SidebarProvider
       defaultOpen
       storageKey={THREAD_SIDEBAR_OPEN_STORAGE_KEY}
-      mobileBreakpoint={THREAD_SIDEBAR_MIN_WIDTH + THREAD_MAIN_CONTENT_MIN_WIDTH}
+      mobileBreakpoint={sidebarMinimumWidth + THREAD_MAIN_CONTENT_MIN_WIDTH}
     >
       <Sidebar
         side="left"
@@ -159,7 +166,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
         aria-label={isOnSettings ? "Settings" : "Threads"}
         className="contrast-palette dark:text-foreground dark:[--foreground:white] dark:[--muted-foreground:rgba(255,255,255,1)] dark:[--sidebar-accent-foreground:white] dark:[--accent-foreground:white]"
         resizable={{
-          minWidth: THREAD_SIDEBAR_MIN_WIDTH,
+          minWidth: sidebarMinimumWidth,
           shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
             shouldAcceptThreadSidebarWidth({
               currentWidth,

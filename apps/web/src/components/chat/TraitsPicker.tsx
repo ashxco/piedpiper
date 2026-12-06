@@ -18,7 +18,6 @@ import { type SVGProps, memo, useCallback, useState } from "react";
 import type { VariantProps } from "class-variance-authority";
 import { ChevronDownIcon, GaugeIcon, ZapIcon } from "lucide-react";
 import { useComposerMenuFinalFocus } from "../ChatView.composerMenuFocus";
-import { COMPOSER_ICON_ONLY_LABEL_CLASS_NAME } from "../composerFooterLayout";
 import { Button, buttonVariants } from "../ui/button";
 import {
   Menu,
@@ -463,6 +462,9 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
   );
 });
 
+/** Keeps a label measurable while an icon replaces it; leaves its button's flex flow. */
+const ICON_ONLY_LABEL_CLASS_NAME = "pointer-events-none invisible absolute w-max";
+
 /** Lets the composer open the menu from a keyboard shortcut; local state is used when omitted. */
 export interface TraitsPickerOpenControl {
   open?: boolean | undefined;
@@ -577,10 +579,7 @@ export const TraitsPicker = memo(function TraitsPicker({
     </span>
   );
   const label = (
-    <span
-      data-composer-control-label
-      className={cn(iconOnly && COMPOSER_ICON_ONLY_LABEL_CLASS_NAME)}
-    >
+    <span data-composer-control-label className={cn(iconOnly && ICON_ONLY_LABEL_CLASS_NAME)}>
       <ServiceTierSpeedIcon
         value={selectedServiceTier}
         className="me-1 inline align-[-1px] opacity-80"

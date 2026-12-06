@@ -1831,6 +1831,41 @@ describe("deriveWorkLogEntries shell wrapper commands", () => {
     expect(entry?.rawCommand).toBe(raw);
   });
 
+  it.each([
+    ['bash -lc -- "printf ok"', "printf ok"],
+    ["sh -c -- ls", "ls"],
+    [
+      'powershell.exe -NoProf -NonI -ep Bypass -ExecutionPol Bypass -wd C:\\repo -Comm "git status"',
+      "git status",
+    ],
+    ['powershell -NoP -exec bypass -c "git status"', "git status"],
+    ['powershell -v 5.1 -c "git status"', "git status"],
+    ["pwsh -wd 'C:\\my repo' -c 'git status'", "git status"],
+  ])("unwraps %s past option terminators and abbreviated parameters", (raw, expected) => {
+    const entry = commandEntry(raw);
+    expect(entry?.command).toBe(expected);
+    expect(entry?.rawCommand).toBe(raw);
+  });
+
+  it.each([
+    "bash -c --",
+    'pwsh -v ignored -c "git status"',
+    "powershell -File run.ps1 -Command x",
+    "powershell -ec ZABpAHIA",
+    "pwsh run.ps1 -c x",
+  ])("leaves %s unchanged", (raw) => {
+    const entry = commandEntry(raw);
+    expect(entry?.command).toBe(raw);
+    expect(entry?.rawCommand).toBeUndefined();
+  });
+
+  it.each([
+    [["bash", "-c", "--", "printf ok"], "printf ok"],
+    [["powershell.exe", "-NoP", "-ep", "Bypass", "-c", "git status"], "git status"],
+  ])("unwraps argv %j", (argv, expected) => {
+    expect(commandEntry(argv)?.command).toBe(expected);
+  });
+
   it("unwraps argv-style POSIX wrappers without leaving escaped quotes", () => {
     const entry = commandEntry(["/bin/bash", "-lc", 'echo "hi"']);
     expect(entry?.command).toBe('echo "hi"');

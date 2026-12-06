@@ -1,6 +1,7 @@
 import type { CustomModelEntry, ProviderKind, ServerProviderModel } from "@piedpiper/contracts";
 import { useState } from "react";
 
+import { isImeComposingKeyboardEvent } from "../../../lib/imeComposition";
 import { Button } from "../../ui/button";
 import {
   Dialog,
@@ -83,6 +84,13 @@ export function CustomModelDetailsDialog(props: {
               value={name}
               aria-invalid={nameError !== null}
               onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.repeat) return;
+                // Enter that confirms an IME candidate is not a save.
+                if (isImeComposingKeyboardEvent(event.nativeEvent)) return;
+                event.preventDefault();
+                save();
+              }}
             />
             {nameError ? <span className="text-xs text-destructive">{nameError}</span> : null}
           </label>

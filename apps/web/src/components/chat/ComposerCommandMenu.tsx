@@ -1,5 +1,5 @@
 import { type ProjectEntry, type ProviderKind } from "@piedpiper/contracts";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { type ComposerProviderCommand } from "../../lib/composerProviderCommands";
 import { BotIcon } from "lucide-react";
@@ -57,9 +57,24 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   onSelect: (item: ComposerCommandItem) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  // The row the pointer just highlighted. It is already under the pointer, so scrolling a partly
+  // hidden one into view would move the list beneath it.
+  const pointerHighlightedItemIdRef = useRef<string | null>(null);
+  const { onHighlightedItemChange } = props;
+
+  const onPointerHighlight = useCallback(
+    (itemId: string) => {
+      pointerHighlightedItemIdRef.current = itemId;
+      onHighlightedItemChange(itemId);
+    },
+    [onHighlightedItemChange],
+  );
 
   useLayoutEffect(() => {
+    const pointerHighlightedItemId = pointerHighlightedItemIdRef.current;
+    pointerHighlightedItemIdRef.current = null;
     if (!props.activeItemId || !listRef.current) return;
+    if (pointerHighlightedItemId === props.activeItemId) return;
     const el = listRef.current.querySelector<HTMLElement>(
       `[data-composer-item-id="${CSS.escape(props.activeItemId)}"]`,
     );
@@ -70,10 +85,18 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     <Command
       autoHighlight={false}
       mode="none"
-      onItemHighlighted={(highlightedValue) => {
-        props.onHighlightedItemChange(
-          typeof highlightedValue === "string" ? highlightedValue : null,
-        );
+      onItemHighlighted={(highlightedValue, { reason }) => {
+        const itemId = typeof highlightedValue === "string" ? highlightedValue : null;
+        if (reason === "pointer" && itemId !== null && itemId !== props.activeItemId) {
+          onPointerHighlight(itemId);
+          return;
+        }
+        // The list reports a pointer highlight a second time once the row is active, as a keyboard
+        // one. That echo must not cancel the pointer's claim before the scroll effect reads it.
+        if (itemId !== pointerHighlightedItemIdRef.current) {
+          pointerHighlightedItemIdRef.current = null;
+        }
+        onHighlightedItemChange(itemId);
       }}
     >
       <div
@@ -96,7 +119,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
               item={item}
               resolvedTheme={props.resolvedTheme}
               isActive={props.activeItemId === item.id}
-              onHighlight={props.onHighlightedItemChange}
+              onPointerHighlight={onPointerHighlight}
               onSelect={props.onSelect}
             />
           ))}
@@ -116,7 +139,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   item: ComposerCommandItem;
   resolvedTheme: "light" | "dark";
   isActive: boolean;
-  onHighlight: (itemId: string | null) => void;
+  onPointerHighlight: (itemId: string) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
   return (
@@ -130,7 +153,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         props.isActive && "bg-accent! text-accent-foreground!",
       )}
       onMouseMove={() => {
-        if (!props.isActive) props.onHighlight(props.item.id);
+        if (!props.isActive) props.onPointerHighlight(props.item.id);
       }}
       onMouseDown={(event) => {
         event.preventDefault();

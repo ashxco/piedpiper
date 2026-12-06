@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  deriveLocalBranchNameFromRemoteRef,
   flattenTemporaryWorktreeBranchName,
+  foldRefSearchText,
   isTemporaryWorktreeBranch,
   resolveAutoFeatureBranchName,
   sanitizeBranchFragment,
 } from "./git";
+
+describe("deriveLocalBranchNameFromRemoteRef", () => {
+  it("cuts at the first slash when the remote name is unknown", () => {
+    expect(deriveLocalBranchNameFromRemoteRef("team/origin/feature")).toBe("origin/feature");
+  });
+
+  it("strips the whole remote name when it is known", () => {
+    expect(deriveLocalBranchNameFromRemoteRef("team/origin/feature", "team/origin")).toBe(
+      "feature",
+    );
+  });
+});
+
+describe("foldRefSearchText", () => {
+  it("folds a final sigma so a lowercased prefix still matches the longer name", () => {
+    expect(foldRefSearchText("feature/ΟΣ")).toBe("feature/οσ");
+    expect(foldRefSearchText("feature/ΟΣΑ")).toContain(foldRefSearchText("feature/ΟΣ"));
+  });
+});
 
 describe("sanitizeBranchFragment", () => {
   it("transliterates accented letters instead of replacing them with dashes", () => {

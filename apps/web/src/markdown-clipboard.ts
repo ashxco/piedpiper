@@ -108,14 +108,20 @@ function tableSeparatorFor(headerCells: Element[]): string {
   return `| ${markers.join(" | ")} |`;
 }
 
-const TABLE_ROWS_SELECTOR = ":scope > thead > tr, :scope > tbody > tr, :scope > tr";
+// Footers render after the body even when the source puts them first.
+function tableRows(table: Element): Element[] {
+  return [
+    ...table.querySelectorAll(":scope > thead > tr, :scope > tbody > tr, :scope > tr"),
+    ...table.querySelectorAll(":scope > tfoot > tr"),
+  ];
+}
 
 function tableRowCells(row: Element): Element[] {
   return [...row.children].filter((cell) => cell.tagName === "TH" || cell.tagName === "TD");
 }
 
 function serializeTable(table: Element): string {
-  const rows = [...table.querySelectorAll(TABLE_ROWS_SELECTOR)];
+  const rows = tableRows(table);
   if (rows.length === 0) return "";
   const lines: string[] = [];
   let emittedSeparator = false;
@@ -174,8 +180,17 @@ function numberedListItems(list: Element): { item: Element; number: number }[] {
 function serializeList(list: Element, ordered: boolean, inTableCell: boolean): string {
   const items = numberedListItems(list);
   if (items.length === 0) return "";
+  // CommonMark markers stop at nine digits and only the first sets the numbering, so items
+  // counted on from a valid marker stay at the limit instead of turning into paragraph text.
+  let cap = Infinity;
   return `${items
-    .map(({ item, number }) => serializeListItem(item, ordered, number, inTableCell))
+    .map(({ item, number }, index) => {
+      if (index === 0 || item.hasAttribute("value")) {
+        cap = number <= 999_999_999 ? 999_999_999 : Infinity;
+        return serializeListItem(item, ordered, number, inTableCell);
+      }
+      return serializeListItem(item, ordered, Math.min(number, cap), inTableCell);
+    })
     .join("\n")}\n\n`;
 }
 
@@ -209,18 +224,48 @@ function serializeDetails(details: Element, inTableCell: boolean): string {
   return `<details open>\n<summary>${label}</summary>\n\n${body}\n\n</details>\n\n`;
 }
 
+function normalizedUrl(value: string): string | null {
+  try {
+    return new URL(value).href;
+  } catch {
+    return null;
+  }
+}
+
+// A bare web address links again on paste when it reaches the same destination and does not end
+// in punctuation that GFM autolinking trims.
+function sameWebUrl(label: string, href: string): boolean {
+  if (!/^https?:\/\/[^\s\p{C}<>`"\\]+(?<![?!.,:*_~';)])$/iu.test(label)) return false;
+  const shown = normalizedUrl(label);
+  return shown !== null && shown === normalizedUrl(href);
+}
+
+function autolinksBare(label: string, href: string): boolean {
+  return /^https?:/i.test(href) ? sameWebUrl(label, href) : label === href;
+}
+
+// Markdown reads `&name;` in a destination as a character reference.
+const CHARACTER_REFERENCE = /&(?=#?[A-Za-z0-9]+;)/g;
+
 function serializeAnchor(anchor: Element, inTableCell: boolean): string {
   const content = serializeChildren(anchor, inTableCell);
   const href = anchor.getAttribute("href") ?? "";
   if (!/^(?:https?:\/\/|mailto:)/i.test(href)) return content;
   const label = content.trim();
-  if (!label) return "";
-  const cellHref = escapeTablePipes(href, inTableCell);
-  if (cellHref === label) return label;
+  if (!label) return content;
+  const destination = escapeTablePipes(
+    href.replace(/[\\()]/g, "\\$&").replace(CHARACTER_REFERENCE, "&amp;"),
+    inTableCell,
+  );
+  // Markdown keeps spaces inside a label, so a padded link pastes back as it rendered.
+  if (label !== content) return `[${content}](${destination})`;
+  // The label arrives with its cell pipes escaped; compare what the reader saw.
+  const shown = inTableCell ? label.replaceAll("\\|", "|") : label;
+  const literalReference = href.search(CHARACTER_REFERENCE) !== -1;
+  if (!literalReference && autolinksBare(shown, href)) return label;
   // GFM autolinks a bare address only when it fits this shape.
-  if (cellHref === `mailto:${label}` && /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?<=[a-zA-Z])$/.test(label))
+  if (href === `mailto:${shown}` && /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?<=[a-zA-Z])$/.test(shown))
     return label;
-  const destination = escapeTablePipes(href.replace(/[\\()]/g, "\\$&"), inTableCell);
   return `[${label}](${destination})`;
 }
 
@@ -232,14 +277,23 @@ function escapeTablePipes(text: string, inTableCell: boolean): string {
 function serializeChildren(node: Node, inTableCell = false): string {
   let out = "";
   for (const child of node.childNodes) {
-    out += serializeNode(child, inTableCell);
+    const next = serializeNode(child, inTableCell);
+    // Text ending in an unescaped `!` would turn a following link into an image.
+    if (next.startsWith("[") && out.endsWith("!")) {
+      let backslashes = 0;
+      while (out[out.length - 2 - backslashes] === "\\") backslashes += 1;
+      if (backslashes % 2 === 0) out = `${out.slice(0, -1)}\\!`;
+    }
+    out += next;
   }
   return out;
 }
 
 function serializeNode(node: Node, inTableCell = false): string {
   if (node.nodeType === Node.TEXT_NODE) {
-    const text = node.textContent ?? "";
+    let text = node.textContent ?? "";
+    // A <br> already wrote the line ending that follows it.
+    if (node.previousSibling?.nodeName === "BR") text = text.replace(/^\n/, "");
     if (text.includes("\n") && text.trim().length === 0) return "\n";
     return escapeTablePipes(text, inTableCell);
   }
@@ -263,7 +317,12 @@ function serializeNode(node: Node, inTableCell = false): string {
 
   const headingLevel = /^H([1-6])$/.exec(element.tagName)?.[1];
   if (headingLevel) {
-    return `${"#".repeat(Number(headingLevel))} ${serializeChildren(element, inTableCell).trim()}\n\n`;
+    // An ATX heading is one line, and a trailing run of # would read as its closing sequence.
+    const content = serializeChildren(element, inTableCell)
+      .trim()
+      .replace(/[ \t]*\n[ \t]*/g, " ")
+      .replace(/(^|[ \t])(#+)$/, "$1\\$2");
+    return `${"#".repeat(Number(headingLevel))} ${content}\n\n`;
   }
 
   const inlineMarker = inlineMarkdownMarker(element.tagName);
@@ -281,6 +340,8 @@ function serializeNode(node: Node, inTableCell = false): string {
       return escapeTablePipes(serializeCodeBlock(element), inTableCell);
     case "CODE": {
       const content = escapeTablePipes(element.textContent ?? "", inTableCell);
+      // A selection that stops at the edge of inline code clones it empty.
+      if (!content) return "";
       return isBlockCodeElement(element, content) ? content : wrapInlineCode(content);
     }
     case "A":
@@ -411,14 +472,55 @@ function mathCopySource(wrapper: Element): string {
   return wrapper.getAttribute("data-markdown-copy")?.trim() ?? "";
 }
 
-/** A cell's text, with each formula as its TeX instead of KaTeX's glyphs. */
-function csvCellText(cell: Element): string {
-  if (!cell.querySelector(MATH_SELECTOR)) return cell.textContent ?? "";
-  const copy = cell.cloneNode(true) as Element;
-  for (const wrapper of copy.querySelectorAll(MATH_SELECTOR)) {
-    wrapper.replaceWith(mathCopySource(wrapper));
+const CSV_BLOCK_TAGS = new Set([
+  "P",
+  "DIV",
+  "LI",
+  "UL",
+  "OL",
+  "BLOCKQUOTE",
+  "PRE",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "TABLE",
+  "TR",
+  "TH",
+  "TD",
+]);
+
+function collectCsvCellText(node: Node, parts: string[]): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    parts.push(node.textContent ?? "");
+    return;
   }
-  return copy.textContent ?? "";
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const element = node as Element;
+  if (element.hasAttribute("data-markdown-math")) {
+    parts.push(mathCopySource(element));
+    return;
+  }
+  // A widget that declares its Markdown (a file chip button) still shows its label.
+  if (!element.hasAttribute("data-markdown-copy") && isSkippedElement(element)) return;
+  if (element.tagName === "BR") {
+    parts.push(" ");
+    return;
+  }
+  // csvCell collapses the spaces that keep words on either side of a block edge apart.
+  const block = CSV_BLOCK_TAGS.has(element.tagName);
+  if (block) parts.push(" ");
+  for (const child of element.childNodes) collectCsvCellText(child, parts);
+  if (block) parts.push(" ");
+}
+
+/** A cell's text on one line, with each formula as its TeX instead of KaTeX's glyphs. */
+function csvCellText(cell: Element): string {
+  const parts: string[] = [];
+  for (const child of cell.childNodes) collectCsvCellText(child, parts);
+  return parts.join("");
 }
 
 function csvCell(value: string): string {
@@ -428,7 +530,7 @@ function csvCell(value: string): string {
 
 export function serializeTableElementToCsv(table: Element): string {
   const lines: string[] = [];
-  for (const row of table.querySelectorAll(TABLE_ROWS_SELECTOR)) {
+  for (const row of tableRows(table)) {
     const cells = tableRowCells(row);
     if (cells.length === 0) continue;
     lines.push(cells.map((cell) => csvCell(csvCellText(cell))).join(","));
@@ -521,7 +623,6 @@ function sanitizedHtmlFrom(container: Element): string {
   return `<meta charset="utf-8">${container.innerHTML}`;
 }
 
-/** Markdown (text/plain) and cleaned HTML (text/html) for the current selection, or null. */
 /** A list cloned from a later item would renumber from its start; restart it at the shown number. */
 function keepStartListNumbers(range: Range, container: Element): void {
   // The start's ancestors below the common ancestor clone as the fragment's first-child chain.
@@ -552,6 +653,73 @@ function keepStartListNumbers(range: Range, container: Element): void {
   }
 }
 
+const TABLE_CONTAINERS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR"]);
+
+/** The table tags around a selection made within one table, innermost first; they are not cloned. */
+function enclosingTableWrappers(node: Node): Element[] {
+  const wrappers: Element[] = [];
+  for (
+    let current = node instanceof Element ? node : null;
+    current;
+    current = current.parentElement
+  ) {
+    if (!TABLE_CONTAINERS.has(current.tagName)) return [];
+    wrappers.push(current);
+    if (current.tagName === "TABLE") return wrappers;
+  }
+  return [];
+}
+
+function hasTableContent(element: Element): boolean {
+  return (
+    Boolean(element.textContent?.trim()) ||
+    element.querySelector("img, [data-markdown-copy], input") !== null
+  );
+}
+
+function tableCellOf(node: Node, table: Element): Element | null {
+  const element = node instanceof Element ? node : node.parentElement;
+  const cell = element?.closest("th, td") ?? null;
+  return cell && cell.closest("table") === table ? cell : null;
+}
+
+/** Puts back the table tags around rows or cells cloned from within one table. */
+function restoreTableWrappers(range: Range, container: Element): void {
+  const wrappers = enclosingTableWrappers(range.commonAncestorContainer);
+  const table = wrappers.at(-1);
+  if (!table) return;
+  for (const wrapper of wrappers) {
+    const copy = wrapper.cloneNode(false) as Element;
+    copy.append(...container.childNodes);
+    container.replaceChildren(copy);
+  }
+  const clonedTable = container.firstElementChild;
+  if (!clonedTable) return;
+  const ownCells = () =>
+    [...clonedTable.querySelectorAll("th, td")].filter(
+      (cell) => cell.closest("table") === clonedTable,
+    );
+  // A selection that only touches the edge of a filled cell clones that cell empty.
+  const dropEmptyEdge = (source: Element | null, clone: Element | undefined) => {
+    if (!source || !clone || !hasTableContent(source) || hasTableContent(clone)) return;
+    let emptied: Element | null = clone.parentElement;
+    clone.remove();
+    // The row and section that held only that cell go with it.
+    while (emptied && emptied !== clonedTable && emptied.children.length === 0) {
+      const parent: Element | null = emptied.parentElement;
+      emptied.remove();
+      emptied = parent;
+    }
+  };
+  dropEmptyEdge(tableCellOf(range.startContainer, table), ownCells()[0]);
+  dropEmptyEdge(tableCellOf(range.endContainer, table), ownCells().at(-1));
+  // One cell is its text, not a one-cell table.
+  const cells = ownCells();
+  if (cells.length === 0) container.replaceChildren();
+  else if (cells.length === 1) container.replaceChildren(...cells[0]!.childNodes);
+}
+
+/** Markdown (text/plain) and cleaned HTML (text/html) for the current selection, or null. */
 export function chatMarkdownClipboardPayload(
   selection: Selection,
   options: MarkdownSerializationOptions = {},
@@ -564,6 +732,7 @@ export function chatMarkdownClipboardPayload(
     const container = document.createElement("div");
     container.appendChild(range.cloneContents());
     keepStartListNumbers(range, container);
+    restoreTableWrappers(range, container);
     const ancestor = range.commonAncestorContainer;
     const ancestorElement =
       ancestor.nodeType === Node.ELEMENT_NODE ? (ancestor as Element) : ancestor.parentElement;

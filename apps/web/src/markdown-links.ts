@@ -114,12 +114,25 @@ function parseFileUrlHref(
       ? `//${parsed.host}${rawPath}`
       : normalizeWindowsDrivePath(rawPath);
 
+    const quotedPath = quoteStrayPercents(normalizedPath);
     return {
-      path: options?.decodePath === false ? normalizedPath : safeDecode(normalizedPath),
+      path: options?.decodePath === false ? quotedPath : safeDecode(quotedPath),
       hash: parsed.hash,
     };
   } catch {
     return null;
+  }
+}
+
+// URL parsing keeps a literal `%` (`100%/`), which would stop the escapes beside it decoding.
+// A path that still cannot decode (`%FF`) keeps its original spelling.
+function quoteStrayPercents(path: string): string {
+  const quoted = path.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
+  try {
+    decodeURIComponent(quoted);
+    return quoted;
+  } catch {
+    return path;
   }
 }
 
@@ -225,7 +238,8 @@ function parseMarkdownFileLinkPath(href: string | undefined, cwd?: string): stri
     return null;
   }
 
-  if (!isLikelyPathCandidate(decodedPath)) return null;
+  // An explicit `file:` scheme settles it: `/nix/store/x/bin/tool` has no extension or known root.
+  if (!fileUrlTarget && !isLikelyPathCandidate(decodedPath)) return null;
 
   // Only the project's own share may become a file link; anything else would leak NTLM creds.
   if (isNetworkPath(decodedPath) && !isPathInsideNetworkCwd(decodedPath, cwd)) return null;
@@ -237,20 +251,27 @@ export function isMarkdownFragmentHref(href: string | undefined): boolean {
   return href?.trim().startsWith("#") ?? false;
 }
 
+const SANITIZED_FRAGMENT_PREFIX = "user-content-";
+
 function stripSanitizedFragmentPrefix(id: string): string {
   let stripped = id;
-  while (stripped.startsWith("user-content-")) stripped = stripped.slice("user-content-".length);
+  while (stripped.startsWith(SANITIZED_FRAGMENT_PREFIX)) {
+    stripped = stripped.slice(SANITIZED_FRAGMENT_PREFIX.length);
+  }
   return stripped;
 }
 
-/** GitHub's heading anchors in document order: repeated slugs take `-1`, `-2` and so on. */
+/**
+ * GitHub's heading anchors in document order: repeated slugs take `-1`, `-2` and so on.
+ * GitHub keeps Ruby's `\p{Word}` (UTS #18 `\w`), spaces and hyphens.
+ */
 export function githubHeadingSlugs(headings: ReadonlyArray<string>): string[] {
   const occurrences = new Map<string, number>();
   return headings.map((heading) => {
     const base = heading
       .trim()
       .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+      .replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control} -]/gu, "")
       .replace(/ /g, "-");
     let slug = base;
     while (occurrences.has(slug)) {
@@ -283,14 +304,24 @@ function markdownHeadingSourceText(heading: Element): string {
 
 /** The element a `#fragment` link names inside `root`: a real id first, then a heading's slug. */
 export function findMarkdownFragmentTarget(root: Element, href: string): Element | null {
-  const id = stripSanitizedFragmentPrefix(safeDecode(href.trim().slice(1)));
-  if (id.length === 0) return null;
-  for (const element of root.querySelectorAll("[id]")) {
-    if (stripSanitizedFragmentPrefix(element.id) === id) return element;
-  }
+  const rawId = safeDecode(href.trim().slice(1));
+  if (rawId.length === 0) return null;
+  const elements = [...root.querySelectorAll("[id]")];
   const headings = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")];
-  const index = githubHeadingSlugs(headings.map(markdownHeadingSourceText)).indexOf(id);
-  return headings[index] ?? null;
+  const slugs = githubHeadingSlugs(headings.map(markdownHeadingSourceText));
+  // The id as written comes first: a heading's own slug may start with `user-content-`.
+  const sanitizedId = `${SANITIZED_FRAGMENT_PREFIX}${rawId}`;
+  const exact =
+    elements.find((element) => element.id === sanitizedId || element.id === rawId) ??
+    headings[slugs.indexOf(rawId)];
+  if (exact) return exact;
+  const id = stripSanitizedFragmentPrefix(rawId);
+  if (id.length === 0) return null;
+  return (
+    elements.find((element) => stripSanitizedFragmentPrefix(element.id) === id) ??
+    headings[slugs.indexOf(id)] ??
+    null
+  );
 }
 
 /** The absolute http(s) URL a web link opens, with a lookalike host in punycode. */
@@ -391,7 +422,8 @@ export const EXTENSIONLESS_FILE_NAMES: ReadonlySet<string> = new Set([
   "CODEOWNERS",
 ]);
 
-const INLINE_CODE_DISQUALIFIER_PATTERN = /[\s`]/;
+// `<` and `>` mark a placeholder segment (`clips/<name>.mp4`), which no file link can open.
+const INLINE_CODE_DISQUALIFIER_PATTERN = /[\s`<>]/;
 const PATH_SEPARATOR_PATTERN = /[\\/]/;
 // Agents shorten long paths with a `...` or `…` segment, which no file link can open.
 const ELIDED_PATH_SEGMENT_PATTERN = /(?:^|[\\/])(?:\.{3,}|…)(?:[\\/]|$)/;

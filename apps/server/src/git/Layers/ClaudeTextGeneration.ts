@@ -40,6 +40,7 @@ import {
   claudeLaunchExtraArgs,
   normalizeSupportedClaudeImageMimeType,
   readClaudeLaunchSettings,
+  resolveClaudeImageMediaType,
 } from "../../provider/Layers/ClaudeAdapterHelpers.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import {
@@ -140,7 +141,7 @@ const makeClaudeTextGeneration = Effect.gen(function* () {
         type: "image",
         source: {
           type: "base64",
-          media_type: mediaType,
+          media_type: resolveClaudeImageMediaType(mediaType, bytes),
           data: Buffer.from(bytes).toString("base64"),
         },
       });

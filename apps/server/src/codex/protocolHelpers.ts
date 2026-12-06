@@ -24,6 +24,7 @@ import {
 
 import { killCodexChildProcess } from "../provider/codexAppServer";
 import { formatMissingCodexCliMessage } from "../provider/providerMissingCliMessage";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import { codexHomeEnv } from "./homePath";
 import {
   formatCodexCliUpgradeMessage,
@@ -749,7 +750,8 @@ function runCodexVersionCommand(input: {
   readonly homePath?: string;
 }): Promise<CodexCliVersionCheckResult> {
   const env = {
-    ...process.env,
+    // Commands codex runs inherit this env; an AppImage mount's libraries would shadow the system's.
+    ...stripAppImageRuntimeEnv(process.env),
     ...codexHomeEnv(input.homePath),
   };
   // Windows: a real codex.exe runs directly; a .cmd shim gets one escaped cmd.exe line.

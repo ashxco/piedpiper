@@ -64,10 +64,6 @@ import { makeRoutesLayer } from "./server.ts";
 import { untracedSensitiveRequestsLayer } from "./http.ts";
 import { resolveAttachmentRelativePath } from "./attachmentPaths.ts";
 import { MAX_WIRE_CHECKPOINT_FILES } from "./checkpointing/wireCheckpointFiles.ts";
-import {
-  CheckpointDiffQuery,
-  type CheckpointDiffQueryShape,
-} from "./checkpointing/Services/CheckpointDiffQuery.ts";
 import { GitCore, type GitCoreShape } from "./git/Services/GitCore.ts";
 import { GitHubCli, type GitHubCliShape } from "./git/Services/GitHubCli.ts";
 import { GitManager, type GitManagerShape } from "./git/Services/GitManager.ts";
@@ -228,7 +224,6 @@ const buildAppUnderTest = (options?: {
     providerService?: Partial<ProviderServiceShape>;
     orchestrationEngine?: Partial<OrchestrationEngineShape>;
     projectionSnapshotQuery?: Partial<ProjectionSnapshotQueryShape>;
-    checkpointDiffQuery?: Partial<CheckpointDiffQueryShape>;
     serverLifecycleEvents?: Partial<ServerLifecycleEventsShape>;
     serverRuntimeStartup?: Partial<ServerRuntimeStartupShape>;
     eventLoopMonitor?: EventLoopMonitorShape;
@@ -388,25 +383,6 @@ const buildAppUnderTest = (options?: {
           getSnapshot: () => Effect.succeed(makeDefaultOrchestrationReadModel()),
           getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
           ...options?.layers?.projectionSnapshotQuery,
-        }),
-      ),
-      Layer.provide(
-        Layer.mock(CheckpointDiffQuery)({
-          getTurnDiff: () =>
-            Effect.succeed({
-              threadId: defaultThreadId,
-              fromTurnCount: 0,
-              toTurnCount: 0,
-              diff: "",
-            }),
-          getFullThreadDiff: () =>
-            Effect.succeed({
-              threadId: defaultThreadId,
-              fromTurnCount: 0,
-              toTurnCount: 0,
-              diff: "",
-            }),
-          ...options?.layers?.checkpointDiffQuery,
         }),
       ),
       Layer.provide(
@@ -2818,22 +2794,6 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
             dispatch: () => Effect.succeed({ sequence: 7 }),
             readEvents: () => Stream.empty,
           },
-          checkpointDiffQuery: {
-            getTurnDiff: () =>
-              Effect.succeed({
-                threadId: ThreadId.makeUnsafe("thread-1"),
-                fromTurnCount: 0,
-                toTurnCount: 1,
-                diff: "turn-diff",
-              }),
-            getFullThreadDiff: () =>
-              Effect.succeed({
-                threadId: ThreadId.makeUnsafe("thread-1"),
-                fromTurnCount: 0,
-                toTurnCount: 1,
-                diff: "full-diff",
-              }),
-          },
         },
       });
 
@@ -2854,27 +2814,6 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
         ),
       );
       assert.equal(dispatchResult.sequence, 7);
-
-      const turnDiffResult = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) =>
-          client[ORCHESTRATION_WS_METHODS.getTurnDiff]({
-            threadId: ThreadId.makeUnsafe("thread-1"),
-            fromTurnCount: 0,
-            toTurnCount: 1,
-          }),
-        ),
-      );
-      assert.equal(turnDiffResult.diff, "turn-diff");
-
-      const fullDiffResult = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) =>
-          client[ORCHESTRATION_WS_METHODS.getFullThreadDiff]({
-            threadId: ThreadId.makeUnsafe("thread-1"),
-            toTurnCount: 1,
-          }),
-        ),
-      );
-      assert.equal(fullDiffResult.diff, "full-diff");
 
       const replayResult = yield* Effect.scoped(
         withWsRpcClient(wsUrl, (client) =>
@@ -2976,126 +2915,6 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
       assert.equal(readModel.threads[0]!.checkpoints[0]!.files.length, 201);
       const engineThread = Array.from(engineReadModel.threads.values())[0]!;
       assert.equal(engineThread.checkpoints[0]!.files.length, 201);
-    }).pipe(Effect.provide(NodeHttpServer.layerTest)),
-  );
-
-  it.effect("routes websocket rpc getTurnDiffFileContents through the thread's checkpoints", () =>
-    Effect.gen(function* () {
-      const threadId = ThreadId.makeUnsafe("thread-contents");
-      const checkpointRef = CheckpointRef.makeUnsafe("refs/piedpiper/checkpoints/contents/turn/1");
-      const gitCalls: Array<{ cwd: string; args: ReadonlyArray<string> }> = [];
-
-      yield* buildAppUnderTest({
-        layers: {
-          gitCore: {
-            execute: (input) =>
-              Effect.sync(() => {
-                gitCalls.push({ cwd: input.cwd, args: input.args });
-                const isOldSide = input.args.at(-1)?.startsWith(`${checkpointRef}:`) !== true;
-                return {
-                  code: 0,
-                  stdout: input.args[0] === "cat-file" ? (isOldSide ? "before" : "after") : "",
-                  stderr: "",
-                  stdoutTruncated: false,
-                  stderrTruncated: false,
-                };
-              }),
-          },
-          projectionSnapshotQuery: {
-            getThreadCheckpointContext: (requested) =>
-              Effect.succeed(
-                requested === threadId
-                  ? Option.some({
-                      threadId,
-                      projectId: defaultProjectId,
-                      workspaceRoot: "/tmp/contents-project",
-                      worktreePath: null,
-                      checkpoints: [
-                        {
-                          turnId: TurnId.makeUnsafe("turn-1"),
-                          checkpointTurnCount: 1,
-                          checkpointRef,
-                          status: "ready" as const,
-                          files: [],
-                          assistantMessageId: null,
-                          completedAt: new Date().toISOString(),
-                        },
-                      ],
-                    })
-                  : Option.none(),
-              ),
-          },
-        },
-      });
-
-      const wsUrl = yield* getWsServerUrl("/ws");
-      const result = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) =>
-          client[ORCHESTRATION_WS_METHODS.getTurnDiffFileContents]({
-            threadId,
-            fromTurnCount: 0,
-            toTurnCount: 1,
-            path: "src/index.ts",
-          }),
-        ),
-      );
-      assert.deepEqual(result, {
-        threadId,
-        fromTurnCount: 0,
-        toTurnCount: 1,
-        path: "src/index.ts",
-        oldContents: "before",
-        newContents: "after",
-        unavailableReason: null,
-      });
-      assertTrue(gitCalls.every((call) => call.cwd === "/tmp/contents-project"));
-
-      const failure = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) =>
-          client[ORCHESTRATION_WS_METHODS.getTurnDiffFileContents]({
-            threadId: ThreadId.makeUnsafe("thread-unknown"),
-            fromTurnCount: 0,
-            toTurnCount: 1,
-            path: "src/index.ts",
-          }),
-        ).pipe(Effect.result),
-      );
-      assertTrue(failure._tag === "Failure");
-      assertTrue(failure.failure._tag === "OrchestrationGetTurnDiffFileContentsError");
-      assertInclude(failure.failure.message, "Failed to load file contents");
-    }).pipe(Effect.provide(NodeHttpServer.layerTest)),
-  );
-
-  it.effect("routes websocket rpc gitDiffPreview to GitCore", () =>
-    Effect.gen(function* () {
-      const inputs: Array<unknown> = [];
-      const preview = {
-        diff: "diff --git a/a.ts b/a.ts\n",
-        baseRef: null,
-        truncated: false,
-        untrackedIncomplete: false,
-      };
-
-      yield* buildAppUnderTest({
-        layers: {
-          gitCore: {
-            diffPreview: (input) =>
-              Effect.sync(() => {
-                inputs.push(input);
-                return preview;
-              }),
-          },
-        },
-      });
-
-      const wsUrl = yield* getWsServerUrl("/ws");
-      const input = { cwd: "/tmp/repo", scope: "uncommitted", ignoreWhitespace: true } as const;
-      const result = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) => client[WS_METHODS.gitDiffPreview](input)),
-      );
-
-      assert.deepEqual(result, preview);
-      assert.deepEqual(inputs, [input]);
     }).pipe(Effect.provide(NodeHttpServer.layerTest)),
   );
 

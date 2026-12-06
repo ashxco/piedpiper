@@ -71,8 +71,11 @@ export function otlpRestartNotice(saved: string, running: string | undefined): s
 
 export function formatDiagnosticsBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  // Pick the unit after rounding, so 1,048,575 bytes never reads "1024 KB".
+  const kilobytes = (bytes / 1024).toFixed(0);
+  if (Number(kilobytes) < 1024) return `${kilobytes} KB`;
+  const megabytes = (bytes / 1024 ** 2).toFixed(1);
+  if (Number(megabytes) < 1024) return `${megabytes} MB`;
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 

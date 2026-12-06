@@ -1,16 +1,48 @@
+function headingText(line: string): string | null {
+  const heading = line.match(/^ {0,3}#{1,6}([ \t].*)?$/);
+  if (!heading) return null;
+  const text = heading[1] ?? "";
+  return text.replace(/[ \t]#+[ \t]*$/, "").trim();
+}
+
 export function proposedPlanTitle(planMarkdown: string): string | null {
-  const heading = planMarkdown.match(/^\s{0,3}#{1,6}\s+(.+)$/m)?.[1]?.trim();
-  return heading && heading.length > 0 ? heading : null;
+  let fence = "";
+  let comment = false;
+  for (const line of planMarkdown.replace(/^﻿/, "").split(/\r?\n/)) {
+    const [, marker = "", info = ""] = line.match(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/) ?? [];
+    if (fence) {
+      // Only spaces and tabs may follow a closing fence; a no-break space keeps it open.
+      if (marker[0] === fence[0] && marker.length >= fence.length && /^[ \t]*$/.test(info)) {
+        fence = "";
+      }
+      continue;
+    }
+    if (comment || /^ {0,3}<!--/.test(line)) {
+      comment = !line.includes("-->");
+      continue;
+    }
+    // CommonMark: a backtick fence's info string cannot contain a backtick.
+    if (marker && (marker[0] !== "`" || !info.includes("`"))) {
+      fence = marker;
+      continue;
+    }
+    const heading = headingText(line);
+    if (heading) return heading;
+  }
+  return null;
 }
 
 export function stripDisplayedPlanMarkdown(planMarkdown: string): string {
-  const lines = planMarkdown.trimEnd().split(/\r?\n/);
-  let start = lines[0] && /^\s{0,3}#{1,6}\s+/.test(lines[0]) ? 1 : 0;
+  const lines = planMarkdown.replace(/^﻿/, "").trimEnd().split(/\r?\n/);
+  let start = 0;
+  while (lines[start]?.trim().length === 0 || headingText(lines[start] ?? "") === "") {
+    start += 1;
+  }
+  if (headingText(lines[start] ?? "")) start += 1;
   while (lines[start]?.trim().length === 0) {
     start += 1;
   }
-  const firstHeadingMatch = lines[start]?.match(/^\s{0,3}#{1,6}\s+(.+)$/);
-  if (firstHeadingMatch?.[1]?.trim().toLowerCase() === "summary") {
+  if (headingText(lines[start] ?? "")?.toLowerCase() === "summary") {
     start += 1;
     while (lines[start]?.trim().length === 0) {
       start += 1;
@@ -26,13 +58,13 @@ export function buildCollapsedProposedPlanPreviewMarkdown(
   },
 ): string {
   const maxLines = options?.maxLines ?? 8;
-  const lines = stripDisplayedPlanMarkdown(planMarkdown)
-    .trimEnd()
-    .split(/\r?\n/)
-    .map((line) => line.trimEnd());
+  // Lines keep their trailing spaces: two of them are a Markdown hard break, and inside a code
+  // block they are content.
+  const lines = stripDisplayedPlanMarkdown(planMarkdown).trimEnd().split(/\r?\n/);
   const previewLines: string[] = [];
   let visibleLineCount = 0;
   let hasMoreContent = false;
+  let openFence: { marker: string; indent: string } | null = null;
 
   for (const line of lines) {
     const isVisibleLine = line.trim().length > 0;
@@ -44,6 +76,20 @@ export function buildCollapsedProposedPlanPreviewMarkdown(
     if (isVisibleLine) {
       visibleLineCount += 1;
     }
+    const match = /^( {0,3})(?:(`{3,})[^`]*|(~{3,}).*)$/s.exec(line);
+    const fence = match?.[2] ?? match?.[3];
+    if (match === null || fence === undefined) {
+      continue;
+    }
+    if (openFence === null) {
+      openFence = { marker: fence, indent: match[1] ?? "" };
+    } else if (
+      fence[0] === openFence.marker[0] &&
+      fence.length >= openFence.marker.length &&
+      line.trim() === fence
+    ) {
+      openFence = null;
+    }
   }
 
   while (previewLines.length > 0 && previewLines.at(-1)?.trim().length === 0) {
@@ -52,6 +98,11 @@ export function buildCollapsedProposedPlanPreviewMarkdown(
 
   if (previewLines.length === 0) {
     return proposedPlanTitle(planMarkdown) ?? "Plan preview unavailable.";
+  }
+
+  // Close a code block the cut went through, so the ellipsis renders outside it.
+  if (openFence !== null) {
+    previewLines.push(openFence.indent + openFence.marker);
   }
 
   if (hasMoreContent) {

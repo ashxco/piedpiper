@@ -10,6 +10,7 @@ import type { ShortcutEventLike } from "../keybindings";
 import {
   KEYBINDING_CAPTURE_SELECTOR,
   resolveAppShellShortcut,
+  resolveThreadSidebarMinimumWidth,
   shouldAcceptThreadSidebarWidth,
 } from "./AppSidebarLayout.logic";
 
@@ -236,5 +237,13 @@ describe("shouldAcceptThreadSidebarWidth", () => {
         minMainContentWidth,
       }),
     ).toBe(true);
+  });
+});
+
+describe("resolveThreadSidebarMinimumWidth", () => {
+  it("keeps room for rem-sized content at a larger interface font", () => {
+    expect(resolveThreadSidebarMinimumWidth(20)).toBe(260);
+    expect(resolveThreadSidebarMinimumWidth(16)).toBe(208);
+    expect(resolveThreadSidebarMinimumWidth(12)).toBe(208);
   });
 });

@@ -1,4 +1,4 @@
-import { Option, Schema, SchemaIssue, Struct } from "effect";
+import { Schema } from "effect";
 import { ClaudeModelOptions, CodexModelOptions } from "./model";
 import {
   ApprovalRequestId,
@@ -18,9 +18,6 @@ import {
 export const ORCHESTRATION_WS_METHODS = {
   getSnapshot: "orchestration.getSnapshot",
   dispatchCommand: "orchestration.dispatchCommand",
-  getTurnDiff: "orchestration.getTurnDiff",
-  getFullThreadDiff: "orchestration.getFullThreadDiff",
-  getTurnDiffFileContents: "orchestration.getTurnDiffFileContents",
   replayEvents: "orchestration.replayEvents",
 } as const;
 
@@ -1171,28 +1168,6 @@ export type OrchestrationEvent = typeof OrchestrationEvent.Type;
 export const OrchestrationCommandReceiptStatus = Schema.Literals(["accepted", "rejected"]);
 export type OrchestrationCommandReceiptStatus = typeof OrchestrationCommandReceiptStatus.Type;
 
-const TurnCountRange = Schema.Struct({
-  fromTurnCount: NonNegativeInt,
-  toTurnCount: NonNegativeInt,
-}).check(
-  Schema.makeFilter(
-    (input) =>
-      input.fromTurnCount <= input.toTurnCount ||
-      new SchemaIssue.InvalidValue(Option.some(input.fromTurnCount), {
-        message: "fromTurnCount must be less than or equal to toTurnCount",
-      }),
-    { identifier: "OrchestrationTurnDiffRange" },
-  ),
-);
-
-export const ThreadTurnDiff = TurnCountRange.mapFields(
-  Struct.assign({
-    threadId: ThreadId,
-    diff: Schema.String,
-  }),
-  { unsafePreserveChecks: true },
-);
-
 export const ProviderSessionRuntimeStatus = Schema.Literals([
   "starting",
   "running",
@@ -1237,56 +1212,6 @@ export type OrchestrationGetSnapshotInput = typeof OrchestrationGetSnapshotInput
 const OrchestrationGetSnapshotResult = OrchestrationReadModel;
 export type OrchestrationGetSnapshotResult = typeof OrchestrationGetSnapshotResult.Type;
 
-export const OrchestrationGetTurnDiffInput = TurnCountRange.mapFields(
-  Struct.assign({
-    threadId: ThreadId,
-    // Patch-only `git diff -w`; omitted means false so existing clients keep exact diffs.
-    ignoreWhitespace: Schema.optionalKey(Schema.Boolean),
-  }),
-  { unsafePreserveChecks: true },
-);
-export type OrchestrationGetTurnDiffInput = typeof OrchestrationGetTurnDiffInput.Type;
-
-/** Appended to a checkpoint diff the server cut off at its size limit. */
-export const CHECKPOINT_DIFF_TRUNCATED_MARKER = "\n\n[truncated]";
-
-export const OrchestrationGetTurnDiffResult = ThreadTurnDiff;
-export type OrchestrationGetTurnDiffResult = typeof OrchestrationGetTurnDiffResult.Type;
-
-export const OrchestrationGetFullThreadDiffInput = Schema.Struct({
-  threadId: ThreadId,
-  toTurnCount: NonNegativeInt,
-  ignoreWhitespace: Schema.optionalKey(Schema.Boolean),
-});
-export type OrchestrationGetFullThreadDiffInput = typeof OrchestrationGetFullThreadDiffInput.Type;
-
-export const OrchestrationGetFullThreadDiffResult = ThreadTurnDiff;
-export type OrchestrationGetFullThreadDiffResult = typeof OrchestrationGetFullThreadDiffResult.Type;
-
-export const OrchestrationGetTurnDiffFileContentsInput = TurnCountRange.mapFields(
-  Struct.assign({
-    threadId: ThreadId,
-    // Not trimmed: a filename can have leading or trailing spaces. The server validates the path.
-    path: Schema.String,
-    previousPath: Schema.optionalKey(Schema.String),
-  }),
-  { unsafePreserveChecks: true },
-);
-export type OrchestrationGetTurnDiffFileContentsInput =
-  typeof OrchestrationGetTurnDiffFileContentsInput.Type;
-
-export const OrchestrationGetTurnDiffFileContentsResult = Schema.Struct({
-  threadId: ThreadId,
-  fromTurnCount: NonNegativeInt,
-  toTurnCount: NonNegativeInt,
-  path: Schema.String,
-  oldContents: Schema.NullOr(Schema.String),
-  newContents: Schema.NullOr(Schema.String),
-  unavailableReason: Schema.NullOr(Schema.Literals(["binary", "too-large"])),
-});
-export type OrchestrationGetTurnDiffFileContentsResult =
-  typeof OrchestrationGetTurnDiffFileContentsResult.Type;
-
 export const OrchestrationReplayEventsInput = Schema.Struct({
   fromSequenceExclusive: NonNegativeInt,
 });
@@ -1304,18 +1229,6 @@ export const OrchestrationRpcSchemas = {
     input: ClientOrchestrationCommand,
     output: DispatchResult,
   },
-  getTurnDiff: {
-    input: OrchestrationGetTurnDiffInput,
-    output: OrchestrationGetTurnDiffResult,
-  },
-  getFullThreadDiff: {
-    input: OrchestrationGetFullThreadDiffInput,
-    output: OrchestrationGetFullThreadDiffResult,
-  },
-  getTurnDiffFileContents: {
-    input: OrchestrationGetTurnDiffFileContentsInput,
-    output: OrchestrationGetTurnDiffFileContentsResult,
-  },
   replayEvents: {
     input: OrchestrationReplayEventsInput,
     output: OrchestrationReplayEventsResult,
@@ -1332,30 +1245,6 @@ export class OrchestrationGetSnapshotError extends Schema.TaggedErrorClass<Orche
 
 export class OrchestrationDispatchCommandError extends Schema.TaggedErrorClass<OrchestrationDispatchCommandError>()(
   "OrchestrationDispatchCommandError",
-  {
-    message: TrimmedNonEmptyString,
-    cause: Schema.optional(Schema.Defect),
-  },
-) {}
-
-export class OrchestrationGetTurnDiffError extends Schema.TaggedErrorClass<OrchestrationGetTurnDiffError>()(
-  "OrchestrationGetTurnDiffError",
-  {
-    message: TrimmedNonEmptyString,
-    cause: Schema.optional(Schema.Defect),
-  },
-) {}
-
-export class OrchestrationGetFullThreadDiffError extends Schema.TaggedErrorClass<OrchestrationGetFullThreadDiffError>()(
-  "OrchestrationGetFullThreadDiffError",
-  {
-    message: TrimmedNonEmptyString,
-    cause: Schema.optional(Schema.Defect),
-  },
-) {}
-
-export class OrchestrationGetTurnDiffFileContentsError extends Schema.TaggedErrorClass<OrchestrationGetTurnDiffFileContentsError>()(
-  "OrchestrationGetTurnDiffFileContentsError",
   {
     message: TrimmedNonEmptyString,
     cause: Schema.optional(Schema.Defect),

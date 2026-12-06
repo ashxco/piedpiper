@@ -21,7 +21,6 @@ import { ensureNativeApi } from "../nativeApi";
 import {
   gitBranchSearchInfiniteQueryOptions,
   gitCreateWorktreeMutationOptions,
-  gitDiffPreviewQueryOptions,
   gitMutationKeys,
   gitRemoveWorktreeMutationOptions,
   invalidateGitAfterMutation,
@@ -228,8 +227,6 @@ describe("invalidateGitAfterMutation", () => {
     queryClient.setQueryData(gitQueryKeys.status("/repo/b"), status("/repo/b"));
     queryClient.setQueryData(gitQueryKeys.branchSearch("/repo/b", ""), BRANCH_SEARCH_RESULT);
     queryClient.setQueryData(["git", "pull-request", "/repo/a", "42"], { ok: true });
-    queryClient.setQueryData(gitQueryKeys.diffPreview("/repo/a", "branch", false, null), {});
-    queryClient.setQueryData(gitQueryKeys.diffPreview("/repo/b", "branch", false, null), {});
     return queryClient;
   }
 
@@ -242,12 +239,6 @@ describe("invalidateGitAfterMutation", () => {
     expect(isInvalidated(queryClient, gitQueryKeys.status("/repo/b"))).toBe(false);
     expect(isInvalidated(queryClient, gitQueryKeys.branchSearch("/repo/b", ""))).toBe(true);
     expect(isInvalidated(queryClient, ["git", "pull-request", "/repo/a", "42"])).toBe(false);
-    expect(
-      isInvalidated(queryClient, gitQueryKeys.diffPreview("/repo/a", "branch", false, null)),
-    ).toBe(true);
-    expect(
-      isInvalidated(queryClient, gitQueryKeys.diffPreview("/repo/b", "branch", false, null)),
-    ).toBe(false);
   });
 
   it("includes a cwd sharing the cached rootPath", async () => {
@@ -337,44 +328,5 @@ describe("gitBranchSearchInfiniteQueryOptions placeholderData", () => {
       }),
     ).toBeUndefined();
     expect(placeholderData(undefined, undefined)).toBeUndefined();
-  });
-});
-
-describe("gitDiffPreviewQueryOptions", () => {
-  const options = (overrides: Partial<Parameters<typeof gitDiffPreviewQueryOptions>[0]> = {}) =>
-    gitDiffPreviewQueryOptions({
-      cwd: "/repo",
-      scope: "uncommitted",
-      ignoreWhitespace: false,
-      cacheScope: null,
-      enabled: true,
-      ...overrides,
-    });
-
-  it("stays disabled while the panel is closed or the scope is a turn", () => {
-    expect(options().enabled).toBe(true);
-    expect(options({ enabled: false }).enabled).toBe(false);
-    expect(options({ scope: null }).enabled).toBe(false);
-    expect(options({ cwd: null }).enabled).toBe(false);
-  });
-
-  it("keys the query by scope, whitespace and cache scope", () => {
-    expect(options().queryKey).not.toEqual(options({ scope: "branch" }).queryKey);
-    expect(options().queryKey).not.toEqual(options({ ignoreWhitespace: true }).queryKey);
-    expect(options().queryKey).not.toEqual(options({ cacheScope: "turn-2" }).queryKey);
-  });
-
-  it("is invalidated with its cwd's other git queries", async () => {
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(options().queryKey, {
-      diff: "",
-      baseRef: null,
-      truncated: false,
-      untrackedIncomplete: false,
-    });
-
-    await invalidateGitQueries(queryClient, { cwd: "/repo" });
-
-    expect(queryClient.getQueryState(options().queryKey)?.isInvalidated).toBe(true);
   });
 });

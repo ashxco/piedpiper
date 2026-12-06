@@ -139,10 +139,10 @@ describe("piedpiper trace summary", () => {
       assert.include(all, "older");
       assert.include(all, "recent");
       assert.include(all, "2.5s");
-      assert.include(all, "Skipped 1 lines");
+      assert.include(all, "Skipped 1 line that is not a span.");
 
       const windowed = yield* runSummary(["--base-dir", baseDir, "--since", "30m", "--limit", "1"]);
-      assert.include(windowed, "1 spans ended");
+      assert.include(windowed, "1 span ended");
       assert.notInclude(windowed, "older");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -192,7 +192,7 @@ describe("piedpiper trace summary", () => {
         ),
       );
       assert.include(output, "from-backup");
-      assert.include(output, "1 spans ended");
+      assert.include(output, "1 span ended");
       assert.include(messages.join("\n"), `Could not read ${tracePath}`);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

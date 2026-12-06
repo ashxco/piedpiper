@@ -90,6 +90,35 @@ it.layer(NodeServices.layer)("browseDirectories", (it) => {
     }),
   );
 
+  it.effect("lists symlinks to directories, but not links to files or dangling links", () =>
+    Effect.gen(function* () {
+      if (process.platform === "win32") return;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* makeTree(["real-dir"], ["plain.txt"]);
+      const externalTarget = yield* makeTree([]);
+      yield* fileSystem.symlink(externalTarget, path.join(root, "personal"));
+      yield* fileSystem.symlink(path.join(root, "plain.txt"), path.join(root, "file-link"));
+      yield* fileSystem.symlink(path.join(root, "does-not-exist"), path.join(root, "broken-link"));
+
+      expect(yield* browseDirectories(`${root}/`)).toEqual({
+        entries: [
+          { name: "personal", fullPath: path.join(root, "personal") },
+          { name: "real-dir", fullPath: path.join(root, "real-dir") },
+        ],
+      });
+      expect(names(yield* browseDirectories(path.join(root, "per")))).toEqual(["personal"]);
+    }),
+  );
+
+  it.effect("lists numbered folders in natural order", () =>
+    Effect.gen(function* () {
+      const root = yield* makeTree(["app10", "app2", "app1"]);
+
+      expect(names(yield* browseDirectories(`${root}/`))).toEqual(["app1", "app2", "app10"]);
+    }),
+  );
+
   it.effect("caps the listing after sorting", () =>
     Effect.gen(function* () {
       const root = yield* makeTree(

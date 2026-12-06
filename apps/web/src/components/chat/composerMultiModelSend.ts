@@ -16,8 +16,6 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
-import type { ReviewCommentContext } from "../../reviewCommentContext";
-import { useReviewCommentDraftStore } from "../../reviewCommentDraftStore";
 import { newCommandId, newMessageId, newThreadId } from "../../lib/utils";
 import {
   projectScriptRuntimeEnv,
@@ -80,7 +78,6 @@ export function planComposerMultiModelSend(input: {
   trimmedPrompt: string;
   images: ReadonlyArray<Pick<ComposerImageAttachment, "name" | "mimeType">>;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
-  reviewComments?: ReadonlyArray<ReviewCommentContext> | undefined;
 }): ComposerMultiModelPlan {
   if (!input.isGitRepo) {
     return { ok: false, error: "Sending to several models needs a Git project." };
@@ -113,7 +110,6 @@ export function planComposerMultiModelSend(input: {
     const text = buildComposerOutgoingMessageText({
       prompt: input.prompt,
       terminalContexts: input.terminalContexts,
-      reviewComments: input.reviewComments ?? [],
       hasNonImageAttachment: input.images.some(
         (attachment) => !attachment.mimeType.startsWith("image/"),
       ),
@@ -141,7 +137,6 @@ export function planComposerMultiModelSend(input: {
       trimmedPrompt: input.trimmedPrompt,
       images: input.images,
       terminalContexts: input.terminalContexts,
-      reviewComments: input.reviewComments,
     }),
     baseBranch: input.baseBranch,
     targets,
@@ -308,7 +303,6 @@ export async function sendComposerMultiModel(input: {
   trimmedPrompt: string;
   images: ReadonlyArray<ComposerImageAttachment>;
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
-  reviewComments?: ReadonlyArray<ReviewCommentContext> | undefined;
   runtimeMode: RuntimeMode;
   interactionMode: ProviderInteractionMode;
   api: MultiModelApi;
@@ -348,9 +342,6 @@ export async function sendComposerMultiModel(input: {
     }
     input.reportError(null);
     input.clearComposer();
-    if (input.reviewComments?.length) {
-      useReviewCommentDraftStore.getState().clearComments(input.threadId);
-    }
     release();
     const worktreeCount = plan.targets.length;
     // Nothing else shows while the worktrees are made: the composer is empty and no thread exists yet.
@@ -384,7 +375,6 @@ function reportComposerMultiModelResult(
     | "prompt"
     | "images"
     | "terminalContexts"
-    | "reviewComments"
     | "selections"
     | "isThreadCurrent"
     | "onComposerRestored"
@@ -420,9 +410,6 @@ function reportComposerMultiModelResult(
     store.setPrompt(threadId, input.prompt);
     store.addImages(threadId, input.images.map(cloneComposerImageForRetry));
     store.setTerminalContexts(threadId, [...input.terminalContexts]);
-    if (input.reviewComments?.length) {
-      useReviewCommentDraftStore.getState().restoreComments(threadId, input.reviewComments);
-    }
     // Only the failed models stay selected, so retrying cannot start a second copy of the others.
     setComposerMultiModelSelections(
       threadId,

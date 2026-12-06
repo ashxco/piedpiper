@@ -9,7 +9,14 @@
 import { spawn, type ChildProcessByStdio, type SpawnOptions } from "node:child_process";
 import { existsSync } from "node:fs";
 import { access as fsAccess, constants, readdir, realpath, stat as fsStat } from "node:fs/promises";
-import { extname, join, posix as pathPosix, win32 as pathWin32 } from "node:path";
+import {
+  dirname,
+  extname,
+  join,
+  posix as pathPosix,
+  resolve as resolvePath,
+  win32 as pathWin32,
+} from "node:path";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
@@ -50,6 +57,8 @@ export interface EditorLaunch {
   readonly fallback?: EditorLaunch;
   /** Variables removed from this launch's environment, matched case-insensitively. */
   readonly unsetEnv?: ReadonlyArray<string>;
+  /** Waits for the child to exit and fails on a non-zero status, for commands that report that way. */
+  readonly waitForExit?: boolean;
 }
 
 type EditorDefinition = (typeof EDITORS)[number];
@@ -327,7 +336,8 @@ async function findCommandPath(
   const windowsPathExtensions = platform === "win32" ? resolveWindowsPathExtensions(env) : [];
   const commandCandidates = resolveCommandCandidates(command, platform, windowsPathExtensions);
 
-  if (command.includes("/") || command.includes("\\")) {
+  // A backslash separates folders only on Windows; elsewhere it is a legal file name character.
+  if (command.includes("/") || (platform === "win32" && command.includes("\\"))) {
     for (const candidate of commandCandidates) {
       if (
         (await isExecutableFile(candidate, platform, windowsPathExtensions)) &&
@@ -511,6 +521,17 @@ async function isZedBundleExecutable(filePath: string): Promise<boolean> {
   }
 }
 
+/** The IDE launcher's `bin` sits beside or in `resources/app`; only Kiro's CLI router takes `ide`. */
+async function isKiroIdeLauncher(filePath: string): Promise<boolean> {
+  const resolved = await realpath(filePath).catch(() => filePath);
+  const install = dirname(dirname(resolved));
+  if (/[\\/]resources[\\/]app$/i.test(install)) return true;
+  return fsStat(join(install, "resources", "app")).then(
+    () => true,
+    () => false,
+  );
+}
+
 async function editorInstallCandidates(
   editor: EditorDefinition,
   command: string,
@@ -648,8 +669,10 @@ export async function resolveEditorCommand(
   const lookup = { platform, env, listings: options.listings };
   const baseArgs = editorBaseArgs(editor);
   // Kiro's app-bundled CLI is the IDE itself and takes no `ide` subcommand.
-  const installBaseArgs =
-    editor.id === "kiro" && (platform === "darwin" || platform === "win32") ? [] : baseArgs;
+  const installBaseArgsFor = async (candidate: string): Promise<ReadonlyArray<string>> =>
+    editor.id === "kiro" && (platform !== "linux" || (await isKiroIdeLauncher(candidate)))
+      ? []
+      : baseArgs;
   const names = editorCommandNames(editor, platform);
   const isZfsAmbiguous = (name: string) =>
     platform === "linux" && editor.id === "zed" && name === "zed";
@@ -668,6 +691,13 @@ export async function resolveEditorCommand(
         }
         const found = await findCommandPath(name, { ...lookup, accept: isZedEditorExecutable });
         if (found) return { command: found, baseArgs };
+      } else if (editor.id === "kiro") {
+        // A PATH `kiro` is either the CLI router or the IDE's own launcher. Launch the match that
+        // was classified, so a newer PATH entry cannot swap it.
+        const found = await findCommandPath(name, lookup);
+        if (!found) continue;
+        const command = resolvePath(found);
+        return { command, baseArgs: (await isKiroIdeLauncher(command)) ? [] : baseArgs };
       } else if (await isCommandAvailable(name, lookup)) {
         return { command: name, baseArgs };
       }
@@ -699,7 +729,7 @@ export async function resolveEditorCommand(
       )) {
         if (!(await isCommandAvailable(candidate, lookup))) continue;
         if (isZfsAmbiguous(name) && !(await isZedEditorExecutable(candidate))) continue;
-        return { command: candidate, baseArgs: installBaseArgs };
+        return { command: candidate, baseArgs: await installBaseArgsFor(candidate) };
       }
     }
     return null;
@@ -738,11 +768,14 @@ async function isFileManagerAvailable(
   ) {
     return false;
   }
+  // On desktops xdg-utils does not recognize, xdg-mime runs `xprop -root`, and a compositor with
+  // on-demand Xwayland then starts an X server. The query only reads mimeapps.list.
+  const { DISPLAY: _display, ...probeEnv } = resolveLaunchEnv(env);
   try {
     const { exitCode, stdout } = await runProbe(
       "xdg-mime",
       ["query", "default", "inode/directory"],
-      { env: resolveLaunchEnv(env), timeoutMs: LINUX_PROBE_TIMEOUT_MS },
+      { env: probeEnv, timeoutMs: LINUX_PROBE_TIMEOUT_MS },
     );
     return exitCode === 0 && stdout.trim().length > 0;
   } catch {
@@ -1000,7 +1033,8 @@ const resolveFileManagerRevealLaunch = Effect.fn("resolveFileManagerRevealLaunch
   const path = stripTargetPosition(target);
   switch (platform) {
     case "darwin":
-      return { command, args: ["-R", path] };
+      // `open -R` reports a target Finder cannot reveal only through its exit status.
+      return { command, args: ["-R", path], waitForExit: true };
     case "win32":
       // Passed verbatim, so a quote could break out of the quoted path; Windows paths never hold one.
       if (hasWindowsShimUnsafeChars(path)) {
@@ -1141,12 +1175,26 @@ const spawnDetachedLaunch = (launch: EditorLaunch, options: LaunchDetachedOption
         );
       }
 
-      const handleSpawn = () => {
-        child.unref();
-        resume(Effect.void);
-      };
-
-      child.once("spawn", handleSpawn);
+      if (launch.waitForExit) {
+        child.once("exit", (code, signal) =>
+          resume(
+            code === 0
+              ? Effect.void
+              : Effect.fail(
+                  new OpenError({
+                    message: `${launch.command} exited with ${
+                      code === null ? `signal ${signal}` : `status ${code}`
+                    }`,
+                  }),
+                ),
+          ),
+        );
+      } else {
+        child.once("spawn", () => {
+          child.unref();
+          resume(Effect.void);
+        });
+      }
       child.once("error", (cause) =>
         resume(Effect.fail(new OpenError({ message: "failed to spawn detached process", cause }))),
       );

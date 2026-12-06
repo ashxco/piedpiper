@@ -109,6 +109,52 @@ describe("renderCodexInlineDirectivesAsMarkdown", () => {
     expect(decodeURIComponent(link?.url ?? "")).toBe("C:\\Users\\test\\[draft]\\report.md#L7");
   });
 
+  it("keeps a leading byte order mark from shifting directive source offsets", () => {
+    const bom = "\uFEFF";
+    expect(
+      renderCodexInlineDirectivesAsMarkdown(`${bom}:codex-file-citation{path="/tmp/x.md"}`),
+    ).toBe(`${bom}[x.md](</tmp/x.md>)`);
+    expect(renderCodexInlineDirectivesAsMarkdown(`${bom}${FOLLOW_UP} next`)).toBe(
+      `${bom}Prepare print version next`,
+    );
+    const rejected = ":codex-followup[Next]{prompt=''}";
+    expect(parse(`${bom}${rejected}`).children?.[0]?.children?.[0]).toMatchObject({
+      type: "text",
+      value: rejected,
+    });
+  });
+
+  it("keeps a table row when the cited path contains a pipe", () => {
+    expect(
+      renderCodexInlineDirectivesAsMarkdown(
+        '| File | Note |\n| --- | --- |\n| :codex-file-citation{path="reports/a&#124;b.txt"} | ok |',
+      ),
+    ).toBe("| File | Note |\n| --- | --- |\n| [a\\|b.txt](<reports/a%7Cb.txt>) | ok |");
+  });
+
+  it("keeps literal tildes in the visible filename", () => {
+    expect(
+      renderCodexInlineDirectivesAsMarkdown(':codex-file-citation{path="reports/~~final~~.txt"}'),
+    ).toBe("[\\~\\~final\\~\\~.txt](<reports/~~final~~.txt>)");
+  });
+
+  it.each([
+    [
+      ':codex-file-citation{path="/tmp/first&#10;&#10;second.md"}',
+      "first\n\nsecond.md",
+      "/tmp/first%0A%0Asecond.md",
+    ],
+    [':codex-file-citation{path="/tmp/^x.md"}\n\n[^x.md]: details', "^x.md", "/tmp/^x.md"],
+  ])("keeps line breaks and carets in filenames inside one link: %s", (source, label, url) => {
+    const rendered = renderCodexInlineDirectivesAsMarkdown(source);
+    expect(rendered.startsWith("[^")).toBe(false);
+    expect(parseOrdinaryMarkdown(rendered).children?.[0]?.children?.[0]).toMatchObject({
+      type: "link",
+      url,
+      children: [{ type: "text", value: label }],
+    });
+  });
+
   it("keeps an entity-like ampersand in the path literal", () => {
     const markdown = renderCodexInlineDirectivesAsMarkdown(
       ':codex-file-citation{path="/tmp/a&amp;copy;.txt" line_range_start="7"}',
@@ -138,9 +184,35 @@ describe("resolveCodexFileCitationLink", () => {
       resolveCodexFileCitationLink({ path: "reports/100% #1? draft.md", line_range_start: "7" })
         ?.href,
     ).toBe("reports/100%25 %231%3F draft.md#L7");
-    const citation = resolveCodexFileCitationLink({ path: "reports/*draft*_[copy]`<&.txt" });
+    const citation = resolveCodexFileCitationLink({ path: "reports/*draft*_[copy]`~<&|$.txt" });
     expect(citation && codexFileCitationMarkdown(citation)).toBe(
-      "[\\*draft\\*\\_\\[copy\\]\\`\\<\\&.txt](<reports/*draft*_[copy]`%3C%26.txt>)",
+      "[\\*draft\\*\\_\\[copy\\]\\`\\~\\<\\&\\|\\$.txt](<reports/*draft*_[copy]`~%3C%26%7C$.txt>)",
     );
+  });
+
+  it.each([
+    ["file:///tmp/a%20b.ts", "file:///tmp/a%20b.ts#L7", "a b.ts"],
+    ["/tmp/a%20b.ts", "/tmp/a%2520b.ts#L7", "a%20b.ts"],
+    ["file:///tmp/a%FF#b.ts", "file:///tmp/a%25FF%23b.ts#L7", "a%FF#b.ts"],
+  ])("decodes file URL escapes once but keeps literal percents: %s", (path, href, label) => {
+    const citation = resolveCodexFileCitationLink({ path, line_range_start: "7" });
+    expect(citation?.href).toBe(href);
+    expect(citation?.label).toBe(label);
+  });
+
+  it.each([
+    ["/project/config", "file:///project/config#L7"],
+    ["/project/a b#1", "file:///project/a b%231#L7"],
+    ["/project/a\\b\tc", "file:///project/a%5Cb%09c#L7"],
+    ["/project/config.ts", "/project/config.ts#L7"],
+    ["//server/share/config", "//server/share/config#L7"],
+    ["project/config", "project/config#L7"],
+  ])("marks an extensionless absolute path as a file URL: %s", (path, href) => {
+    const citation = resolveCodexFileCitationLink({ path, line_range_start: "7" });
+    expect(citation?.href).toBe(href);
+    // The link opener reads a file URL's path back with one decode.
+    if (href.startsWith("file:")) {
+      expect(decodeURIComponent(new URL(citation?.href ?? "").pathname)).toBe(path);
+    }
   });
 });

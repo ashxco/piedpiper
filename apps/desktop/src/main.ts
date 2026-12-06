@@ -685,6 +685,7 @@ function configureApplicationMenu(): void {
   const template = buildApplicationMenuTemplate(process.platform, app.name, {
     onCheckForUpdates: () => handleCheckForUpdatesMenuClick(),
     onOpenSettings: () => dispatchMenuAction("open-settings"),
+    onToggleTerminal: () => dispatchMenuAction("toggle-terminal"),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -1541,7 +1542,8 @@ function registerIpcHandlers(): void {
             hasInsertedDestructiveSeparator = true;
           }
           const itemOption: MenuItemConstructorOptions = {
-            label: item.label,
+            // Electron reads a single & as a mnemonic marker and drops it.
+            label: item.label.replaceAll("&", "&&"),
             enabled: !item.disabled,
             click: () => resolve(item.id),
           };
@@ -1717,7 +1719,8 @@ function createWindow(): BrowserWindow {
       copyText: (text) => clipboard.writeText(text),
       copyImageAt: (x, y) => window.webContents.copyImageAt(x, y),
     });
-    Menu.buildFromTemplate(menuTemplate).popup({ window });
+    // The source lets a keyboard-opened menu (Shift+F10, the menu key) focus its first item.
+    Menu.buildFromTemplate(menuTemplate).popup({ window, sourceType: params.menuSourceType });
   });
 
   window.webContents.setWindowOpenHandler(({ url }) => {
