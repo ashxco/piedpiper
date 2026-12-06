@@ -75,6 +75,16 @@ async function mount(onQuote: (text: string) => void, longText?: string) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
+const pressEscape = () => {
+  const event = new KeyboardEvent("keydown", {
+    key: "Escape",
+    bubbles: true,
+    cancelable: true,
+  });
+  document.body.dispatchEvent(event);
+  return event;
+};
+
 describe("AssistantSelectionToolbar", () => {
   afterEach(() => {
     window.getSelection()?.removeAllRanges();
@@ -214,15 +224,6 @@ describe("AssistantSelectionToolbar", () => {
     const unmount = await mount(vi.fn());
     const onWindowKeyDown = vi.fn();
     window.addEventListener("keydown", onWindowKeyDown);
-    const pressEscape = () => {
-      const event = new KeyboardEvent("keydown", {
-        key: "Escape",
-        bubbles: true,
-        cancelable: true,
-      });
-      document.body.dispatchEvent(event);
-      return event;
-    };
     try {
       select(textNode("first"), 0, textNode("first"), 5);
       releaseMouse(document.getElementById("first")!);

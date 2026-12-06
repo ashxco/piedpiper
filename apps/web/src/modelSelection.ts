@@ -85,12 +85,11 @@ export function getAppModelOptions(
   selectedModel?: string | null,
 ): AppModelOption[] {
   const options: AppModelOption[] = getProviderModels(providers, provider).map(
-    ({ slug, name, isCustom, isLegacy }) => ({
-      slug,
-      name,
-      isCustom,
-      ...(isLegacy ? { isLegacy: true } : {}),
-    }),
+    ({ slug, name, isCustom, isLegacy }) => {
+      const option: AppModelOption = { slug, name, isCustom };
+      if (isLegacy) option.isLegacy = true;
+      return option;
+    },
   );
   const seen = new Set(options.map((option) => option.slug));
   const trimmedSelectedModel = selectedModel?.trim().toLowerCase();

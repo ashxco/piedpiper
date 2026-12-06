@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { twinkleAt, twinkleDots, twinkleRandom, twinkleSeed } from "./twinkle";
+import { TWINKLE_SEED_COUNT, twinkleAt, twinkleDots, twinkleRandom, twinkleSeed } from "./twinkle";
 
 describe("twinkle", () => {
   it("deals the same grid for the same seed, and a different one for another", () => {
@@ -32,12 +32,17 @@ describe("twinkle", () => {
     expect(samples.some(([x, y]) => Math.abs(x! - y!) > 0.05)).toBe(true);
   });
 
-  it("gives every key a seed from 1 to 7", () => {
+  it("gives every key a seed within range", () => {
     for (const key of ["", "thread-1", "billing", "a much longer key than the others"]) {
       const seed = twinkleSeed(key);
       expect(seed).toBeGreaterThanOrEqual(1);
-      expect(seed).toBeLessThanOrEqual(7);
+      expect(seed).toBeLessThanOrEqual(TWINKLE_SEED_COUNT);
     }
     expect(twinkleSeed("atlas")).toBe(twinkleSeed("atlas"));
+  });
+
+  it("spreads keys over many seeds, so neighbouring marks rarely share one", () => {
+    const seeds = new Set(Array.from({ length: 200 }, (_, i) => twinkleSeed(`thread-${i}`)));
+    expect(seeds.size).toBeGreaterThan(150);
   });
 });

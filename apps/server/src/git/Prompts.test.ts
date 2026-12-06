@@ -379,7 +379,7 @@ describe("normalizeCliError", () => {
   it("detects 'Command not found' and includes CLI name in the message", () => {
     const error = normalizeCliError(
       "claude",
-      "generateCommitMessage",
+      "generateThreadTitle",
       new Error("Command not found: claude"),
       "Something went wrong",
     );
@@ -404,17 +404,17 @@ describe("normalizeCliError", () => {
 
   it("returns the error as-is if it is already a TextGenerationError", () => {
     const existing = new TextGenerationError({
-      operation: "generatePrContent",
+      operation: "generateThreadTitle",
       detail: "Already wrapped",
     });
 
-    const result = normalizeCliError("claude", "generatePrContent", existing, "fallback");
+    const result = normalizeCliError("claude", "generateThreadTitle", existing, "fallback");
 
     expect(result).toBe(existing);
   });
 
   it("wraps unknown non-Error values with the fallback message", () => {
-    const result = normalizeCliError("codex", "generateCommitMessage", "string error", "fallback");
+    const result = normalizeCliError("codex", "generateThreadTitle", "string error", "fallback");
 
     expect(result).toBeInstanceOf(TextGenerationError);
     expect(result.detail).toBe("fallback");

@@ -44,9 +44,15 @@ describe("createBuildConfig", () => {
       vi.stubEnv("PIEDPIPER_DESKTOP_UPDATE_REPOSITORY", repository);
       vi.stubEnv("GITHUB_REPOSITORY", "");
     };
-    const publishFor = async (mockUpdates: boolean) => {
+    const publishFor = async (
+      mockUpdates: boolean,
+      {
+        platform = "mac",
+        signed = true,
+      }: { platform?: "mac" | "linux" | "win"; signed?: boolean } = {},
+    ) => {
       const config = await Effect.runPromise(
-        createBuildConfig("mac", "dir", "Pied Piper", false, mockUpdates, "4100").pipe(
+        createBuildConfig(platform, "dir", "Pied Piper", signed, mockUpdates, "4100").pipe(
           Effect.provide(NodeServices.layer),
         ),
       );
@@ -70,6 +76,23 @@ describe("createBuildConfig", () => {
         { provider: "github", owner: "piedpiper", repo: "app", releaseType: "release" },
       ]);
     });
+
+    it("leaves the GitHub feed out of unsigned mac builds", async () => {
+      stubRepository("piedpiper/app");
+
+      expect(await publishFor(false, { signed: false })).toBeNull();
+    });
+
+    it.each(["linux", "win"] as const)(
+      "keeps the GitHub feed in unsigned %s builds",
+      async (platform) => {
+        stubRepository("piedpiper/app");
+
+        expect(await publishFor(false, { platform, signed: false })).toEqual([
+          { provider: "github", owner: "piedpiper", repo: "app", releaseType: "release" },
+        ]);
+      },
+    );
 
     it("uses the mock feed for mock update builds", async () => {
       stubRepository("");

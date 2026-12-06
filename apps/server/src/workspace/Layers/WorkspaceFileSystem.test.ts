@@ -339,7 +339,6 @@ it.layer(TestLayer)("WorkspaceFileSystemLive", (it) => {
       () =>
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
           const cwd = yield* makeTempDir;
           const outsideDir = yield* makeTempDir;
           const racingFileSystem: FileSystem.FileSystem = {

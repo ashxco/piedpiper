@@ -286,6 +286,15 @@ function withFakeCodexEnv<A, E, R>(
   );
 }
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 it.layer(CodexTextGenerationTestLayer)("CodexTextGenerationLive", (it) => {
   it.effect(
     "forwards codex fast mode and non-default reasoning effort into codex exec config",
@@ -874,14 +883,6 @@ it.layer(CodexTextGenerationTestLayer)("CodexTextGenerationLive", (it) => {
       const markerDir = yield* fs.makeTempDirectoryScoped({ prefix: "piedpiper-codex-hang-" });
       const marker = path.join(markerDir, "pid");
       const realSleep = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 25)));
-      const isAlive = (pid: number) => {
-        try {
-          process.kill(pid, 0);
-          return true;
-        } catch {
-          return false;
-        }
-      };
 
       yield* withFakeCodexEnv(
         { output: "", hangMarker: marker },

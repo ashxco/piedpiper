@@ -779,7 +779,7 @@ describe("startSession", () => {
     manager.on("event", (event) => {
       events.push({ method: event.method, kind: event.kind });
     });
-    let finishVersionCheck: () => void = () => {};
+    let finishVersionCheck: (() => void) | undefined;
     const versionCheck = vi
       .spyOn(protocolHelpers, "assertSupportedCodexCliVersion")
       .mockImplementation(
@@ -803,7 +803,7 @@ describe("startSession", () => {
         await vi.waitFor(() => expect(versionCheck).toHaveBeenCalled());
         versionCheck.mockClear();
         stop();
-        finishVersionCheck();
+        finishVersionCheck?.();
 
         await expect(start).rejects.toThrow("Codex session was stopped before it became ready.");
       }

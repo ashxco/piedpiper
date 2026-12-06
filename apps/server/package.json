@@ -1,6 +1,7 @@
 {
   "name": "piedpiper",
   "version": "0.0.15",
+  "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",

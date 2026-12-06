@@ -848,6 +848,23 @@ describe("formatMessageMeta", () => {
   });
 });
 
+const derive = (overrides: Record<string, unknown> = {}) => ({
+  id: "work-1",
+  createdAt: "2026-03-17T19:12:28.000Z",
+  label: "Edit file",
+  tone: "tool" as const,
+  changedFiles: ["src/a.ts", "src/b.ts"],
+  toolBriefInput: { file_path: "src/a.ts" },
+  staticPreview: {
+    toolName: "Edit",
+    fieldName: "new_string",
+    filePath: "src/a.ts",
+    text: "next",
+    updatedAt: 1,
+  },
+  ...overrides,
+});
+
 describe("areTimelineRowsEquivalent", () => {
   const message = {
     id: MessageId.makeUnsafe("message-1"),
@@ -937,22 +954,6 @@ describe("areTimelineRowsEquivalent", () => {
 
   it("treats re-derived work entries with the same fields as equivalent", () => {
     const { areTimelineRowsEquivalent, areWorkEntriesEquivalent } = timelineModule;
-    const derive = (overrides: Record<string, unknown> = {}) => ({
-      id: "work-1",
-      createdAt: "2026-03-17T19:12:28.000Z",
-      label: "Edit file",
-      tone: "tool" as const,
-      changedFiles: ["src/a.ts", "src/b.ts"],
-      toolBriefInput: { file_path: "src/a.ts" },
-      staticPreview: {
-        toolName: "Edit",
-        fieldName: "new_string",
-        filePath: "src/a.ts",
-        text: "next",
-        updatedAt: 1,
-      },
-      ...overrides,
-    });
     const row = {
       kind: "work" as const,
       id: "row-work",

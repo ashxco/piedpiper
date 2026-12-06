@@ -45,6 +45,29 @@ if (process.platform === "darwin") {
   window.addEventListener("resize", syncWindowControls);
 }
 
+// Menu actions that arrive before the app subscribes (a fresh window still booting) wait here,
+// and are replayed to the first subscriber, so a menu click that opened the window is not lost.
+const MAX_PENDING_MENU_ACTIONS = 8;
+const pendingMenuActions: string[] = [];
+const menuActionListeners = new Set<(action: string) => void>();
+
+function flushPendingMenuActions(): void {
+  if (menuActionListeners.size === 0) return;
+  for (const action of pendingMenuActions.splice(0)) {
+    for (const listener of menuActionListeners) listener(action);
+  }
+}
+
+ipcRenderer.on(MENU_ACTION_CHANNEL, (_event, action: unknown) => {
+  if (typeof action !== "string") return;
+  if (menuActionListeners.size === 0) {
+    pendingMenuActions.push(action);
+    if (pendingMenuActions.length > MAX_PENDING_MENU_ACTIONS) pendingMenuActions.shift();
+    return;
+  }
+  for (const listener of menuActionListeners) listener(action);
+});
+
 type QuitShortcutHint =
   | { readonly state: "down"; readonly mode: Exclude<QuitConfirmationMode, "direct"> }
   | { readonly state: "up" };
@@ -106,14 +129,12 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   showContextMenu: (items, position) => ipcRenderer.invoke(CONTEXT_MENU_CHANNEL, items, position),
   openExternal: (url: string) => ipcRenderer.invoke(OPEN_EXTERNAL_CHANNEL, url),
   onMenuAction: (listener) => {
-    const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
-      if (typeof action !== "string") return;
-      listener(action);
-    };
-
-    ipcRenderer.on(MENU_ACTION_CHANNEL, wrappedListener);
+    menuActionListeners.add(listener);
+    // After the subscribing effect finishes, and to whichever listeners are still attached then
+    // (a React strict-mode remount unsubscribes the first one).
+    if (pendingMenuActions.length > 0) queueMicrotask(flushPendingMenuActions);
     return () => {
-      ipcRenderer.removeListener(MENU_ACTION_CHANNEL, wrappedListener);
+      menuActionListeners.delete(listener);
     };
   },
   getUpdateState: () => ipcRenderer.invoke(UPDATE_GET_STATE_CHANNEL),

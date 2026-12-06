@@ -28,7 +28,7 @@ const AGENT = { cols: 5, rows: 2, w: 288, h: 400, figure: 384, pad: 8 };
 const PERSON = { cols: 5, w: 224, h: 304, figure: 288, pad: 8 };
 const QUALITY = 78;
 
-const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const median = (values) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
 
 /** Scales a row to `height` by its median figure, but never draws its tallest past `figure`. */
 const fitScale = (pieces, height, figure) =>
@@ -161,7 +161,7 @@ const ids = fs
   .filter(
     (entry) => fs.statSync(path.join(workDir, entry)).isDirectory() && (!only || entry === only),
   )
-  .sort();
+  .toSorted();
 let packed = 0;
 const problems = [];
 const fiveRows = [];

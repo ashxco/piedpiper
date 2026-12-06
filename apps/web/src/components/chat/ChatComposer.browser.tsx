@@ -146,7 +146,7 @@ function composerProps(overrides: Partial<ChatComposerProps> = {}): ChatComposer
     activeProposedPlan: null,
     runtimeMode: "full-access",
     interactionMode: "default",
-    toggleInteractionMode: () => {},
+    onInteractionModeChange: () => {},
     handleRuntimeModeChange: () => {},
     togglePlanSidebar: () => {},
     planSidebarOpen: false,
@@ -261,7 +261,7 @@ describe("ChatComposer", () => {
     });
     try {
       await vi.waitFor(() => expect(buttonLabels()).toContain("Implement"));
-      expect(editorPlaceholder()).toContain("leave this blank to implement it");
+      expect(editorPlaceholder()).toContain("leave blank to implement");
     } finally {
       await mounted.cleanup();
     }
@@ -445,4 +445,77 @@ it("keeps the editor and actions reachable in a 400 by 360 window", async () => 
     useComposerDraftStore.getState().setPrompt(THREAD_ID, "");
     await page.viewport(DEFAULT_TEST_VIEWPORT.width, DEFAULT_TEST_VIEWPORT.height);
   }
+});
+
+const workingPill = () => document.querySelector('[data-chat-working-pill="true"]');
+
+const placeholderElement = (text: string) =>
+  Array.from(document.querySelectorAll<HTMLElement>("div")).find(
+    (element) => element.textContent === text && element.children.length === 0,
+  );
+
+describe("ChatComposer placeholder and working pill", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("asks anything on a new thread and for follow-ups once it has started", async () => {
+    const fresh = await mountComposer(900, { phase: "disconnected", lockedProvider: null });
+    try {
+      expect(editorPlaceholder()).toBe("Ask anything");
+    } finally {
+      await fresh.cleanup();
+    }
+    const started = await mountComposer(900, {
+      phase: "disconnected",
+      lockedProvider: "claudeAgent",
+    });
+    try {
+      expect(editorPlaceholder()).toBe("Ask for follow-up changes");
+    } finally {
+      await started.cleanup();
+    }
+  });
+
+  it("keeps the longest placeholder to one line on a phone", async () => {
+    await page.viewport(375, 800);
+    const mounted = await mountComposer(351, {
+      showPlanFollowUpPrompt: true,
+      activeProposedPlan: PROPOSED_PLAN,
+    });
+    try {
+      const text = editorPlaceholder()!;
+      await vi.waitFor(() => expect(placeholderElement(text)).toBeDefined());
+      const element = placeholderElement(text)!;
+      const style = getComputedStyle(element);
+      expect(style.whiteSpace).toBe("nowrap");
+      expect(style.textOverflow).toBe("ellipsis");
+      expect(element.getBoundingClientRect().height).toBeLessThan(
+        parseFloat(style.lineHeight) * 1.5,
+      );
+    } finally {
+      await mounted.cleanup();
+      await page.viewport(DEFAULT_TEST_VIEWPORT.width, DEFAULT_TEST_VIEWPORT.height);
+    }
+  });
+
+  it("unmounts the working pill once it has collapsed, and hides it from assistive tech", async () => {
+    const host = document.createElement("div");
+    host.style.width = "900px";
+    document.body.append(host);
+    const working = composerProps({ phase: "running", isWorking: true, workingLabel: "Thinking" });
+    const screen = await render(<ChatComposer {...working} />, { container: host });
+    try {
+      await vi.waitFor(() => expect(workingPill()).not.toBeNull());
+      expect(workingPill()!.closest("[aria-hidden]")).toBeNull();
+
+      await screen.rerender(<ChatComposer {...working} phase="ready" isWorking={false} />);
+      // Still there while it collapses, but already out of the accessibility tree.
+      expect(workingPill()?.closest('[aria-hidden="true"]')).not.toBeNull();
+      await vi.waitFor(() => expect(workingPill()).toBeNull());
+    } finally {
+      await screen.unmount();
+      host.remove();
+    }
+  });
 });

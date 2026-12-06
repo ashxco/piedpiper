@@ -649,13 +649,14 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 
-  it.effect("loads a config holding the retired diff panel commands without issues", () =>
+  it.effect("loads a config holding retired commands without issues", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { keybindingsConfigPath } = yield* ServerConfig;
       const retired = [
         { key: "mod+d", command: "diff.toggle", when: "!terminalFocus" },
         { key: "mod+w", command: "diff.close", when: "!terminalFocus" },
+        { key: "mod+o", command: "editor.openFavorite" },
       ];
       yield* fs.writeFileString(
         keybindingsConfigPath,
@@ -668,7 +669,11 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       const configState = yield* keybindings.loadConfigState;
       assert.deepEqual(configState.issues, []);
       assert.isFalse(
-        configState.keybindings.some((entry) => String(entry.command).startsWith("diff.")),
+        configState.keybindings.some(
+          (entry) =>
+            String(entry.command).startsWith("diff.") ||
+            String(entry.command) === "editor.openFavorite",
+        ),
       );
       const persisted: ReadonlyArray<{ key: string; command: string }> = JSON.parse(
         yield* fs.readFileString(keybindingsConfigPath),
@@ -677,7 +682,11 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         persisted.some((rule) => rule.key === "mod+alt+j" && rule.command === "terminal.toggle"),
       );
       assert.isTrue(persisted.some((rule) => rule.command === "commandPalette.toggle"));
-      assert.isFalse(persisted.some((rule) => rule.command.startsWith("diff.")));
+      assert.isFalse(
+        persisted.some(
+          (rule) => rule.command.startsWith("diff.") || rule.command === "editor.openFavorite",
+        ),
+      );
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 

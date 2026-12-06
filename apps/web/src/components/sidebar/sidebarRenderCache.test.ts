@@ -34,6 +34,18 @@ function makeInputs(
   };
 }
 
+function computeIdsStatusAndCount(inputs: RenderedProjectInputs<FakeProject, FakeThread>) {
+  return {
+    ids: inputs.threads.map((thread) => thread.id),
+    status: { label: "Working" },
+    count: inputs.isThreadListExpanded ? 2 : 1,
+  };
+}
+
+function computeIds(inputs: RenderedProjectInputs<FakeProject, FakeThread>) {
+  return { ids: inputs.threads.map((thread) => thread.id) };
+}
+
 describe("RenderedProjectCache", () => {
   it("returns the cached result while every input is reference-equal", () => {
     const cache = new RenderedProjectCache<FakeProject, FakeThread, { ids: ThreadId[] }>();
@@ -113,18 +125,13 @@ describe("RenderedProjectCache", () => {
       FakeThread,
       { ids: ThreadId[]; status: { label: string }; count: number }
     >();
-    const compute = (inputs: RenderedProjectInputs<FakeProject, FakeThread>) => ({
-      ids: inputs.threads.map((thread) => thread.id),
-      status: { label: "Working" },
-      count: inputs.isThreadListExpanded ? 2 : 1,
-    });
     const project = { id: projectId };
 
-    const first = cache.resolve(projectId, makeInputs({ project }), compute);
+    const first = cache.resolve(projectId, makeInputs({ project }), computeIdsStatusAndCount);
     const second = cache.resolve(
       projectId,
       makeInputs({ project, isThreadListExpanded: true }),
-      compute,
+      computeIdsStatusAndCount,
     );
 
     expect(second).not.toBe(first);
@@ -135,16 +142,13 @@ describe("RenderedProjectCache", () => {
 
   it("returns new arrays when their elements change", () => {
     const cache = new RenderedProjectCache<FakeProject, FakeThread, { ids: ThreadId[] }>();
-    const compute = (inputs: RenderedProjectInputs<FakeProject, FakeThread>) => ({
-      ids: inputs.threads.map((thread) => thread.id),
-    });
     const project = { id: projectId };
 
-    const first = cache.resolve(projectId, makeInputs({ project }), compute);
+    const first = cache.resolve(projectId, makeInputs({ project }), computeIds);
     const second = cache.resolve(
       projectId,
       makeInputs({ project, threads: [threadB, threadA], lastVisitedAts: [undefined, undefined] }),
-      compute,
+      computeIds,
     );
 
     expect(second).not.toBe(first);

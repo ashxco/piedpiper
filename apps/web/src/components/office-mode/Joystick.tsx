@@ -3,32 +3,39 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const JOYSTICK_RADIUS = 28;
 const KNOB_RADIUS = 14;
-const MAX_PAN_SPEED = 12;
+/** Pan speed at full tilt, in CSS pixels per second, so it is the same at any frame rate. */
+const MAX_PAN_SPEED = 720;
 
 /**
  * Floating circular joystick that pans the office.
  *
  * The user drags the inner knob away from center; the displacement is
- * mapped to a continuous pan velocity (px/frame) applied via rAF.
- * Releasing the knob snaps it back and stops the pan.
+ * mapped to a continuous pan velocity (px/second) applied via rAF while dragging.
+ * Releasing the knob snaps it back and stops the pan. It is for touch and mouse;
+ * the office canvas pans with the arrow keys, so it is hidden from assistive tech.
  */
 export function Joystick({ onPan }: { onPan: (dx: number, dy: number) => void }) {
   const baseRef = useRef<HTMLDivElement>(null);
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
-  const rafRef = useRef(0);
   const velocityRef = useRef({ dx: 0, dy: 0 });
 
-  // Animation loop — runs while knob is displaced
+  // The pan loop runs only while the knob is held.
   useEffect(() => {
-    const tick = () => {
+    if (!dragging) return;
+    let handle = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      // Capped, so a stalled tab does not jump the camera when it resumes.
+      const seconds = Math.min(0.1, Math.max(0, (now - last) / 1000));
+      last = now;
       const { dx, dy } = velocityRef.current;
-      if (dx !== 0 || dy !== 0) onPan(dx, dy);
-      rafRef.current = requestAnimationFrame(tick);
+      if (dx !== 0 || dy !== 0) onPan(dx * seconds, dy * seconds);
+      handle = requestAnimationFrame(tick);
     };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [onPan]);
+    handle = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(handle);
+  }, [dragging, onPan]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     const base = baseRef.current;
@@ -76,6 +83,7 @@ export function Joystick({ onPan }: { onPan: (dx: number, dy: number) => void })
   return (
     <div
       ref={baseRef}
+      aria-hidden="true"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}

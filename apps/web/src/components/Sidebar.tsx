@@ -173,11 +173,11 @@ type SidebarProjectSnapshot = Project & {
   expanded: boolean;
 };
 
-/** Keep the previous value when the new one is structurally equal so memo chains stay stable. */
 /** The top-level destinations (New Chat, Virtual Office, Settings): quiet until hovered or current. */
 const SIDEBAR_NAV_BUTTON_CLASS =
   "h-8 gap-2.5 rounded-[10px] pl-2.5 pr-3 py-0 text-foreground/60 transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground data-[active=true]:bg-foreground/[0.07] data-[active=true]:text-foreground";
 
+/** Keep the previous value when the new one is structurally equal so memo chains stay stable. */
 function useStableValue<T>(value: T, isEqual: (previous: T, next: T) => boolean): T {
   const [stable, setStable] = useState(value);
   if (stable !== value && !isEqual(stable, value)) {
@@ -1468,10 +1468,11 @@ export default function Sidebar() {
 
       <div className="shrink-0 px-1.5 pt-4">
         <div className="mb-1.5 flex items-center justify-between pl-2.5 pr-1.5">
-          <span className="text-[11px] font-semibold tracking-[0.08em] text-foreground/35 uppercase">
+          {/* Muted, but AA contrast (4.5:1) on the sidebar in both themes. */}
+          <span className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase dark:text-foreground/60">
             Projects
           </span>
-          <div className="flex items-center gap-0.5 opacity-70 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100">
+          <div className="flex items-center gap-0.5 transition-opacity duration-150 dark:opacity-70 dark:hover:opacity-100 dark:focus-within:opacity-100">
             <ProjectSortMenu
               projectSortOrder={appSettings.sidebarProjectSortOrder}
               threadSortOrder={appSettings.sidebarThreadSortOrder}

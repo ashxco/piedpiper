@@ -1078,9 +1078,11 @@ const makeCheckpointStore = Effect.gen(function* () {
                 { concurrency: "unbounded" },
               );
               const counts = new Map<string, number>();
-              for (const filePath of changed.flatMap((paths) => [...new Set(paths)])) {
-                if (filePath === "") continue;
-                counts.set(filePath, (counts.get(filePath) ?? 0) + 1);
+              for (const paths of changed) {
+                for (const filePath of new Set(paths)) {
+                  if (filePath === "") continue;
+                  counts.set(filePath, (counts.get(filePath) ?? 0) + 1);
+                }
               }
               return [...counts].flatMap(([filePath, count]) => (count > 1 ? [filePath] : []));
             }),

@@ -7,6 +7,23 @@
     "committedAt": "2026-12-06T08:31:21Z",
     "reviewedAt": "2026-12-06T08:58:06Z"
   },
+  "outOfScope": [
+    {
+      "area": "Git commit, push, pull and pull request creation (server GitManager/GitCore actions, contracts, web Git actions menu and dialogs)",
+      "since": "8983a93",
+      "reason": "Removed from Pied Piper. Agents do git work themselves. Mark upstream commits that only touch these flows not_applicable."
+    },
+    {
+      "area": "Commit message and pull request content generation (TextGeneration generateCommitMessage/generatePrContent, commit message style setting, commit repository instructions)",
+      "since": "8983a93",
+      "reason": "Removed along with the git actions. Mark upstream commits that only touch these not_applicable."
+    },
+    {
+      "area": "Chat header Git, Open and terminal buttons, the Open in editor picker and editor.openFavorite",
+      "since": "8983a93",
+      "reason": "Removed from the header. The terminal opens from the terminal.toggle shortcut, the command palette or the desktop View menu. Mark upstream commits that only touch these controls not_applicable."
+    }
+  ],
   "reviews": [
     {
       "fromExclusive": "46afd69a8b6dd4149747fd04d86576af009f7eec",
@@ -1575,7 +1592,8 @@
           "subject": "fix(git): push publishes a branch that tracks a local branch (#33581)",
           "status": "already_present",
           "reason": "Local GitCore.pushCurrentBranch already publishes a branch whose upstream remote is '.' to its push remote under its own name.",
-          "localFiles": ["apps/server/src/git/Layers/GitCore.ts"]
+          "localFiles": ["apps/server/src/git/Layers/GitCore.ts"],
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "c6969f8f73ff56932da847beec13767763605acb",
@@ -8722,7 +8740,8 @@
           "verification": {
             "status": "passed",
             "tests": ["apps/server/src/git/Layers/GitCore.test.ts"]
-          }
+          },
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "e3305931412d82f8cf09474b23c7e5409ee360b7",
@@ -15459,7 +15478,8 @@
           "verification": {
             "status": "passed",
             "tests": ["apps/web/src/components/GitActionsControl.browser.tsx"]
-          }
+          },
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "3b199e77fb42556852648b50b545eebaec8c9430",
@@ -20081,7 +20101,8 @@
           "sha": "1d028248683f90f405b2d8e7b71682e3b67317ed",
           "subject": "fix(server): a branch prefixed with another remote's name publishes under its full name (#40877)",
           "status": "already_present",
-          "reason": "Local pushCurrentBranch always pushes HEAD:refs/heads/<full local branch name> and never strips a remote-name prefix."
+          "reason": "Local pushCurrentBranch always pushes HEAD:refs/heads/<full local branch name> and never strips a remote-name prefix.",
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "f10e1eb3825a773cf702569d2258edfdbc8b77dc",
@@ -22282,7 +22303,8 @@
           "sha": "a5d86e6382bee1fbe82e0dac8c2a92f2a8adaa77",
           "subject": "fix(web): Push on the default branch no longer commits files changed while confirming (#41844)",
           "status": "already_present",
-          "reason": "Local resolveQuickAction (GitActionsControl.logic.ts) already returns action \"push\" for a clean tree that is ahead, on any branch; commit_push is only offered with working-tree changes."
+          "reason": "Local resolveQuickAction (GitActionsControl.logic.ts) already returns action \"push\" for a clean tree that is ahead, on any branch; commit_push is only offered with working-tree changes.",
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "061717307335d95b67a8fa677ee5c437a230839d",
@@ -26523,7 +26545,8 @@
           "verification": {
             "status": "passed",
             "tests": []
-          }
+          },
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "01848baf6c3c4a01870cb57bf0fb17dde3b34285",
@@ -36730,7 +36753,8 @@
           "sha": "96d2a89d0a5d9ff4c0b4fa7070b2a85c459bd790",
           "subject": "fix(web): the Uncommitted list updates after the Git menu commits (#46714)",
           "status": "already_present",
-          "reason": "Local Git actions call invalidateGitAfterMutation (lib/gitReactQuery.ts), which invalidates the diff preview queries for the cwd after a commit."
+          "reason": "Local Git actions call invalidateGitAfterMutation (lib/gitReactQuery.ts), which invalidates the diff preview queries for the cwd after a commit.",
+          "note": "Superseded: the git commit, push and pull request flows this disposition refers to were removed in 8983a93 (see outOfScope)."
         },
         {
           "sha": "8969d0bb21586ccbada5fbd4e206210da0003a39",

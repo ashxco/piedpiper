@@ -61,6 +61,9 @@ layer("NodeSqliteClient", (it) => {
 
 const largeText = "x".repeat(64 * 1024 + 1);
 
+// Copies a row into a plain object so rows from both drivers compare equal.
+const toPlainRow = (row: object) => Object.fromEntries(Object.entries(row));
+
 it.effect("keeps large text and blob parameters off cached statements", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -153,11 +156,9 @@ it.effect("leaves a named parameter behind a getter for the statement to read on
     const expected = database
       .prepare("SELECT length(?) AS size")
       .all(view as never)
-      .map((row) => ({ ...row }));
+      .map(toPlainRow);
     database.close();
-    const actual = (yield* sql`SELECT length(${view as never}) AS size`).map((row) => ({
-      ...row,
-    }));
+    const actual = (yield* sql`SELECT length(${view as never}) AS size`).map(toPlainRow);
     assert.deepEqual(actual, expected);
   }).pipe(Effect.provide(SqliteClient.layerMemory())),
 );

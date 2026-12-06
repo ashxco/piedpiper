@@ -38,9 +38,12 @@ export function twinkleAt(dot: TwinkleDot, t: number): number {
   return s * s * s * s * s * dot.damp;
 }
 
+/** How many distinct seeds keys spread over, so neighbouring marks rarely share one. */
+export const TWINKLE_SEED_COUNT = 1024;
+
 /** A seed from a key, so two marks side by side do not blink in step. */
 export function twinkleSeed(key: string): number {
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = (Math.imul(hash, 31) + key.charCodeAt(i)) | 0;
-  return (Math.abs(hash) % 7) + 1;
+  return ((hash >>> 0) % TWINKLE_SEED_COUNT) + 1;
 }

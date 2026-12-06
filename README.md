@@ -2,6 +2,8 @@
 
 Things might disappear or break. Nothing here is stable or supported.
 
+It's a fork of [T3 Code](https://github.com/pingdotgg/t3code), MIT licensed like the original.
+
 I'm not a developer. Every line of code I added was AI generated. I just pointed and directed. If this thing deletes your code, that's between you and the robots.
 
 ## Why I built it
@@ -21,6 +23,7 @@ I just ask Claude to run it and it works. I recommend you do the same. Here's wh
 > ### Prerequisites
 >
 > - [Bun](https://bun.sh)
+> - [Node.js](https://nodejs.org) 24 (builds, `bun run start` and the desktop packaging scripts run on Node)
 > - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (run `claude auth login` first)
 > - [Codex](https://github.com/openai/codex) is optional if you want to use it as a provider
 >

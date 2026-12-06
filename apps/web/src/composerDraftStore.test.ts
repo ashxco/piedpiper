@@ -106,6 +106,19 @@ function providerModelOptions(options: ProviderModelOptions): ProviderModelOptio
   return options;
 }
 
+const pasted = (id: string, fill: number) => {
+  const file = new File([new Uint8Array(3).fill(fill)], "image.png", { type: "image/png" });
+  return {
+    type: "image" as const,
+    id,
+    name: file.name,
+    mimeType: file.type,
+    sizeBytes: 3,
+    previewUrl: `blob:${id}`,
+    file,
+  };
+};
+
 describe("composerDraftStore addImages", () => {
   const threadId = ThreadId.makeUnsafe("thread-dedupe");
   let originalRevokeObjectUrl: typeof URL.revokeObjectURL;
@@ -174,18 +187,6 @@ describe("composerDraftStore addImages", () => {
   });
 
   it("keeps distinct images that share a name, type and size once their bytes are read", async () => {
-    const pasted = (id: string, fill: number) => {
-      const file = new File([new Uint8Array(3).fill(fill)], "image.png", { type: "image/png" });
-      return {
-        type: "image" as const,
-        id,
-        name: file.name,
-        mimeType: file.type,
-        sizeBytes: 3,
-        previewUrl: `blob:${id}`,
-        file,
-      };
-    };
     const red = pasted("img-red", 1);
     const blue = pasted("img-blue", 2);
     const redAgain = pasted("img-red-again", 1);

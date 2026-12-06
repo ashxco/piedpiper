@@ -327,15 +327,16 @@ describe("resolveTerminalSelectionActionPosition", () => {
   });
 });
 
+const modShortcut = (key: string, shiftKey = false) => ({
+  key,
+  metaKey: false,
+  ctrlKey: false,
+  shiftKey,
+  altKey: false,
+  modKey: true,
+});
+
 describe("handleTerminalCustomKeyEvent", () => {
-  const modShortcut = (key: string, shiftKey = false) => ({
-    key,
-    metaKey: false,
-    ctrlKey: false,
-    shiftKey,
-    altKey: false,
-    modKey: true,
-  });
   const keybindings: ResolvedKeybindingsConfig = [
     { command: "terminal.toggle", shortcut: modShortcut("j") },
     {

@@ -12,6 +12,15 @@ const REST = 0.4;
 const PEAK = 1;
 /** The moment the still mark shows under Reduce Motion. */
 const STILL_AT = 3;
+/** The row, link or button around a mark whose hover and focus states can recolour it. */
+const COLOUR_HOST_SELECTOR = "a, button, li, [role='button'], [role='option']";
+const COLOUR_HOST_EVENTS = [
+  "pointerenter",
+  "pointerleave",
+  "focusin",
+  "focusout",
+  "transitionend",
+] as const;
 
 // Every mark on screen shares one animation loop, which stops when the last one goes.
 const painters = new Set<(seconds: number) => void>();
@@ -31,6 +40,40 @@ function addPainter(paint: (seconds: number) => void): () => void {
   return () => {
     painters.delete(paint);
     if (painters.size === 0) cancelAnimationFrame(loopHandle);
+  };
+}
+
+// Every mark shares one watch on the theme (the root's class, style and colour scheme).
+const themeListeners = new Set<() => void>();
+let detachThemeWatch: (() => void) | null = null;
+
+function onThemeChange(listener: () => void): () => void {
+  themeListeners.add(listener);
+  if (themeListeners.size === 1) {
+    const notify = () => {
+      for (const notifyListener of themeListeners) notifyListener();
+    };
+    const observer = new MutationObserver(notify);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme"],
+    });
+    const scheme =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+    scheme?.addEventListener("change", notify);
+    detachThemeWatch = () => {
+      observer.disconnect();
+      scheme?.removeEventListener("change", notify);
+    };
+  }
+  return () => {
+    themeListeners.delete(listener);
+    if (themeListeners.size === 0) {
+      detachThemeWatch?.();
+      detachThemeWatch = null;
+    }
   };
 }
 
@@ -61,12 +104,17 @@ export const WorkingMark = memo(function WorkingMark({
     canvas.height = Math.round(size * scale);
     const dots = twinkleDots(GRID, GRID, twinkleSeed(seedKey));
     const cell = canvas.width / GRID;
-    const paint = (seconds: number) => {
+    // The colour follows the theme and hover states around the mark, so it is read
+    // again only when one of those changes, not on every frame.
+    let colour: string | null = null;
+    let seconds = reduceMotion ? STILL_AT : performance.now() / 1000;
+    const paint = (at: number) => {
+      seconds = at;
+      if (colour === null) colour = getComputedStyle(canvas).color;
       g.clearRect(0, 0, canvas.width, canvas.height);
-      // Read each frame: the colour follows the theme and hover states around the mark.
-      g.fillStyle = getComputedStyle(canvas).color;
+      g.fillStyle = colour;
       dots.forEach((dot, k) => {
-        const lit = twinkleAt(dot, seconds);
+        const lit = twinkleAt(dot, at);
         g.globalAlpha = REST + (PEAK - REST) * lit;
         // Dots are big for so small a grid, so the still cluster reads as a mark, not a speck.
         const radius = cell * (0.045 + 0.085 * lit) * 3;
@@ -81,12 +129,27 @@ export const WorkingMark = memo(function WorkingMark({
         g.fill();
       });
     };
-    if (reduceMotion) {
-      paint(STILL_AT);
-      return;
-    }
-    paint(performance.now() / 1000);
-    return addPainter(paint);
+    let repaintHandle = 0;
+    const invalidateColour = () => {
+      colour = null;
+      // The animated mark picks the new colour up on its next frame; the still one repaints.
+      if (!reduceMotion || repaintHandle !== 0) return;
+      repaintHandle = requestAnimationFrame(() => {
+        repaintHandle = 0;
+        paint(seconds);
+      });
+    };
+    const host = canvas.parentElement?.closest(COLOUR_HOST_SELECTOR) ?? canvas.parentElement;
+    for (const type of COLOUR_HOST_EVENTS) host?.addEventListener(type, invalidateColour);
+    const stopThemeWatch = onThemeChange(invalidateColour);
+    paint(seconds);
+    const stopPainting = reduceMotion ? null : addPainter(paint);
+    return () => {
+      stopPainting?.();
+      stopThemeWatch();
+      for (const type of COLOUR_HOST_EVENTS) host?.removeEventListener(type, invalidateColour);
+      cancelAnimationFrame(repaintHandle);
+    };
   }, [reduceMotion, seedKey, size]);
 
   return (

@@ -77,11 +77,11 @@ export function findPieces(img, join = 2) {
 
 /** Figures sorted into rows of the given sizes: top to bottom, then left to right. */
 export function intoRows(pieces, counts) {
-  const sorted = [...pieces].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
+  const sorted = pieces.toSorted((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
   const rows = [];
   let n = 0;
   for (const count of counts) {
-    rows.push(sorted.slice(n, n + count).sort((a, b) => a.x - b.x));
+    rows.push(sorted.slice(n, n + count).toSorted((a, b) => a.x - b.x));
     n += count;
   }
   return rows;

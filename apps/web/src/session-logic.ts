@@ -388,6 +388,7 @@ function parseUserInputQuestions(
     return null;
   }
   const parsed = questions
+    // oxlint-disable-next-line no-map-spread -- a handful of questions, parsed once per request
     .map<UserInputQuestion | null>((entry) => {
       if (!entry || typeof entry !== "object") return null;
       const question = entry as Record<string, unknown>;

@@ -58,7 +58,7 @@ export function normalizeShellCommand(
   // `shell -flag`; prefer the longest prefix that is an existing file.
   if (trimmed.startsWith("/") && /\s/.test(trimmed)) {
     const ends = [...trimmed.matchAll(/\s+/g)].map((match) => match.index);
-    for (const end of [trimmed.length, ...ends.reverse()]) {
+    for (const end of [trimmed.length, ...ends.toReversed()]) {
       const candidate = trimmed.slice(0, end);
       if (isFile(candidate)) return candidate;
     }

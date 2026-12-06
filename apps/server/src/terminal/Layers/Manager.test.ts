@@ -3263,15 +3263,16 @@ describe("makeDefaultProcessTableSource", () => {
   });
 });
 
+const processRunResult = (overrides: Partial<ProcessRunResult>): ProcessRunResult => ({
+  stdout: "1 0\n",
+  stderr: "",
+  code: 0,
+  signal: null,
+  timedOut: false,
+  ...overrides,
+});
+
 describe("runProcessTableCommand", () => {
-  const result = (overrides: Partial<ProcessRunResult>): ProcessRunResult => ({
-    stdout: "1 0\n",
-    stderr: "",
-    code: 0,
-    signal: null,
-    timedOut: false,
-    ...overrides,
-  });
   const runWith = (outcome: ProcessRunResult) =>
     Effect.runPromise(
       Effect.result(
@@ -3281,9 +3282,9 @@ describe("runProcessTableCommand", () => {
 
   vitestIt("treats a failed, timed-out or truncated listing as a failed tick", async () => {
     for (const outcome of [
-      result({ code: 1 }),
-      result({ code: null, timedOut: true }),
-      result({ stdoutTruncated: true }),
+      processRunResult({ code: 1 }),
+      processRunResult({ code: null, timedOut: true }),
+      processRunResult({ stdoutTruncated: true }),
     ]) {
       const listed = await runWith(outcome);
       expect(listed._tag, JSON.stringify(outcome)).toBe("Failure");
@@ -3302,7 +3303,7 @@ describe("runProcessTableCommand", () => {
   });
 
   vitestIt("returns stdout from a successful listing", async () => {
-    const listed = await runWith(result({ stdout: "10 1\n11 10\n" }));
+    const listed = await runWith(processRunResult({ stdout: "10 1\n11 10\n" }));
     expect(listed).toEqual(expect.objectContaining({ _tag: "Success", success: "10 1\n11 10\n" }));
   });
 });

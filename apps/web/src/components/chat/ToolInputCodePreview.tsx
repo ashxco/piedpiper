@@ -372,6 +372,7 @@ export const ToolInputCodePreview = memo(function ToolInputCodePreview(
           ) : isBashCommand ? (
             <div className="rounded-b-lg bg-gray-50 px-3 py-2 dark:bg-[#0d0d0d]">
               {additionLines.map((line, index) => (
+                // oxlint-disable-next-line react/no-array-index-key -- streamed lines only grow at the end
                 <div key={`cmd:${index}`} className="py-[1px]">
                   <span className="min-w-0 whitespace-pre-wrap wrap-break-word">
                     {line.length === 0 ? "\u00A0" : highlightBashLine(line)}

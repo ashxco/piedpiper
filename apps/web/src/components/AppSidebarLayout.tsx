@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
 import { ThreadId } from "@piedpiper/contracts";
 import {
   MACOS_TRAFFIC_LIGHTS_INSET,
@@ -15,7 +15,7 @@ import { shortcutLabelForCommand } from "../keybindings";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { moveWorkspaceFocus, startWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { useServerKeybindings } from "../rpc/serverState";
-import { useTerminalStateStore } from "../terminalStateStore";
+import { toggleThreadTerminalOpen, useTerminalStateStore } from "../terminalStateStore";
 import {
   resolveAppShellShortcut,
   resolveThreadSidebarMinimumWidth,
@@ -25,6 +25,7 @@ import ThreadSidebar from "./Sidebar";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
 import { isSettingsPathname } from "./sidebar/settingsRoute";
 import { Sidebar, SidebarProvider, SidebarRail, useSidebar } from "./ui/sidebar";
+import { toastManager } from "./ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
 const THREAD_SIDEBAR_WIDTH_STORAGE_KEY = "chat_thread_sidebar_width";
@@ -126,24 +127,38 @@ export function AppShellShortcuts() {
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const router = useRouter();
+  const routeThreadId = useParams({
+    strict: false,
+    select: (params) => (params.threadId ? ThreadId.makeUnsafe(params.threadId) : null),
+  });
 
-  useEffect(() => {
-    const onMenuAction = window.desktopBridge?.onMenuAction;
-    if (typeof onMenuAction !== "function") {
-      return;
-    }
-
-    const unsubscribe = onMenuAction((action) => {
-      if (action !== "open-settings") return;
+  // The desktop menu's actions, handled here because this layout is mounted on every route.
+  const onMenuAction = useEffectEvent((action: string) => {
+    if (action === "open-settings") {
       // Repeated Cmd+, presses must not stack duplicate settings history entries.
       if (isSettingsPathname(router.state.location.pathname)) return;
       void navigate({ to: "/settings" });
-    });
+      return;
+    }
+    if (action === "toggle-terminal") {
+      if (routeThreadId) {
+        toggleThreadTerminalOpen(routeThreadId);
+        return;
+      }
+      toastManager.add({
+        type: "info",
+        title: "Open a thread to use the terminal",
+        description: "The terminal runs in the thread's project folder.",
+      });
+    }
+  });
 
-    return () => {
-      unsubscribe?.();
-    };
-  }, [navigate, router]);
+  useEffect(() => {
+    const subscribe = window.desktopBridge?.onMenuAction;
+    if (typeof subscribe !== "function") return;
+    // One listener for every menu action: the desktop bridge replays actions sent before it.
+    return subscribe((action) => onMenuAction(action));
+  }, []);
 
   const isOnSettings = useLocation({ select: (location) => isSettingsPathname(location.pathname) });
   const { resolvedTheme } = useTheme();

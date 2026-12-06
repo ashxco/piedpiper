@@ -462,7 +462,6 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
   );
 });
 
-/** Keeps a label measurable while an icon replaces it; leaves its button's flex flow. */
 /** Lets the composer open the menu from a keyboard shortcut; local state is used when omitted. */
 export interface TraitsPickerOpenControl {
   open?: boolean | undefined;

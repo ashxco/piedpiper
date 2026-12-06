@@ -134,6 +134,10 @@ function readStreamingMeta(): HTMLSpanElement {
   return span;
 }
 
+const readMetaText = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-message-id="assistant-1"] p')).at(-1)
+    ?.textContent;
+
 describe("MessagesTimeline live message meta", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -171,10 +175,6 @@ describe("MessagesTimeline live message meta", () => {
           onCommit={onCommit}
         />,
       );
-      const readMetaText = () =>
-        Array.from(document.querySelectorAll<HTMLElement>('[data-message-id="assistant-1"] p')).at(
-          -1,
-        )?.textContent;
       const frozenText = readMetaText();
       expect(frozenText).toMatch(/ • 5(\.0)?s$/);
       expect(vi.getTimerCount()).toBe(0);

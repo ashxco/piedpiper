@@ -1,6 +1,7 @@
 import type {
   KeybindingCommand,
   ProjectId,
+  ProjectScript,
   ResolvedKeybindingsConfig,
   ThreadId,
 } from "@piedpiper/contracts";
@@ -9,6 +10,7 @@ import type { ReactNode } from "react";
 
 import { resolveShortcutCommand, type ShortcutEventLike } from "../keybindings";
 import { selectableProjects } from "../lib/projectArchive";
+import { commandForProjectScriptSafe } from "../projectScripts";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import type { Project, SidebarThreadSummary } from "../types";
 import { KEYBINDING_CAPTURE_SELECTOR } from "./AppSidebarLayout.logic";
@@ -193,6 +195,27 @@ export function buildProjectItems(input: {
     icon: input.icon(project.cwd),
     run: () => input.runProject(project.id),
   }));
+}
+
+/** "Run script: <name>" for each of the open thread's project scripts, with its shortcut. */
+export function buildProjectScriptItems(input: {
+  scripts: ReadonlyArray<Pick<ProjectScript, "id" | "name" | "command">>;
+  icon: ReactNode;
+  runScript: (scriptId: string) => Promise<void>;
+}): CommandPaletteActionItem[] {
+  return input.scripts.map((script) => {
+    const shortcutCommand = commandForProjectScriptSafe(script.id);
+    return {
+      kind: "action",
+      value: `action:run-script:${script.id}`,
+      searchTerms: [`Run script: ${script.name}`, script.command, "project script", "action"],
+      title: `Run script: ${script.name}`,
+      description: script.command,
+      icon: input.icon,
+      ...(shortcutCommand ? { shortcutCommand } : {}),
+      run: () => input.runScript(script.id),
+    };
+  });
 }
 
 /** What one open offers: never an archived project, and threads only where the sidebar lists them. */

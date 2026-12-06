@@ -1595,7 +1595,7 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
   }
 
   stopAll(): void {
-    for (const threadId of [...this.pendingStarts.keys()]) {
+    for (const threadId of this.pendingStarts.keys()) {
       this.cancelPendingStart(threadId);
     }
     for (const threadId of this.sessions.keys()) {

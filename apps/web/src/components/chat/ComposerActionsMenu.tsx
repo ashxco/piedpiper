@@ -16,6 +16,7 @@ import {
 } from "../ui/menu";
 
 const isRuntimeMode = Schema.is(RuntimeMode);
+const isInteractionMode = Schema.is(ProviderInteractionMode);
 
 /**
  * The composer's "+" menu: attaching files, stashed prompts, and the settings a message is sent
@@ -32,7 +33,7 @@ export const ComposerActionsMenu = memo(function ComposerActionsMenu(props: {
   planSidebarOpen: boolean;
   runtimeMode: RuntimeMode;
   traitsMenuContent?: ReactNode;
-  onToggleInteractionMode: () => void;
+  onInteractionModeChange: (mode: ProviderInteractionMode) => void;
   onTogglePlanSidebar: () => void;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
   shortcutLabel?: string | null | undefined;
@@ -76,8 +77,8 @@ export const ComposerActionsMenu = memo(function ComposerActionsMenu(props: {
           <MenuRadioGroup
             value={props.interactionMode}
             onValueChange={(value) => {
-              if (!value || value === props.interactionMode) return;
-              props.onToggleInteractionMode();
+              if (!isInteractionMode(value) || value === props.interactionMode) return;
+              props.onInteractionModeChange(value);
             }}
           >
             <MenuRadioItem value="default">Agent</MenuRadioItem>

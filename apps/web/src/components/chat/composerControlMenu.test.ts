@@ -3,57 +3,43 @@ import { describe, expect, it } from "vitest";
 import {
   type ChatComposerOpenMenu,
   createComposerMenuOpenChangeHandlers,
-  resolveComposerActionsShortcutLabel,
+  areComposerControlsShown,
   resolveComposerControlMenu,
 } from "./composerControlMenu";
 
-const base = { controlsShown: true, hasTraitsMenu: true };
-
 describe("resolveComposerControlMenu", () => {
   it("opens the model picker for the model control", () => {
-    expect(resolveComposerControlMenu({ ...base, control: "model" })).toBe("model");
+    expect(resolveComposerControlMenu({ control: "model", controlsShown: true })).toBe("model");
   });
 
-  it("opens the + menu for effort and access", () => {
-    expect(resolveComposerControlMenu({ ...base, control: "effort" })).toBe("actions");
-    expect(resolveComposerControlMenu({ ...base, control: "mode" })).toBe("actions");
+  it("opens the + menu for the effort control, with or without effort levels", () => {
+    expect(resolveComposerControlMenu({ control: "effort", controlsShown: true })).toBe("actions");
   });
 
-  it("opens nothing when the control is not shown", () => {
-    expect(
-      resolveComposerControlMenu({ ...base, control: "effort", hasTraitsMenu: false }),
-    ).toBeNull();
-    expect(
-      resolveComposerControlMenu({ ...base, control: "model", controlsShown: false }),
-    ).toBeNull();
-    expect(
-      resolveComposerControlMenu({ ...base, control: "mode", controlsShown: false }),
-    ).toBeNull();
-  });
-
-  it("still opens access when the model has no effort levels", () => {
-    expect(resolveComposerControlMenu({ ...base, control: "mode", hasTraitsMenu: false })).toBe(
-      "actions",
-    );
+  it("opens nothing when the controls are hidden", () => {
+    expect(resolveComposerControlMenu({ control: "model", controlsShown: false })).toBeNull();
+    expect(resolveComposerControlMenu({ control: "effort", controlsShown: false })).toBeNull();
   });
 });
 
-describe("resolveComposerActionsShortcutLabel", () => {
-  const labels = { effortShortcutLabel: "⇧⌘E", modeShortcutLabel: "⇧⌘A" };
+describe("areComposerControlsShown", () => {
+  const idle = {
+    hasPendingApproval: false,
+    hasPendingUserInput: false,
+    missingCwd: null,
+    projectId: "project-1",
+  };
 
-  it("prefers the effort shortcut when the model has effort levels", () => {
-    expect(resolveComposerActionsShortcutLabel({ ...labels, hasTraitsMenu: true })).toBe("⇧⌘E");
+  it("shows the controls when nothing is pending", () => {
+    expect(areComposerControlsShown(idle)).toBe(true);
+    // A missing folder only hides them once a project is known.
+    expect(areComposerControlsShown({ ...idle, missingCwd: "/gone", projectId: null })).toBe(true);
   });
 
-  it("falls back to the access shortcut", () => {
-    expect(resolveComposerActionsShortcutLabel({ ...labels, hasTraitsMenu: false })).toBe("⇧⌘A");
-    expect(
-      resolveComposerActionsShortcutLabel({
-        ...labels,
-        effortShortcutLabel: null,
-        hasTraitsMenu: true,
-      }),
-    ).toBe("⇧⌘A");
+  it("hides the controls while an approval or question is pending, or the folder is missing", () => {
+    expect(areComposerControlsShown({ ...idle, hasPendingApproval: true })).toBe(false);
+    expect(areComposerControlsShown({ ...idle, hasPendingUserInput: true })).toBe(false);
+    expect(areComposerControlsShown({ ...idle, missingCwd: "/gone" })).toBe(false);
   });
 });
 

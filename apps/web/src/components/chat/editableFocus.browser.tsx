@@ -24,6 +24,12 @@ it("recognizes descendants of editable elements and focused shadow inputs", () =
   expect(isEditableFocused(document.body)).toBe(false);
 });
 
+const mouseUp = (target: Element, button: number) => {
+  const event = new MouseEvent("mouseup", { button, bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
 it("cancels a middle-click mouseup outside editables so Linux does not paste PRIMARY", () => {
   const column = document.createElement("div");
   column.addEventListener("mouseup", preventMiddleClickPasteOutsideEditable);
@@ -37,11 +43,6 @@ it("cancels a middle-click mouseup outside editables so Linux does not paste PRI
   column.append(empty, editor, terminal);
   document.body.append(column);
   elements.push(column);
-  const mouseUp = (target: Element, button: number) => {
-    const event = new MouseEvent("mouseup", { button, bubbles: true, cancelable: true });
-    target.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
   expect(mouseUp(empty, 1)).toBe(true);
   expect(mouseUp(editor, 1)).toBe(false);
   expect(mouseUp(terminalScreen, 1)).toBe(false);

@@ -33,7 +33,7 @@ export interface OfficeSeat {
 
 /**
  * The 12 agent characters, each named after a significant machine, computer or AI.
- * When one is reused, a numeral is appended (Apollo II).
+ * When one is used more than once, a numeral is appended (Apollo II).
  */
 const AGENT_CHARACTERS: ReadonlyArray<{ file: string; name: string }> = [
   { file: "agent-architect", name: "Apollo" },
@@ -65,23 +65,44 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
   return copy;
 }
 
-/** Deals agent characters in shuffled rounds of 12, numbering repeats. */
-class AgentDealer {
-  private dealt = 0;
-  private readonly timesUsed = new Map<string, number>();
+/** FNV-1a: a well-spread hash, so short ids still pick characters evenly. */
+function fnv1a(value: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
 
-  next(): { file: string; name: string } {
-    const round = Math.floor(this.dealt / AGENT_CHARACTERS.length);
-    const agent = seededShuffle(AGENT_CHARACTERS, 42 + round * 7919)[
-      this.dealt % AGENT_CHARACTERS.length
-    ]!;
-    this.dealt += 1;
-    const count = (this.timesUsed.get(agent.name) ?? 0) + 1;
-    this.timesUsed.set(agent.name, count);
-    return {
-      file: agent.file,
-      name: count === 1 ? agent.name : `${agent.name} ${ROMAN[count - 1] ?? count}`,
-    };
+/**
+ * The character for a seat comes from its own id alone, so creating or archiving a
+ * thread anywhere else never changes who sits at this desk.
+ */
+export function agentCharacterFor(seatId: string): { file: string; name: string } {
+  return AGENT_CHARACTERS[fnv1a(seatId) % AGENT_CHARACTERS.length]!;
+}
+
+/**
+ * Names every seat, numbering characters that appear more than once (Apollo, Apollo II)
+ * in the order the threads were created. A new thread is the newest, so it takes the
+ * next numeral and never renames anyone already there. Empty projects' placeholders are
+ * numbered after every thread, so one coming or going never renames a thread's agent.
+ */
+function nameAgents(seats: OfficeSeat[], appearedAt: ReadonlyMap<string, string>): void {
+  const order = seats.toSorted((a, b) => {
+    if (a.isPlaceholder !== b.isPlaceholder) return a.isPlaceholder ? 1 : -1;
+    const aTime = appearedAt.get(a.id) ?? "";
+    const bTime = appearedAt.get(b.id) ?? "";
+    return aTime !== bTime ? aTime.localeCompare(bTime) : a.id.localeCompare(b.id);
+  });
+  const timesUsed = new Map<string, number>();
+  for (const seat of order) {
+    const base = agentCharacterFor(seat.id);
+    const count = (timesUsed.get(base.name) ?? 0) + 1;
+    timesUsed.set(base.name, count);
+    seat.agentCharacter = base.file;
+    seat.agentName = count === 1 ? base.name : `${base.name} ${ROMAN[count - 1] ?? count}`;
   }
 }
 
@@ -93,8 +114,8 @@ export function assignOfficeSeats(
   projectThreads: ReadonlyArray<OfficeProjectThreads>,
   threadLastVisitedAtById: Readonly<Record<string, string | undefined>>,
 ): OfficeSeat[] {
-  const dealer = new AgentDealer();
   const seats: OfficeSeat[] = [];
+  const appearedAt = new Map<string, string>();
   let clusterCursor = 0;
   const projects = projectThreads.toSorted((a, b) => a.project.id.localeCompare(b.project.id));
   for (const { project, threads } of projects) {
@@ -104,9 +125,10 @@ export function assignOfficeSeats(
       return aTime !== bTime ? aTime.localeCompare(bTime) : a.id.localeCompare(b.id);
     });
     if (ordered.length === 0) {
-      const agent = dealer.next();
+      const id = `empty-${project.id}`;
+      appearedAt.set(id, project.createdAt ?? "");
       seats.push({
-        id: `empty-${project.id}`,
+        id,
         title: project.name,
         isPlaceholder: true,
         statusLabel: null,
@@ -115,8 +137,8 @@ export function assignOfficeSeats(
         seatIdx: 0,
         clusterInTile: clusterCursor % CLUSTERS_PER_TILE,
         projectName: project.name,
-        agentCharacter: agent.file,
-        agentName: agent.name,
+        agentCharacter: "",
+        agentName: "",
       });
     }
     ordered.forEach((thread, seatInProject) => {
@@ -124,7 +146,7 @@ export function assignOfficeSeats(
       const status = resolveThreadStatusPill({
         thread: { ...thread, lastVisitedAt: threadLastVisitedAtById[thread.id] },
       });
-      const agent = dealer.next();
+      appearedAt.set(thread.id, thread.createdAt ?? "");
       seats.push({
         id: thread.id,
         title: thread.title || "Untitled",
@@ -135,12 +157,13 @@ export function assignOfficeSeats(
         seatIdx: seatInProject % SEATS_PER_CLUSTER,
         clusterInTile: globalCluster % CLUSTERS_PER_TILE,
         projectName: project.name,
-        agentCharacter: agent.file,
-        agentName: agent.name,
+        agentCharacter: "",
+        agentName: "",
       });
     });
     clusterCursor += Math.max(1, Math.ceil(threads.length / SEATS_PER_CLUSTER));
   }
+  nameAgents(seats, appearedAt);
   return seats;
 }
 
@@ -230,6 +253,30 @@ export function castOfficeNpcs(
     }
   }
   return npcs;
+}
+
+const KNOWN_NPC_CHARACTERS = new Set<string>(TIERED_CAST);
+
+/**
+ * The NPC swaps saved in local storage, keeping only entries that name a character the
+ * office can draw. Anything malformed reads as no swaps rather than breaking the office.
+ */
+export function parseNpcSwaps(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+  const swaps: Record<string, string> = {};
+  for (const [npcId, characterFile] of Object.entries(parsed)) {
+    if (typeof characterFile === "string" && KNOWN_NPC_CHARACTERS.has(characterFile)) {
+      swaps[npcId] = characterFile;
+    }
+  }
+  return swaps;
 }
 
 /** The still picture of a character, for the quote card and the swap picker. */

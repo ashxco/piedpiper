@@ -53,14 +53,15 @@ describe("githubHeadingSlugs", () => {
   });
 });
 
-describe("findMarkdownFragmentTarget", () => {
-  const element = (id: string, textContent = "") =>
-    ({ id, textContent, querySelector: () => null }) as unknown as Element;
-  const root = (headings: Element[], withIds: Element[] = []) =>
-    ({
-      querySelectorAll: (selector: string) => (selector === "[id]" ? withIds : headings),
-    }) as unknown as Element;
+const element = (id: string, textContent = "") =>
+  ({ id, textContent, querySelector: () => null }) as unknown as Element;
 
+const root = (headings: Element[], withIds: Element[] = []) =>
+  ({
+    querySelectorAll: (selector: string) => (selector === "[id]" ? withIds : headings),
+  }) as unknown as Element;
+
+describe("findMarkdownFragmentTarget", () => {
   it("follows a link to a heading whose own slug starts with user-content-", () => {
     const notes = element("", "Notes");
     const userContentNotes = element("", "User content notes");

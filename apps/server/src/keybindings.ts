@@ -66,7 +66,11 @@ export {
  * Commands earlier releases shipped (and wrote into keybindings.json as defaults) that no longer
  * exist. Their rules are dropped without an issue, and leave the file with its next write.
  */
-const RETIRED_KEYBINDING_COMMANDS: ReadonlySet<string> = new Set(["diff.toggle", "diff.close"]);
+const RETIRED_KEYBINDING_COMMANDS: ReadonlySet<string> = new Set([
+  "diff.toggle",
+  "diff.close",
+  "editor.openFavorite",
+]);
 
 function isRetiredKeybindingEntry(entry: unknown): boolean {
   return (

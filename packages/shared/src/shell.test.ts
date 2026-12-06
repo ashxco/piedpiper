@@ -471,6 +471,8 @@ const filesIn =
   (filePath: string) =>
     files.includes(filePath);
 
+const alwaysFile = () => true;
+
 describe("resolveGitExecutable", () => {
   it("replaces the macOS xcrun shim with the git xcrun finds", () => {
     const locateXcodeGit = vi.fn(() => "/Library/Developer/CommandLineTools/usr/bin/git");
@@ -571,11 +573,10 @@ describe("resolveGitExecutable", () => {
   });
 
   it("leaves other launchers and shims untouched", () => {
-    const isFile = () => true;
-    expect(preferGitForWindowsBinary("C:\\Git\\cmd\\gitk.exe", {}, isFile)).toBe(
+    expect(preferGitForWindowsBinary("C:\\Git\\cmd\\gitk.exe", {}, alwaysFile)).toBe(
       "C:\\Git\\cmd\\gitk.exe",
     );
-    expect(preferGitForWindowsBinary("C:\\Users\\me\\scoop\\shims\\git.exe", {}, isFile)).toBe(
+    expect(preferGitForWindowsBinary("C:\\Users\\me\\scoop\\shims\\git.exe", {}, alwaysFile)).toBe(
       "C:\\Users\\me\\scoop\\shims\\git.exe",
     );
   });

@@ -71,7 +71,6 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "chat.find",
   ...COMPOSER_CONTROL_KEYBINDING_COMMANDS,
   ...COMPOSER_SEND_KEYBINDING_COMMANDS,
-  "editor.openFavorite",
   "thread.stop",
   "thread.undo",
   "thread.copyReference",

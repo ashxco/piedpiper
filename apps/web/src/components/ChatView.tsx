@@ -129,6 +129,8 @@ import { NewThreadLanding } from "./chat/NewThreadLanding";
 import { deriveThreadActivityStatus } from "./chat/threadActivityAnnouncement";
 import { useThreadActivityAnnouncer } from "./chat/useThreadActivityAnnouncer";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
+import { areComposerControlsShown } from "./chat/composerControlMenu";
+import { onProjectScriptRunRequest } from "../lib/projectScriptRunRequests";
 import { ChatPlanPanel, type ChatPlanPanelHandle } from "./chat/ChatPlanPanel";
 import { ChatTerminalSection } from "./chat/ChatTerminalSection";
 import { ChevronDownIcon, PaperclipIcon } from "lucide-react";
@@ -1842,14 +1844,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
     if (!activeThreadId) return;
     setTerminalOpen(!terminalState.terminalOpen);
   });
-  // The desktop app's View menu is the terminal's visible entry point; the shortcut still works.
-  useEffect(() => {
-    const onMenuAction = window.desktopBridge?.onMenuAction;
-    if (typeof onMenuAction !== "function") return;
-    return onMenuAction((action) => {
-      if (action === "toggle-terminal") toggleTerminalVisibility();
-    });
-  }, [toggleTerminalVisibility]);
   const splitTerminal = useCallback(() => {
     if (!activeThreadId || hasReachedSplitLimit) return;
     storeSplitTerminal(activeThreadId, allocateThreadTerminalId(activeThreadId));
@@ -2042,6 +2036,18 @@ export default function ChatView({ threadId }: ChatViewProps) {
       terminalState.runningTerminalIds,
       terminalState.terminalIds,
     ],
+  );
+  // The command palette's "Run script" entries for this thread's project.
+  useEffect(
+    () =>
+      onProjectScriptRunRequest((request) => {
+        if (request.threadId !== activeThreadId || !activeProject) return false;
+        const script = activeProject.scripts.find((entry) => entry.id === request.scriptId);
+        if (!script) return false;
+        void runProjectScript(script);
+        return true;
+      }),
+    [activeProject, activeThreadId, runProjectScript],
   );
   // Chat code blocks run as one-off scripts, so they never become the remembered script.
   const runShellCommand = useStableCallback((command: string) => {
@@ -4726,7 +4732,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
         !shortcutContext.terminalFocus &&
         !isConnecting &&
         !isExpandedImageOpen() &&
-        pendingUserInputs.length === 0 &&
+        activePendingUserInput === null &&
         activePendingApproval === null &&
         composerEditorRef.current !== null &&
         shouldTypeToFocusComposer({
@@ -4877,12 +4883,14 @@ export default function ChatView({ threadId }: ChatViewProps) {
         }
 
         if (command === "composer.mode") {
-          // Same conditions as ChatComposer's footerControlsShown: no mode change while hidden.
-          const footerControlsHidden =
-            activePendingApproval !== null ||
-            pendingUserInputs.length > 0 ||
-            Boolean(missingCwd && activeProject?.id);
-          if (footerControlsHidden) return;
+          // Access lives in the "+" menu: no access change while ChatComposer hides it.
+          const composerControlsShown = areComposerControlsShown({
+            hasPendingApproval: activePendingApproval !== null,
+            hasPendingUserInput: activePendingUserInput !== null,
+            missingCwd,
+            projectId: activeProject?.id,
+          });
+          if (!composerControlsShown) return;
           event.preventDefault();
           if (event.repeat) return;
           event.stopPropagation();
@@ -4910,7 +4918,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
     applyPromptReplacement,
     isConnecting,
     missingCwd,
-    pendingUserInputs.length,
+    activePendingUserInput,
     terminalState.terminalOpen,
     terminalState.activeTerminalId,
     activeThreadId,
@@ -5555,7 +5563,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
                   activeProposedPlan={activeProposedPlan}
                   runtimeMode={runtimeMode}
                   interactionMode={interactionMode}
-                  toggleInteractionMode={toggleInteractionMode}
+                  onInteractionModeChange={handleInteractionModeChange}
                   handleRuntimeModeChange={handleRuntimeModeChange}
                   togglePlanSidebar={togglePlanSidebar}
                   planSidebarOpen={planSidebarOpen}

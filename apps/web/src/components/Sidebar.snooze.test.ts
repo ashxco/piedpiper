@@ -160,6 +160,8 @@ describe("native snooze menu items", () => {
   });
 });
 
+const at = (iso: string) => Date.parse(iso);
+
 describe("snooze labels", () => {
   const now = localDate(2026, 4, 8, 10);
   const nowMs = now.getTime();
@@ -176,7 +178,6 @@ describe("snooze labels", () => {
 
   it("reads a one-hour snooze as 1h on minute and live clocks", () => {
     const wake = "2026-04-10T13:00:30.000Z";
-    const at = (iso: string) => Date.parse(iso);
     expect(snoozeWakeLabel(wake, at("2026-04-10T12:00:00.000Z"))).toBe("1h");
     expect(snoozeWakeLabel(wake, at("2026-04-10T12:00:40.000Z"))).toBe("1h");
     expect(snoozeWakeLabel(wake, at("2026-04-10T12:00:20.000Z"))).toBe("1h");

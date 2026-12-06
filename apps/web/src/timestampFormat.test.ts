@@ -321,31 +321,33 @@ describe("local day boundaries", () => {
   });
 });
 
-describe("timestamps after the system time zone changes", () => {
-  // Node re-resolves the default zone when TZ is assigned, like a renderer after the OS zone changes.
-  function useTimeZone(timeZone: string): Disposable {
-    const previous = process.env.TZ;
-    process.env.TZ = timeZone;
-    return {
-      [Symbol.dispose]: () => {
-        if (previous === undefined) delete process.env.TZ;
-        else process.env.TZ = previous;
-      },
-    };
-  }
-  // Built fresh with an explicit zone, so expectations follow the host locale but not a stale zone.
-  const timeIn = (iso: string, timeZone: string) =>
-    new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-      timeZone,
-    }).format(new Date(iso));
-  const dayIn = (iso: string, timeZone: string) =>
-    new Intl.DateTimeFormat(undefined, { month: "numeric", day: "numeric", timeZone }).format(
-      new Date(iso),
-    );
+// Node re-resolves the default zone when TZ is assigned, like a renderer after the OS zone changes.
+function useTimeZone(timeZone: string): Disposable {
+  const previous = process.env.TZ;
+  process.env.TZ = timeZone;
+  return {
+    [Symbol.dispose]: () => {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    },
+  };
+}
 
+// Built fresh with an explicit zone, so expectations follow the host locale but not a stale zone.
+const timeIn = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone,
+  }).format(new Date(iso));
+
+const dayIn = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat(undefined, { month: "numeric", day: "numeric", timeZone }).format(
+    new Date(iso),
+  );
+
+describe("timestamps after the system time zone changes", () => {
   it("renders message times and dates in the new zone", () => {
     const sameDay = "2026-11-07T04:45:43.877Z";
     const earlierInWeek = "2026-11-04T20:00:00.000Z";

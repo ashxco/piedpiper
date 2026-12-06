@@ -72,6 +72,7 @@ import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { ShimmerText } from "./ShimmerText";
 import { WORKING_MESSAGES } from "../office-mode/workingMessages";
 import { WorkingMark } from "../WorkingMark";
+import { useCollapsePresence } from "../../hooks/useCollapsePresence";
 import { MissingCwdBanner } from "./MissingCwdBanner";
 import { ComposerPromptEditor } from "../ComposerPromptEditor";
 import {
@@ -103,9 +104,10 @@ import {
   type ChatComposerControl,
   type ChatComposerOpenMenu,
   createComposerMenuOpenChangeHandlers,
+  areComposerControlsShown,
   resolveComposerControlMenu,
-  resolveComposerActionsShortcutLabel,
 } from "./composerControlMenu";
+import { resolveComposerPlaceholder } from "./composerPlaceholder";
 import {
   formatComposerMultiModelNotice,
   isSameComposerModel,
@@ -122,6 +124,9 @@ import {
   readComposerThreadPrompt,
   useComposerThreadPrompt,
 } from "../../hooks/useComposerDraftSlices";
+
+/** Matches the pill's `duration-200` collapse, with a little slack. */
+const WORKING_PILL_COLLAPSE_MS = 250;
 
 const loadComposerCommandMenu = () => import("./ComposerCommandMenu");
 const ComposerCommandMenu = lazy(() =>
@@ -312,7 +317,7 @@ export interface ChatComposerProps {
   // Mode controls
   runtimeMode: RuntimeMode;
   interactionMode: ProviderInteractionMode;
-  toggleInteractionMode: () => void;
+  onInteractionModeChange: (mode: ProviderInteractionMode) => void;
   handleRuntimeModeChange: (mode: RuntimeMode) => void;
   togglePlanSidebar: () => void;
   planSidebarOpen: boolean;
@@ -418,7 +423,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeProposedPlan,
     runtimeMode,
     interactionMode,
-    toggleInteractionMode,
+    onInteractionModeChange,
     handleRuntimeModeChange,
     togglePlanSidebar,
     planSidebarOpen,
@@ -514,7 +519,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const keybindings = useServerKeybindings();
   const modelShortcutLabel = shortcutLabelForCommand(keybindings, "modelPicker.toggle");
   const effortShortcutLabel = shortcutLabelForCommand(keybindings, "composer.effort");
-  const modeShortcutLabel = shortcutLabelForCommand(keybindings, "composer.mode");
   const attachInputRef = useRef<HTMLInputElement>(null);
   const [openMenu, setOpenMenu] = useState<ChatComposerOpenMenu | null>(null);
   // Stable per-menu handlers keep the memoized menus from re-rendering per keystroke.
@@ -713,8 +717,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   }, [threadId, composerFooterHasWideActions, scheduleStickToBottom]);
 
   // The "+" menu and model picker are hidden while an approval or a question is pending.
-  const composerControlsShown =
-    !activePendingApproval && !activePendingUserInput && !(missingCwd && projectId);
+  const composerControlsShown = areComposerControlsShown({
+    hasPendingApproval: activePendingApproval !== null,
+    hasPendingUserInput: activePendingUserInput !== null,
+    missingCwd,
+    projectId,
+  });
   useImperativeHandle(ref, () => ({
     openStash: () => {
       // Stashed prompts live in the "+" menu.
@@ -743,11 +751,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         setOpenMenu(null);
         return true;
       }
-      const menu = resolveComposerControlMenu({
-        control,
-        controlsShown: composerControlsShown,
-        hasTraitsMenu: providerTraitsMenuContent != null,
-      });
+      const menu = resolveComposerControlMenu({ control, controlsShown: composerControlsShown });
       if (menu === null) return false;
       setOpenMenu(menu);
       return true;
@@ -760,6 +764,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     dragDepthRef.current = 0;
     setIsDragOverComposer(false);
   }, [threadId]);
+
+  // The pill stays mounted only while working and while it collapses, so an idle
+  // composer runs no mark or shimmer animation and keeps no stale label.
+  const workingPillMounted = useCollapsePresence(isWorking, WORKING_PILL_COLLAPSE_MS);
 
   // ---------- Render ----------
   if (missingCwd && projectId) {
@@ -792,23 +800,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           <div
             className="grid transition-[grid-template-rows] duration-200 ease-out"
             style={{ gridTemplateRows: isWorking ? "1fr" : "0fr" }}
+            aria-hidden={isWorking ? undefined : true}
+            inert={!isWorking}
           >
             <div className="flex min-h-0 justify-center overflow-hidden">
-              <div
-                data-chat-working-pill="true"
-                className="mb-2 flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full bg-secondary px-3.5 text-foreground shadow-sm ring-1 ring-foreground/[0.06]"
-              >
-                <WorkingMark seedKey={threadId} />
-                <ShimmerText className="min-w-0 truncate text-[12.5px] font-medium">
-                  <WorkingStatusLabel
-                    active={phase === "running"}
-                    workingLabel={workingLabel}
-                    activeWorkStartedAt={activeWorkStartedAt}
-                    activeContextWindow={activeContextWindow}
-                    isSendQueued={isSendQueued}
-                  />
-                </ShimmerText>
-              </div>
+              {workingPillMounted ? (
+                <div
+                  data-chat-working-pill="true"
+                  className="mb-2 flex h-8 max-w-full min-w-0 items-center gap-2 rounded-full bg-secondary px-3.5 text-foreground shadow-sm ring-1 ring-foreground/[0.06]"
+                >
+                  <WorkingMark seedKey={threadId} />
+                  <ShimmerText className="min-w-0 truncate text-[12.5px] font-medium">
+                    <WorkingStatusLabel
+                      active={phase === "running"}
+                      workingLabel={workingLabel}
+                      activeWorkStartedAt={activeWorkStartedAt}
+                      activeContextWindow={activeContextWindow}
+                      isSendQueued={isSendQueued}
+                    />
+                  </ShimmerText>
+                </div>
+              ) : null}
             </div>
           </div>
           <div
@@ -934,14 +946,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       planSidebarOpen={planSidebarOpen}
                       runtimeMode={runtimeMode}
                       traitsMenuContent={providerTraitsMenuContent}
-                      onToggleInteractionMode={toggleInteractionMode}
+                      onInteractionModeChange={onInteractionModeChange}
                       onTogglePlanSidebar={togglePlanSidebar}
                       onRuntimeModeChange={handleRuntimeModeChange}
-                      shortcutLabel={resolveComposerActionsShortcutLabel({
-                        hasTraitsMenu: providerTraitsMenuContent != null,
-                        effortShortcutLabel,
-                        modeShortcutLabel,
-                      })}
+                      shortcutLabel={effortShortcutLabel}
                       {...menuOpenProps("actions")}
                     />
                   ) : null}
@@ -990,15 +998,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onCommandKeyDown={onComposerCommandKey}
                         {...(onComposerPageScroll ? { onPageScroll: onComposerPageScroll } : {})}
                         onPaste={onComposerPaste}
-                        placeholder={
-                          isComposerApprovalState
-                            ? "Send a message to decline and redirect the agent"
-                            : showPlanFollowUpPrompt && activeProposedPlan
-                              ? "Add feedback to refine the plan, or leave this blank to implement it"
-                              : phase === "disconnected"
-                                ? "Ask for follow-up changes or attach images"
-                                : "Ask anything, @tag files/folders, or use / to show available commands"
-                        }
+                        placeholder={resolveComposerPlaceholder({
+                          awaitingApproval: isComposerApprovalState,
+                          planFollowUp: showPlanFollowUpPrompt && activeProposedPlan !== null,
+                          threadStarted: lockedProvider !== null,
+                        })}
                         disabled={isConnecting}
                         className="min-h-[1.4rem] [@media(max-height:34rem)]:min-h-[1.4rem]"
                       />

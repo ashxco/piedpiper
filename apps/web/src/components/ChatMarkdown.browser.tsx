@@ -513,7 +513,7 @@ describe("ChatMarkdown tables and copying", () => {
       try {
         const container = screen.container as HTMLElement;
         const start = [...container.querySelectorAll("li")]
-          .flatMap((item) => [...item.childNodes])
+          .flatMap((item) => Array.from(item.childNodes))
           .find((node) => node.nodeType === Node.TEXT_NODE && node.textContent === from)!;
         const after = [...container.querySelectorAll("p")].at(-1)!.firstChild!;
         const range = document.createRange();

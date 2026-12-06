@@ -10,6 +10,7 @@ import {
   FolderIcon,
   FolderPlusIcon,
   MessageSquareIcon,
+  PlayIcon,
   RotateCcwIcon,
   SettingsIcon,
   SquarePenIcon,
@@ -24,14 +25,20 @@ import { useAddProjectFromPath } from "../hooks/useAddProjectFromPath";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useSettings } from "../hooks/useSettings";
 import { resolveNewThreadShortcutOptions } from "../lib/projectArchive";
+import { requestProjectScriptRun } from "../lib/projectScriptRunRequests";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isLinuxPlatform } from "../lib/utils";
 import { useServerKeybindings } from "../rpc/serverState";
 import { useStore } from "../store";
-import { selectThreadTerminalState, useTerminalStateStore } from "../terminalStateStore";
+import {
+  selectThreadTerminalState,
+  toggleThreadTerminalOpen,
+  useTerminalStateStore,
+} from "../terminalStateStore";
 import { restartThreadSession } from "../threadSessionRestart";
 import {
   buildProjectItems,
+  buildProjectScriptItems,
   buildThreadItems,
   canRestartThreadSession,
   filterProjectPickerGroups,
@@ -295,15 +302,22 @@ function CommandPaletteContents() {
             icon: <TerminalSquareIcon className={ITEM_ICON_CLASS} />,
             shortcutCommand: "terminal.toggle" as const,
             run: async () => {
-              const threadId = ThreadId.makeUnsafe(routeThreadId);
-              const { terminalStateByThreadId, setTerminalOpen } = useTerminalStateStore.getState();
-              setTerminalOpen(
-                threadId,
-                !selectThreadTerminalState(terminalStateByThreadId, threadId).terminalOpen,
-              );
+              toggleThreadTerminalOpen(ThreadId.makeUnsafe(routeThreadId));
             },
           },
         ]
+      : []),
+    // Project scripts have no button of their own; they run in the open thread's terminal.
+    ...(routeThreadId
+      ? buildProjectScriptItems({
+          scripts: projects.find((project) => project.id === contextProjectId)?.scripts ?? [],
+          icon: <PlayIcon className={ITEM_ICON_CLASS} />,
+          runScript: async (scriptId) => {
+            if (!requestProjectScriptRun({ threadId: routeThreadId, scriptId })) {
+              throw new Error("Open the thread to run its project scripts.");
+            }
+          },
+        })
       : []),
     ...(restartableThreadId
       ? [

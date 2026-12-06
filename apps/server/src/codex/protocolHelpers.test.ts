@@ -174,6 +174,10 @@ describe("shouldSuppressMemoryConsolidationMessage", () => {
   });
 });
 
+const fileSystemEntries = (...list: Array<Record<string, unknown>>) => ({
+  permissions: { fileSystem: { entries: list } },
+});
+
 describe("requestKindForMethod", () => {
   it("classifies permission requests by the access they ask for", () => {
     const method = "item/permissions/requestApproval";
@@ -183,13 +187,10 @@ describe("requestKindForMethod", () => {
     expect(requestKindForMethod(method, { permissions: { fileSystem: { read: ["/a"] } } })).toBe(
       "file-read",
     );
-    const entries = (...list: Array<Record<string, unknown>>) => ({
-      permissions: { fileSystem: { entries: list } },
-    });
     expect(
       requestKindForMethod(
         method,
-        entries(
+        fileSystemEntries(
           { access: "read", path: { type: "path", path: "/w/src" } },
           { access: "write", path: { type: "glob_pattern", pattern: "/w/out/**" } },
         ),
@@ -198,13 +199,16 @@ describe("requestKindForMethod", () => {
     expect(
       requestKindForMethod(
         method,
-        entries({ access: "read", path: { type: "glob_pattern", pattern: "/w/docs/**" } }),
+        fileSystemEntries({
+          access: "read",
+          path: { type: "glob_pattern", pattern: "/w/docs/**" },
+        }),
       ),
     ).toBe("file-read");
     // Classified by access even when the path cannot be described.
-    expect(requestKindForMethod(method, entries({ access: "write", path: { type: "x" } }))).toBe(
-      "file-change",
-    );
+    expect(
+      requestKindForMethod(method, fileSystemEntries({ access: "write", path: { type: "x" } })),
+    ).toBe("file-change");
     expect(requestKindForMethod(method, { permissions: { network: { enabled: true } } })).toBe(
       "command",
     );

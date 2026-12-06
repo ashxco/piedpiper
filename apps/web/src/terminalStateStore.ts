@@ -846,6 +846,15 @@ export const useTerminalStateStore = create<TerminalStateStoreState>()(
   ),
 );
 
+/** Opens a thread's terminal drawer if it is closed, and closes it if it is open. */
+export function toggleThreadTerminalOpen(threadId: ThreadId): void {
+  const { terminalStateByThreadId, setTerminalOpen } = useTerminalStateStore.getState();
+  setTerminalOpen(
+    threadId,
+    !selectThreadTerminalState(terminalStateByThreadId, threadId).terminalOpen,
+  );
+}
+
 /**
  * Handler for the terminal event stream's `subscribed` frames: the first only confirms the initial
  * connection, every later one means events may have been missed, so open viewports must resync.

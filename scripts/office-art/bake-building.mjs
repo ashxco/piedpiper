@@ -214,6 +214,9 @@ const SHEETS = {
     ],
   },
 };
+/** Vertical centre of a found piece rectangle `[x, y, w, h]`. */
+const level = (p) => p[1] + p[3] / 2;
+
 function findPieces(img, columns, rows, join = 2) {
   const counts = Array(rows).fill(columns),
     total = columns * rows;
@@ -265,12 +268,11 @@ function findPieces(img, columns, rows, join = 2) {
     }
     if (size > 40) found.push([x0 * S, y0 * S, (x1 - x0 + 1) * S, (y1 - y0 + 1) * S]);
   }
-  const level = (p) => p[1] + p[3] / 2;
-  found.sort((a, b) => level(a) - level(b));
+  const byLevel = found.toSorted((a, b) => level(a) - level(b));
   const ordered = [];
   let n = 0;
   for (const count of counts) {
-    ordered.push(...found.slice(n, n + count).sort((a, b) => a[0] - b[0]));
+    ordered.push(...byLevel.slice(n, n + count).toSorted((a, b) => a[0] - b[0]));
     n += count;
   }
   return { ordered, complete: found.length === total, found: found.length, total };

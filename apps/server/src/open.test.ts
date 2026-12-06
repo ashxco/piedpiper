@@ -31,6 +31,14 @@ import {
 // POSIX install tests rely on the executable bit, which Windows hosts ignore.
 const windowsHost = process.platform === "win32";
 
+// The child serializes the real key casing (`Path` on Windows), so compare case-insensitively.
+const pathOf = (env: NodeJS.ProcessEnv) =>
+  Object.entries(env).find(([key]) => key.toUpperCase() === "PATH")?.[1];
+
+const withLowercaseCommand = <T extends { readonly command: string }>(
+  found: T | null | undefined,
+) => found && { ...found, command: found.command.toLowerCase() };
+
 // Keeps launch expectations independent of the editors installed on the test host.
 const NO_INSTALLED_EDITORS = {
   env: { PATH: "" },
@@ -757,9 +765,6 @@ it.layer(NodeServices.layer)("launchDetached", (it) => {
       assert.equal(childEnv.PIEDPIPER_AUTH_TOKEN, undefined);
       assert.equal(childEnv.PIEDPIPER_PORT, undefined);
       assert.equal(childEnv.PIEDPIPER_OPEN_TEST_KEEP, undefined);
-      // The child serializes the real key casing (`Path` on Windows), so compare case-insensitively.
-      const pathOf = (env: NodeJS.ProcessEnv) =>
-        Object.entries(env).find(([key]) => key.toUpperCase() === "PATH")?.[1];
       assert.equal(pathOf(childEnv), pathOf(process.env));
     }),
   );
@@ -1463,14 +1468,12 @@ describe("editor install locations", () => {
       baseArgs: [],
     });
     // A case-insensitive host file system may answer for the `.CMD` spelling first.
-    const lowered = (found: Awaited<ReturnType<typeof resolve>>) =>
-      found && { ...found, command: found.command.toLowerCase() };
-    assert.deepEqual(lowered(await resolve("win32", `${home}/Kiro/bin`)), {
+    assert.deepEqual(withLowercaseCommand(await resolve("win32", `${home}/Kiro/bin`)), {
       command: win32.toLowerCase(),
       baseArgs: [],
     });
     assert.deepEqual(await resolve("linux", `${home}/r`), { command: router, baseArgs: ["ide"] });
-    assert.deepEqual(lowered(await resolve("win32", `${home}/r`)), {
+    assert.deepEqual(withLowercaseCommand(await resolve("win32", `${home}/r`)), {
       command: routerCmd.toLowerCase(),
       baseArgs: ["ide"],
     });

@@ -95,7 +95,6 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "composer.sendAndNewThread",
     when: "composerFocus && !draftThreadRoute",
   },
-  { key: "mod+o", command: "editor.openFavorite" },
   { key: "mod+.", command: "thread.stop", when: "!terminalFocus" },
   {
     key: "mod+z",

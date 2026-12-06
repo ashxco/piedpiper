@@ -80,6 +80,10 @@ export interface OfficeRendererCallbacks {
   onClickNpc: (npc: OfficeNpc) => void;
   onZoom: (zoom: number) => void;
   onOverscroll: (edges: EdgeOverscroll) => void;
+  /** The building, the view and the furniture have arrived and the office is drawn. */
+  onReady: () => void;
+  /** An agent picked from the keyboard, for announcing who it is. */
+  onSelectAgent: (agent: OfficeAgent) => void;
 }
 
 export const MIN_ZOOM = 1;
@@ -137,6 +141,21 @@ const IDLE_FRAME_MS = 1000 / 30 - 2;
 const INTERACTION_GRACE_MS = 400;
 /** Dragging this far past an edge before the glow starts, in CSS pixels. */
 const OVERSCROLL_DEAD_ZONE = 10;
+/** How far one arrow key press pans, in CSS pixels, and one +/- press zooms. */
+const KEY_PAN_STEP = 80;
+const KEY_ZOOM_STEP = 0.1;
+/** How many blurred outlines are kept; the least recently drawn goes first. */
+const SHADOW_CACHE_SIZE = 150;
+/** A picture that fails to load is tried again after 1s, 2s, 4s, then given up on. */
+const IMAGE_ATTEMPTS = 4;
+const IMAGE_RETRY_MS = 1000;
+
+/** A picture and where its download stands. */
+interface Picture {
+  img: HTMLImageElement;
+  state: "loading" | "loaded" | "failed";
+  attempts: number;
+}
 
 type Sprite = readonly [HTMLImageElement, Rect];
 
@@ -254,7 +273,8 @@ export class OfficeRenderer {
   private readonly resizeObserver: ResizeObserver;
   private readonly abort = new AbortController();
 
-  private readonly images = new Map<string, HTMLImageElement | null>();
+  private readonly images = new Map<string, Picture>();
+  private readonly retryTimers = new Set<ReturnType<typeof setTimeout>>();
   private readonly shadows = new Map<string, { soft: HTMLCanvasElement; grow: number }>();
   private readonly desks = new Map<number, DeskSpot[]>();
   private readonly huddles = new Map<GatherPlace, Huddle>();
@@ -281,8 +301,24 @@ export class OfficeRenderer {
   private chatterAt = 3;
   private frameHandle = 0;
   private ready = false;
+  /** Something changed since the last drawn frame, so the next one must be drawn. */
+  private dirty = true;
+  private lastDrawnHour = -1;
+  /** The time of day actually on screen: it only moves on once the new art has arrived. */
+  private shownLight: OfficeLight | null = null;
+  private dprQuery: MediaQueryList | null = null;
+  private keyboardAgentIndex = -1;
 
-  private drag: { x: number; y: number; moved: number; wantX: number; wantY: number } | null = null;
+  private drag: {
+    pointerId: number;
+    x: number;
+    y: number;
+    moved: number;
+    wantX: number;
+    wantY: number;
+    /** A second finger came down: this is a gesture, not a click. */
+    cancelled: boolean;
+  } | null = null;
   private overscroll = NO_OVERSCROLL;
   private hoverAgentId: string | null = null;
   private hoverDeskKey: string | null = null;
@@ -304,6 +340,7 @@ export class OfficeRenderer {
     canvas.addEventListener("pointercancel", this.onPointerUp, { signal });
     canvas.addEventListener("pointerleave", this.onPointerLeave, { signal });
     canvas.addEventListener("wheel", this.onWheel, { signal, passive: false });
+    canvas.addEventListener("keydown", this.onKeyDown, { signal });
 
     this.resizeObserver = new ResizeObserver(() => this.fit());
     this.resizeObserver.observe(canvas);
@@ -314,6 +351,9 @@ export class OfficeRenderer {
   destroy(): void {
     cancelAnimationFrame(this.frameHandle);
     this.resizeObserver.disconnect();
+    this.dprQuery?.removeEventListener("change", this.onDprChange);
+    for (const timer of this.retryTimers) clearTimeout(timer);
+    this.retryTimers.clear();
     this.abort.abort();
     if (this.hoverAgentId !== null) this.callbacks.onHoverAgent(null);
   }
@@ -326,9 +366,11 @@ export class OfficeRenderer {
     this.tiles = next;
     this.lanes = laneXs(next);
     this.clampView();
+    this.dirty = true;
   }
 
   setAgents(agents: readonly OfficeAgent[]): void {
+    this.dirty = true;
     const before = new Map(this.actors.map((actor) => [actor.data.id, actor]));
     this.actorBySeat = new Map();
     this.occupiedDesks = new Map();
@@ -378,6 +420,7 @@ export class OfficeRenderer {
   }
 
   setNpcs(npcs: readonly OfficeNpc[]): void {
+    this.dirty = true;
     // Someone already in the office keeps their place; only who they are may change.
     const before = new Map(this.npcs.map((npc) => [npc.data.id, npc]));
     this.npcs = npcs.map((data) => {
@@ -400,6 +443,7 @@ export class OfficeRenderer {
   /** null follows the real clock. */
   setHour(hour: number | null): void {
     this.chosenHour = hour;
+    this.dirty = true;
   }
 
   setZoom(zoom: number): void {
@@ -426,6 +470,7 @@ export class OfficeRenderer {
     this.width = rect.width;
     this.height = rect.height;
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.watchPixelRatio();
     const w = Math.round(this.width * this.dpr);
     const h = Math.round(this.height * this.dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -439,9 +484,25 @@ export class OfficeRenderer {
     }
     this.base = Math.max(this.height, MIN_OFFICE_HEIGHT) / TILE_H;
     this.clampView();
+    this.dirty = true;
   }
 
+  /**
+   * Re-measures when the pixel ratio changes, as it does when the window moves to
+   * another display or the page is zoomed, which does not always resize the canvas.
+   */
+  private watchPixelRatio(): void {
+    const ratio = window.devicePixelRatio || 1;
+    if (this.dprQuery?.media === `(resolution: ${ratio}dppx)`) return;
+    this.dprQuery?.removeEventListener("change", this.onDprChange);
+    this.dprQuery = window.matchMedia(`(resolution: ${ratio}dppx)`);
+    this.dprQuery.addEventListener("change", this.onDprChange);
+  }
+
+  private readonly onDprChange = (): void => this.fit();
+
   private clampView(): void {
+    this.dirty = true;
     const scale = this.base * this.view.zoom;
     const vw = this.width / scale;
     const vh = this.height / scale;
@@ -478,12 +539,21 @@ export class OfficeRenderer {
   // ---- Pointer ----
 
   private readonly onPointerDown = (event: PointerEvent): void => {
+    // Only the main button drags or clicks: a right or ctrl-click opens nothing.
+    if (event.pointerType === "mouse" && (event.button !== 0 || event.ctrlKey)) return;
+    if (this.drag) {
+      // A second finger turns this into a gesture: no click, and the drag carries on.
+      if (event.pointerId !== this.drag.pointerId) this.drag.cancelled = true;
+      return;
+    }
     this.drag = {
+      pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       moved: 0,
       wantX: this.view.x,
       wantY: this.view.y,
+      cancelled: false,
     };
     this.canvas.setPointerCapture(event.pointerId);
   };
@@ -494,6 +564,7 @@ export class OfficeRenderer {
       this.updateHover(event);
       return;
     }
+    if (event.pointerId !== drag.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -519,7 +590,11 @@ export class OfficeRenderer {
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
-    const wasClick = this.drag !== null && this.drag.moved <= 4 && event.type === "pointerup";
+    const drag = this.drag;
+    // Only the pointer that started the drag ends it.
+    if (drag && event.pointerId !== drag.pointerId) return;
+    const wasClick =
+      drag !== null && drag.moved <= 4 && !drag.cancelled && event.type === "pointerup";
     this.drag = null;
     this.reportOverscroll(NO_OVERSCROLL);
     if (wasClick) {
@@ -555,6 +630,49 @@ export class OfficeRenderer {
     this.panBy(event.deltaX + (fitsHeight ? event.deltaY : 0), fitsHeight ? 0 : event.deltaY);
   };
 
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const pan: Record<string, readonly [number, number]> = {
+      ArrowLeft: [-KEY_PAN_STEP, 0],
+      ArrowRight: [KEY_PAN_STEP, 0],
+      ArrowUp: [0, -KEY_PAN_STEP],
+      ArrowDown: [0, KEY_PAN_STEP],
+    };
+    const step = pan[event.key];
+    if (step) {
+      this.panBy(step[0], step[1]);
+    } else if (event.key === "+" || event.key === "=") {
+      this.zoomAt(this.width / 2, this.height / 2, this.view.zoom + KEY_ZOOM_STEP);
+    } else if (event.key === "-" || event.key === "_") {
+      this.zoomAt(this.width / 2, this.height / 2, this.view.zoom - KEY_ZOOM_STEP);
+    } else if (event.key === "]" || event.key === "[") {
+      this.selectAgent(event.key === "]" ? 1 : -1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      const actor = this.actors[this.keyboardAgentIndex];
+      if (!actor) return;
+      this.callbacks.onClickAgent(actor.data);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  };
+
+  /** Picks the next or previous agent from the keyboard, shows its name and brings it into view. */
+  private selectAgent(delta: number): void {
+    const count = this.actors.length;
+    if (count === 0) return;
+    const from = this.keyboardAgentIndex < count ? this.keyboardAgentIndex : -1;
+    this.keyboardAgentIndex = from < 0 && delta < 0 ? count - 1 : (from + delta + count) % count;
+    const actor = this.actors[this.keyboardAgentIndex]!;
+    this.setHover(actor.data.id, actor.state === "desk" ? actor.deskKey : null);
+    const scale = this.base * this.view.zoom;
+    this.lastInteractionAt = performance.now();
+    this.view.x = actor.px - this.width / scale / 2;
+    this.view.y = actor.py - AGENT_H / 2 - this.height / scale / 2;
+    this.clampView();
+    this.callbacks.onSelectAgent(actor.data);
+  }
+
   private reportOverscroll(edges: EdgeOverscroll): void {
     const now = this.overscroll;
     if (
@@ -579,8 +697,10 @@ export class OfficeRenderer {
   }
 
   private setHover(agentId: string | null, deskKey: string | null): void {
+    if (deskKey !== this.hoverDeskKey) this.dirty = true;
     this.hoverDeskKey = deskKey;
     if (agentId === this.hoverAgentId) return;
+    this.dirty = true;
     this.hoverAgentId = agentId;
     this.callbacks.onHoverAgent(this.actors.find((a) => a.data.id === agentId)?.data ?? null);
   }
@@ -631,21 +751,65 @@ export class OfficeRenderer {
 
   // ---- Pictures ----
 
-  /** A picture, once it has loaded. Asking for it starts the download. */
+  /**
+   * A picture, once it has loaded. Asking for it starts the download; one that fails is
+   * tried again a few times, further apart each time, before it is given up on.
+   */
   private image(url: string): HTMLImageElement | null {
     const known = this.images.get(url);
-    if (known !== undefined) return known?.complete && known.naturalWidth > 0 ? known : null;
-    const img = new Image();
-    img.decoding = "async";
-    img.addEventListener("error", () => this.images.set(url, null), { signal: this.abort.signal });
-    img.src = url;
-    this.images.set(url, img);
+    if (known) return known.state === "loaded" ? known.img : null;
+    this.load(url, 0);
     return null;
   }
 
-  /** Whether a picture has finished loading, or failed for good. */
+  private load(url: string, attempts: number): void {
+    const img = new Image();
+    img.decoding = "async";
+    const picture: Picture = { img, state: "loading", attempts };
+    const { signal } = this.abort;
+    img.addEventListener(
+      "load",
+      () => {
+        picture.state = "loaded";
+        this.dirty = true;
+      },
+      { signal },
+    );
+    img.addEventListener(
+      "error",
+      () => {
+        picture.state = "failed";
+        picture.attempts += 1;
+        if (picture.attempts >= IMAGE_ATTEMPTS) {
+          // Given up on: let the office draw without it.
+          this.dirty = true;
+          return;
+        }
+        const timer = setTimeout(
+          () => {
+            this.retryTimers.delete(timer);
+            this.load(url, picture.attempts);
+          },
+          IMAGE_RETRY_MS * 2 ** (picture.attempts - 1),
+        );
+        this.retryTimers.add(timer);
+      },
+      { signal },
+    );
+    img.src = url;
+    this.images.set(url, picture);
+  }
+
+  /** Whether a picture has finished loading, or failed for good after its retries. */
   private settled(url: string): boolean {
-    return this.image(url) !== null || this.images.get(url) === null;
+    if (this.image(url) !== null) return true;
+    const picture = this.images.get(url);
+    return picture?.state === "failed" && picture.attempts >= IMAGE_ATTEMPTS;
+  }
+
+  /** The building and the view outside for a time of day. */
+  private lookUrls(light: OfficeLight): string[] {
+    return [SHELL_URLS[light.from], SHELL_URLS[light.to], SKY_URLS[light.from], SKY_URLS[light.to]];
   }
 
   /**
@@ -654,17 +818,27 @@ export class OfficeRenderer {
    */
   private artReady(light: OfficeLight): boolean {
     if (this.ready) return true;
-    const urls = [
-      SHELL_URLS[light.from],
-      SHELL_URLS[light.to],
-      SKY_URLS[light.from],
-      SKY_URLS[light.to],
-      DESK_SHEET_URL,
-      ...KIT_SHEET_URLS,
-    ];
+    const urls = [...this.lookUrls(light), DESK_SHEET_URL, ...KIT_SHEET_URLS];
     // Ask for every one before answering, so they download together.
     this.ready = urls.map((url) => this.settled(url)).every(Boolean);
+    if (this.ready) {
+      this.shownLight = light;
+      this.callbacks.onReady();
+    }
     return this.ready;
+  }
+
+  /**
+   * The time of day to draw. A new one waits until its building and view have arrived,
+   * so switching never flashes another time's art in between.
+   */
+  private lightToShow(light: OfficeLight): OfficeLight {
+    const urls = this.lookUrls(light);
+    // Ask for every one, so they download together.
+    if (urls.map((url) => this.settled(url)).every(Boolean) || !this.shownLight) {
+      this.shownLight = light;
+    }
+    return this.shownLight;
   }
 
   private whole(url: string): Sprite | null {
@@ -717,7 +891,12 @@ export class OfficeRenderer {
   private shadowOf([img, rect]: Sprite): { soft: HTMLCanvasElement; grow: number } {
     const key = `${img.src}|${rect.join(",")}`;
     const cached = this.shadows.get(key);
-    if (cached) return cached;
+    if (cached) {
+      // Most recently used goes to the end, so the oldest is first to go.
+      this.shadows.delete(key);
+      this.shadows.set(key, cached);
+      return cached;
+    }
     const [sx, sy, sw, sh] = rect;
     const q = Math.min(1, 220 / Math.max(sw, sh));
     const pad = Math.ceil(SHADOW.blur * 3);
@@ -740,6 +919,10 @@ export class OfficeRenderer {
     blurInto(g, flat, pad, pad, SHADOW.blur);
     const made = { soft, grow: pad / q };
     this.shadows.set(key, made);
+    if (this.shadows.size > SHADOW_CACHE_SIZE) {
+      const oldest = this.shadows.keys().next().value;
+      if (oldest !== undefined) this.shadows.delete(oldest);
+    }
     return made;
   }
 
@@ -1128,17 +1311,30 @@ export class OfficeRenderer {
     const { ctx, og, view, clock } = this;
     const scale = this.base * view.zoom;
     const k = scale * this.dpr;
+    const left = view.x;
+    const right = view.x + this.width / scale;
+    const firstTile = Math.max(0, Math.floor(left / TILE_W));
+    const lastTile = Math.min(this.tiles - 1, Math.floor(right / TILE_W));
+    const hour = this.hourNow();
+    const wanted = lightAt(hour);
+    if (!this.artReady(wanted)) return;
+    const light = this.lightToShow(wanted);
+
+    this.moveActors(dt, left, right, firstTile, lastTile);
+    this.moveNpcs(dt, left, right);
+    this.chatter(left, right);
+
+    // A still scene is not drawn again until something changes.
+    if (hour !== this.lastDrawnHour) this.dirty = true;
+    if (!this.dirty && !interacting && !this.animates(left, right)) return;
+    this.dirty = false;
+    this.lastDrawnHour = hour;
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#1c1814";
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
     ctx.imageSmoothingQuality = "high";
-    const left = view.x;
-    const right = view.x + this.width / scale;
-    const firstTile = Math.max(0, Math.floor(left / TILE_W));
-    const lastTile = Math.min(this.tiles - 1, Math.floor(right / TILE_W));
-    const light = lightAt(this.hourNow());
-    if (!this.artReady(light)) return;
 
     this.drawSkyline(ctx, light, Math.max(0, left), Math.min(this.officeWidth, right));
     for (let tile = firstTile; tile <= lastTile; tile++) this.drawBuilding(ctx, tile, light);
@@ -1149,10 +1345,6 @@ export class OfficeRenderer {
     og.clearRect(0, 0, this.objectLayer.width, this.objectLayer.height);
     og.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
     og.imageSmoothingQuality = "high";
-
-    this.moveActors(dt, left, right, firstTile, lastTile);
-    this.moveNpcs(dt, left, right);
-    this.chatter(left, right);
 
     // Everything in view, sorted from the back of the room to the front. Rugs and
     // wall-hung pieces go down first, since nothing is ever behind them.
@@ -1392,6 +1584,18 @@ export class OfficeRenderer {
     this.drawGlows(ctx, light, things);
     this.drawLabels(ctx, inView, left, right);
   };
+
+  /**
+   * Whether anything in view moves on its own. Every agent does (bobbing, its screen,
+   * sleeping z's), and so does a walking NPC; standing NPCs and furniture do not.
+   */
+  private animates(left: number, right: number): boolean {
+    const inView = (x: number) => x > left - 500 && x < right + 500;
+    return (
+      this.actors.some((actor) => inView(actor.px)) ||
+      this.npcs.some((npc) => npc.path.length > 0 && inView(npc.x))
+    );
+  }
 
   /** Things that shine by themselves once it gets dark: floor lamps and screens. */
   private drawGlows(

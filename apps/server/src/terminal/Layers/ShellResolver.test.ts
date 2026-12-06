@@ -84,9 +84,9 @@ describe("resolveShellCandidates", () => {
   });
 });
 
-describe("normalizeShellCommand", () => {
-  const noFiles = () => false;
+const noFiles = () => false;
 
+describe("normalizeShellCommand", () => {
   it("keeps missing or quoted shell paths that contain spaces", () => {
     expect(normalizeShellCommand("/Users/Jane Doe/.local/bin/fish", "darwin", noFiles)).toBe(
       "/Users/Jane Doe/.local/bin/fish",

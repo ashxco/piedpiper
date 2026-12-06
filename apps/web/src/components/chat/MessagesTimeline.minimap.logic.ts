@@ -218,7 +218,7 @@ export function resolveTimelineMinimapHighlightedIndices(input: {
     if (bounds.top < input.viewportBottom && bottom > input.viewportTop) visible.push(index);
     nextTop = bounds.top;
   }
-  return visible.reverse();
+  return visible.toReversed();
 }
 
 /** The reader's turn: the first item in view, else the last one above the viewport. */

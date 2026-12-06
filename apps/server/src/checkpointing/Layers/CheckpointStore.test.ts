@@ -119,6 +119,17 @@ function buildLargeText(lineCount = 20_000): string {
     .concat("\n");
 }
 
+const okResponse = (input: ExecuteGitInput) => ({
+  code: 0,
+  stdout: input.args.includes("write-tree")
+    ? "tree0000\n"
+    : input.args.includes("commit-tree")
+      ? "commit0000\n"
+      : input.args.includes("HEAD^{commit}")
+        ? "head0000\n"
+        : "",
+});
+
 describe("CheckpointStoreLive durable writes", () => {
   const runStore = (
     respond: (input: ExecuteGitInput) => { code: number; stdout?: string; stderr?: string },
@@ -160,17 +171,6 @@ describe("CheckpointStoreLive durable writes", () => {
   const runCapture = (
     respond: (input: ExecuteGitInput) => { code: number; stdout?: string; stderr?: string },
   ) => runStore(respond, (store) => store.captureCheckpoint({ cwd: "/repo", checkpointRef }));
-
-  const okResponse = (input: ExecuteGitInput) => ({
-    code: 0,
-    stdout: input.args.includes("write-tree")
-      ? "tree0000\n"
-      : input.args.includes("commit-tree")
-        ? "commit0000\n"
-        : input.args.includes("HEAD^{commit}")
-          ? "head0000\n"
-          : "",
-  });
 
   it("retries a capture command that loses a race with another git process", async () => {
     let readTreeFailures = 0;

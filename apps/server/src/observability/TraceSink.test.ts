@@ -255,7 +255,9 @@ describe("TraceSink", () => {
           });
           sink.push(makeRecord("first"));
           const flushing = yield* Effect.forkChild(sink.flush);
-          for (let attempt = 0; attempt < 400 && calls === 0; attempt += 1) {
+          // `calls` changes from the forked flush, so check it inside the loop body.
+          for (let attempt = 0; attempt < 400; attempt += 1) {
+            if (calls !== 0) break;
             yield* TestClock.withLive(Effect.sleep("5 millis"));
           }
           assert.equal(calls, 1);

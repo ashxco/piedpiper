@@ -461,6 +461,11 @@ const promotedItemsOf = (events: ReadonlyArray<ProviderRuntimeEvent>) =>
       : [],
   );
 
+const completedTurn = (events: ReadonlyArray<ProviderRuntimeEvent>) => {
+  const completed = events.find((event) => event.type === "turn.completed");
+  return completed?.type === "turn.completed" ? completed.payload : undefined;
+};
+
 describe("ClaudeAdapterLive", () => {
   it.effect("returns validation error for non-claude provider on startSession", () => {
     const harness = makeHarness();
@@ -993,8 +998,9 @@ describe("ClaudeAdapterLive", () => {
       const promptMessage = yield* Effect.promise(() =>
         readFirstPromptMessage(harness.getLastCreateQueryInput()),
       );
+      assert.ok(promptMessage);
       const imageBlock = (
-        promptMessage?.message.content as Array<{ type: string; source?: { media_type: string } }>
+        promptMessage.message.content as Array<{ type: string; source?: { media_type: string } }>
       ).find((block) => block.type === "image");
       assert.equal(imageBlock?.source?.media_type, "image/png");
     }).pipe(
@@ -9281,10 +9287,6 @@ describe("ClaudeAdapterLive", () => {
     );
 
   const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
-  const completedTurn = (events: ReadonlyArray<ProviderRuntimeEvent>) => {
-    const completed = events.find((event) => event.type === "turn.completed");
-    return completed?.type === "turn.completed" ? completed.payload : undefined;
-  };
   const syntheticErrorFrame = {
     type: "assistant",
     session_id: "sdk-session-retry",

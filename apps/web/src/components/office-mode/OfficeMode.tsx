@@ -9,6 +9,7 @@ import { Joystick } from "./Joystick";
 import {
   assignOfficeSeats,
   castOfficeNpcs,
+  parseNpcSwaps,
   toOfficeAgents,
   viewportTileCount,
   type OfficeProjectThreads,
@@ -37,9 +38,9 @@ function loadZoom(): number {
 
 function loadNpcSwaps(): Record<string, string> {
   try {
-    const raw = window.localStorage.getItem(NPC_SWAPS_KEY);
-    return raw ? JSON.parse(raw) : {};
+    return parseNpcSwaps(window.localStorage.getItem(NPC_SWAPS_KEY));
   } catch {
+    // Storage itself can be unavailable (private mode, blocked cookies).
     return {};
   }
 }
@@ -106,6 +107,9 @@ export const OfficeMode = memo(function OfficeMode({
   const [overscroll, setOverscroll] = useState<EdgeOverscroll>(NO_OVERSCROLL);
   const [card, setCard] = useState<QuoteCardState>({ quote: null, open: false });
   const [cardMode, setCardMode] = useState<"quote" | "swap">("quote");
+  const [artReady, setArtReady] = useState(false);
+  // Who the keyboard last picked, read out by screen readers.
+  const [announcement, setAnnouncement] = useState("");
 
   const handleNpcClick = useCallback((npcId: string, characterFile: string) => {
     const lines = CHARACTER_LINES[characterFile];
@@ -153,6 +157,8 @@ export const OfficeMode = memo(function OfficeMode({
   const closeCard = useCallback(() => {
     setCard((state) => ({ ...state, open: false }));
     setCardMode("quote");
+    // Focus goes back to the office, where it was before the card took it.
+    canvasRef.current?.focus({ preventScroll: true });
   }, []);
 
   const swapNpc = useCallback((npcId: string, characterFile: string) => {
@@ -186,6 +192,9 @@ export const OfficeMode = memo(function OfficeMode({
         onClickNpc: (npc) => handleNpcClick(npc.id, npc.characterFile),
         onZoom: setZoom,
         onOverscroll: setOverscroll,
+        onReady: () => setArtReady(true),
+        onSelectAgent: (agent) =>
+          setAnnouncement(`${agent.name}, ${agent.title}, ${agent.projectName}`),
       },
       loadZoom(),
     );
@@ -243,8 +252,29 @@ export const OfficeMode = memo(function OfficeMode({
     <div ref={frameRef} className="relative min-h-0 min-w-0 flex-1 bg-[#1c1814]">
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 block size-full cursor-grab touch-none select-none"
+        tabIndex={0}
+        role="application"
+        aria-label="Virtual office. Arrow keys pan, plus and minus zoom, [ and ] pick an agent, Enter opens what they say."
+        className="absolute inset-0 block size-full cursor-grab touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-inset"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && card.open) {
+            e.preventDefault();
+            closeCard();
+          }
+        }}
       />
+      <span className="sr-only" aria-live="polite">
+        {announcement}
+      </span>
+      {artReady ? null : (
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 text-[13px] text-white/50"
+        >
+          <span className="size-4 animate-spin rounded-full border-2 border-white/15 border-t-white/60" />
+          Setting up the office…
+        </div>
+      )}
       <EdgeGlow overscroll={overscroll} />
       <Joystick onPan={handlePan} />
       <OfficeHud

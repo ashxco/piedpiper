@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "@t3tools/monorepo",
+      "name": "@piedpiper/monorepo",
       "devDependencies": {
         "@effect/language-service": "catalog:",
         "@types/node": "catalog:",

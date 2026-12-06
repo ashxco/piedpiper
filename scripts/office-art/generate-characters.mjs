@@ -120,7 +120,7 @@ const ids = fs
   .filter(
     (entry) => fs.statSync(path.join(workDir, entry)).isDirectory() && (!only || entry === only),
   )
-  .sort();
+  .toSorted();
 let next = 0;
 await Promise.all(
   Array.from({ length: concurrency }, async () => {

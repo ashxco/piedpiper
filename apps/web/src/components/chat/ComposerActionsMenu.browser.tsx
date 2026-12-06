@@ -134,7 +134,7 @@ async function mountMenu(props?: { modelSelection?: ModelSelection; prompt?: str
           onPromptChange={onPromptChange}
         />
       }
-      onToggleInteractionMode={vi.fn()}
+      onInteractionModeChange={vi.fn()}
       onTogglePlanSidebar={vi.fn()}
       onRuntimeModeChange={vi.fn()}
     />,
@@ -293,7 +293,7 @@ describe("ComposerActionsMenu", () => {
         interactionMode="default"
         planSidebarOpen={false}
         runtimeMode="approval-required"
-        onToggleInteractionMode={vi.fn()}
+        onInteractionModeChange={vi.fn()}
         onTogglePlanSidebar={vi.fn()}
         onRuntimeModeChange={vi.fn()}
       />,
@@ -328,7 +328,7 @@ describe("ComposerActionsMenu", () => {
         interactionMode="plan"
         planSidebarOpen={false}
         runtimeMode="approval-required"
-        onToggleInteractionMode={vi.fn()}
+        onInteractionModeChange={vi.fn()}
         onTogglePlanSidebar={vi.fn()}
         onRuntimeModeChange={vi.fn()}
       />,
@@ -359,7 +359,7 @@ describe("ComposerActionsMenu", () => {
         interactionMode="default"
         planSidebarOpen={false}
         runtimeMode="approval-required"
-        onToggleInteractionMode={vi.fn()}
+        onInteractionModeChange={vi.fn()}
         onTogglePlanSidebar={vi.fn()}
         onRuntimeModeChange={onRuntimeModeChange}
       />,
@@ -370,6 +370,35 @@ describe("ComposerActionsMenu", () => {
       await page.getByLabelText("Attach and settings").click();
       await page.getByRole("menuitemradio", { name: "Auto" }).click();
       expect(onRuntimeModeChange).toHaveBeenCalledWith("auto");
+    } finally {
+      await screen.unmount();
+      host.remove();
+    }
+  });
+
+  it("sets the chosen mode, so Agent from ask mode does not switch to Plan", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const onInteractionModeChange = vi.fn();
+    const screen = await render(
+      <ComposerActionsMenu
+        onAttach={vi.fn()}
+        activePlan={false}
+        interactionMode="ask"
+        planSidebarOpen={false}
+        runtimeMode="approval-required"
+        onInteractionModeChange={onInteractionModeChange}
+        onTogglePlanSidebar={vi.fn()}
+        onRuntimeModeChange={vi.fn()}
+      />,
+      { container: host },
+    );
+
+    try {
+      await page.getByLabelText("Attach and settings (ask mode)").click();
+      await page.getByRole("menuitemradio", { name: "Agent" }).click();
+      expect(onInteractionModeChange).toHaveBeenCalledTimes(1);
+      expect(onInteractionModeChange).toHaveBeenCalledWith("default");
     } finally {
       await screen.unmount();
       host.remove();
@@ -391,7 +420,7 @@ describe("ComposerActionsMenu", () => {
             interactionMode="default"
             planSidebarOpen={false}
             runtimeMode="approval-required"
-            onToggleInteractionMode={vi.fn()}
+            onInteractionModeChange={vi.fn()}
             onTogglePlanSidebar={vi.fn()}
             onRuntimeModeChange={vi.fn()}
           />

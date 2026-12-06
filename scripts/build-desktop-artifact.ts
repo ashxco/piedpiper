@@ -599,7 +599,16 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   };
   // Left undefined, electron-builder infers a GitHub feed from GH_TOKEN and crashes without a repo.
   buildConfig.publish = null;
-  const publishConfig = resolveGitHubPublishConfig();
+  const githubPublishConfig = resolveGitHubPublishConfig();
+  // Squirrel.Mac only installs updates whose code signature matches the running app, so an
+  // unsigned mac build with a feed would download every update and then fail to apply it.
+  const skipUnsignedMacFeed = githubPublishConfig !== undefined && platform === "mac" && !signed;
+  if (skipUnsignedMacFeed) {
+    yield* Effect.logWarning(
+      "[desktop-artifact] Unsigned mac build: leaving out the GitHub update feed because Squirrel.Mac rejects unsigned updates. Set PIEDPIPER_DESKTOP_SIGNED=true (or --signed) to include it.",
+    );
+  }
+  const publishConfig = skipUnsignedMacFeed ? undefined : githubPublishConfig;
   if (publishConfig) {
     buildConfig.publish = [publishConfig];
   } else if (mockUpdates) {

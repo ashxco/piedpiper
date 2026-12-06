@@ -3228,7 +3228,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
       },
     });
 
-    let cleanupPaneListener = () => {};
+    let cleanupPaneListener: (() => void) | null = null;
     try {
       await waitForServerConfigToApply();
       const composerEditor = await waitForComposerEditor();
@@ -3258,7 +3258,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
       // The capture-phase handler stopped the event before it reached the pane.
       expect(paneKeydown).not.toHaveBeenCalled();
     } finally {
-      cleanupPaneListener();
+      cleanupPaneListener?.();
       await mounted.cleanup();
     }
   });

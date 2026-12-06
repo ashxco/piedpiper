@@ -164,11 +164,7 @@ const makeClaudeTextGeneration = Effect.gen(function* () {
     modelSelection,
     attachments,
   }: {
-    operation:
-      | "generateCommitMessage"
-      | "generatePrContent"
-      | "generateBranchName"
-      | "generateThreadTitle";
+    operation: "generateBranchName" | "generateThreadTitle";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;

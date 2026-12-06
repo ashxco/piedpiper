@@ -224,59 +224,69 @@ describe("claude process tree", () => {
   });
 });
 
+const trackerRow = (pid: number, ppid: number, started = `start-${pid}`) => ({
+  pid,
+  ppid,
+  pgid: pid,
+  started,
+});
+const trackedPids = (tracker: ClaudeDescendantTracker) =>
+  tracker.trackedRows.map((entry) => entry.pid).toSorted();
+
 describe("ClaudeDescendantTracker", () => {
-  const row = (pid: number, ppid: number, started = `start-${pid}`) => ({
-    pid,
-    ppid,
-    pgid: pid,
-    started,
-  });
-  const cli = row(10, 1);
-  const tracked = (tracker: ClaudeDescendantTracker) =>
-    tracker.trackedRows.map((entry) => entry.pid).toSorted();
+  const cli = trackerRow(10, 1);
 
   it("forgets jobs that have ended, so a reused pid is never a root", () => {
     const tracker = new ClaudeDescendantTracker(10);
-    tracker.record({ readId: 1, rows: [cli, row(11, 10), row(12, 11)] }, true);
-    expect(tracked(tracker)).toEqual([11, 12]);
+    tracker.record({ readId: 1, rows: [cli, trackerRow(11, 10), trackerRow(12, 11)] }, true);
+    expect(trackedPids(tracker)).toEqual([11, 12]);
     // 11 ended; its pid now belongs to an unrelated process with a child of its own.
-    tracker.record({ readId: 2, rows: [cli, row(12, 1), row(11, 1, "later"), row(30, 11)] }, true);
-    expect(tracked(tracker)).toEqual([12]);
+    tracker.record(
+      { readId: 2, rows: [cli, trackerRow(12, 1), trackerRow(11, 1, "later"), trackerRow(30, 11)] },
+      true,
+    );
+    expect(trackedPids(tracker)).toEqual([12]);
   });
 
   it("keeps what it tracked through a failed (empty) read", () => {
     const tracker = new ClaudeDescendantTracker(10);
-    tracker.record({ readId: 1, rows: [cli, row(11, 10)] }, true);
+    tracker.record({ readId: 1, rows: [cli, trackerRow(11, 10)] }, true);
     tracker.record({ readId: 2, rows: [] }, true);
-    expect(tracked(tracker)).toEqual([11]);
+    expect(trackedPids(tracker)).toEqual([11]);
   });
 
   it("ignores a table read before one it already applied", () => {
     const tracker = new ClaudeDescendantTracker(10);
-    tracker.record({ readId: 2, rows: [cli, row(11, 10), row(12, 10)] }, true);
+    tracker.record({ readId: 2, rows: [cli, trackerRow(11, 10), trackerRow(12, 10)] }, true);
     // Started earlier and finished later: it predates job 12, which must not be forgotten.
-    tracker.record({ readId: 1, rows: [cli, row(11, 10)] }, true);
-    expect(tracked(tracker)).toEqual([11, 12]);
+    tracker.record({ readId: 1, rows: [cli, trackerRow(11, 10)] }, true);
+    expect(trackedPids(tracker)).toEqual([11, 12]);
   });
 });
 
-describe("ClaudeDescendantTracker.startedSince", () => {
-  const at = (pid: number, ppid: number, second: number) => ({
-    pid,
-    ppid,
-    pgid: pid,
-    started: `Thu Nov 19 10:00:${String(second).padStart(2, "0")} 2026`,
-  });
+const rowStartedAt = (pid: number, ppid: number, second: number) => ({
+  pid,
+  ppid,
+  pgid: pid,
+  started: `Thu Nov 19 10:00:${String(second).padStart(2, "0")} 2026`,
+});
 
+describe("ClaudeDescendantTracker.startedSince", () => {
   it("lists what started no earlier than the CLI and is not in its tree", () => {
     const tracker = new ClaudeDescendantTracker(10);
-    const cli = at(10, 1, 5);
+    const cli = rowStartedAt(10, 1, 5);
     // Nothing is known about the CLI's start until a table lists it.
-    expect(tracker.startedSince({ readId: 1, rows: [at(20, 1, 9)] })).toEqual([]);
-    tracker.record({ readId: 2, rows: [cli, at(11, 10, 6)] }, true);
+    expect(tracker.startedSince({ readId: 1, rows: [rowStartedAt(20, 1, 9)] })).toEqual([]);
+    tracker.record({ readId: 2, rows: [cli, rowStartedAt(11, 10, 6)] }, true);
     const read = {
       readId: 3,
-      rows: [cli, at(11, 10, 6), at(20, 1, 4), at(21, 1, 5), at(22, 1, 9)],
+      rows: [
+        cli,
+        rowStartedAt(11, 10, 6),
+        rowStartedAt(20, 1, 4),
+        rowStartedAt(21, 1, 5),
+        rowStartedAt(22, 1, 9),
+      ],
     };
     expect(tracker.startedSince(read).map((row) => row.pid)).toEqual([21, 22]);
   });
@@ -284,7 +294,12 @@ describe("ClaudeDescendantTracker.startedSince", () => {
   it("falls back to the spawn time when no table listed the CLI, and returns it from stopLeftovers", () => {
     const spawnedAtMs = Date.parse("Thu Nov 19 10:00:05 2026");
     const tracker = new ClaudeDescendantTracker(10, spawnedAtMs);
-    const rows = [at(20, 1, 3), at(21, 1, 4), at(22, 1, 9), { ...at(23, 1, 9), started: "?" }];
+    const rows = [
+      rowStartedAt(20, 1, 3),
+      rowStartedAt(21, 1, 4),
+      rowStartedAt(22, 1, 9),
+      { ...rowStartedAt(23, 1, 9), started: "?" },
+    ];
     // One second of slack: `lstart` has whole seconds.
     expect(tracker.stopLeftovers({ readId: 1, rows }).map((row) => row.pid)).toEqual([21, 22]);
   });

@@ -468,6 +468,17 @@ const GitManagerTestLayer = GitCoreLive.pipe(
   Layer.provideMerge(NodeServices.layer),
 );
 
+const lastKnownPrJson = (number: number, headRefName: string) =>
+  JSON.stringify([
+    {
+      number,
+      title: "Last known PR",
+      url: `https://github.com/user/repo/pull/${number}`,
+      baseRefName: "main",
+      headRefName,
+    },
+  ]);
+
 it.layer(GitManagerTestLayer)("GitManager", (it) => {
   it.effect("status includes PR metadata when branch already has an open PR", () =>
     Effect.gen(function* () {
@@ -885,16 +896,6 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
   };
   // Expires both the 1s status cache and the 2m PR lookup cache so the next status re-runs `gh`.
   const expirePrLookupCache = TestClock.adjust(Duration.seconds(121));
-  const lastKnownPrJson = (number: number, headRefName: string) =>
-    JSON.stringify([
-      {
-        number,
-        title: "Last known PR",
-        url: `https://github.com/user/repo/pull/${number}`,
-        baseRefName: "main",
-        headRefName,
-      },
-    ]);
 
   it.effect(
     "status does not reuse a stale PR after the branch is retargeted to a different upstream",

@@ -1,5 +1,5 @@
 import { ArrowRightLeftIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 
 import { parseNpcCharacter } from "../../lib/npcIdentity";
 import { compareByProminence } from "../../lib/npcProminence";
@@ -53,20 +53,34 @@ export const OfficeQuoteCard = memo(function OfficeQuoteCard({
   onModeChange: (mode: "quote" | "swap") => void;
   onSwap: (npcId: string, characterFile: string) => void;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
   const npc = quote?.kind === "npc" ? parseNpcCharacter(quote.characterFile) : null;
   const swapping = mode === "swap" && quote?.kind === "npc";
+  // Opening the card moves focus to it, so Escape and Tab work from there.
+  useEffect(() => {
+    if (open) cardRef.current?.focus({ preventScroll: true });
+  }, [open]);
   return (
     <div
+      ref={cardRef}
+      role="dialog"
+      aria-label={npc?.shortName ?? quote?.agentName ?? "Quote"}
+      tabIndex={-1}
       aria-hidden={!open || undefined}
       inert={!open || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        if (swapping) onModeChange("quote");
+        else onClose();
+      }}
       className={cn(
-        "absolute bottom-6 left-1/2 z-[200000] flex w-[min(600px,calc(100%-48px))] flex-col overflow-hidden rounded-2xl border border-white/8 bg-black/55 shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-[40px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]",
-        open
-          ? "translate-y-0 opacity-100"
-          : "pointer-events-none translate-y-[calc(100%+40px)] opacity-0",
+        "absolute bottom-6 left-1/2 z-[200000] flex w-[min(600px,calc(100%-48px))] flex-col overflow-hidden rounded-2xl border border-white/8 bg-black/55 shadow-[0_8px_32px_rgba(0,0,0,0.3)] outline-none backdrop-blur-[40px] transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]",
+        open ? "opacity-100" : "pointer-events-none opacity-0",
         swapping ? "min-h-100" : "min-h-40",
       )}
-      style={{ translate: "-50% 0" }}
+      // One translate for both axes: centred across, and slid below the frame when closed.
+      style={{ translate: open ? "-50% 0" : "-50% calc(100% + 40px)" }}
     >
       {quote && !swapping ? (
         <div className="flex flex-1 flex-col justify-center gap-3.5 px-6 py-4">

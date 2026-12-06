@@ -11,6 +11,7 @@ import { isCommandPaletteOpen, useCommandPaletteStore } from "../commandPaletteS
 import type { SidebarThreadSummary, ThreadSession } from "../types";
 import {
   buildProjectItems,
+  buildProjectScriptItems,
   buildRootGroups,
   buildThreadItems,
   canRestartThreadSession,
@@ -378,5 +379,26 @@ describe("commandPaletteStore", () => {
     useCommandPaletteStore.getState().toggleOpen();
     expect(isCommandPaletteOpen()).toBe(true);
     useCommandPaletteStore.getState().setOpen(false);
+  });
+});
+
+describe("buildProjectScriptItems", () => {
+  it("offers each script as a run action with its shortcut command", async () => {
+    const runScript = vi.fn(async (_scriptId: string) => {});
+    const items = buildProjectScriptItems({
+      scripts: [
+        { id: "test", name: "Test", command: "bun run test" },
+        { id: "Not A Valid Id", name: "Legacy", command: "make" },
+      ],
+      icon: null,
+      runScript,
+    });
+    expect(items.map((item) => item.title)).toEqual(["Run script: Test", "Run script: Legacy"]);
+    expect(items[0]?.shortcutCommand).toBe("script.test.run");
+    // An id another client wrote that cannot form a command has no shortcut, but still runs.
+    expect(items[1]?.shortcutCommand).toBeUndefined();
+    expect(rankCommandPaletteItem(items[0]!.searchTerms, "run script")).not.toBeNull();
+    await items[1]!.run();
+    expect(runScript).toHaveBeenCalledWith("Not A Valid Id");
   });
 });

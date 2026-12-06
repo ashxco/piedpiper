@@ -1616,7 +1616,7 @@ function ComposerPromptEditorInner({
           }
           placeholder={
             terminalContexts.length > 0 ? null : (
-              <div className="pointer-events-none absolute inset-0 text-[0.875rem] leading-relaxed text-muted-foreground/35">
+              <div className="pointer-events-none absolute inset-0 truncate text-[0.875rem] leading-relaxed text-muted-foreground/35">
                 {placeholder}
               </div>
             )

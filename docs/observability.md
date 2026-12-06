@@ -556,6 +556,8 @@ Product analytics:
 
 On macOS and Linux the desktop app also reads `PIEDPIPER_TELEMETRY_ENABLED` from your login shell profile (for example `~/.zshrc`), so exporting it there and restarting the app also covers launches from Finder or the Dock. On Windows, set it as a user environment variable. The desktop app does not read `PIEDPIPER_POSTHOG_KEY` from the login shell, so a key exported in `~/.zshrc` does not reach launches from Finder or the Dock, and packaged builds have analytics off.
 
+Other network calls: the web app loads file and folder icons from the vscode-icons set on `https://cdn.jsdelivr.net` (pinned version, see `apps/web/src/vscode-icons.ts`), so jsDelivr sees your IP address and the icon names requested whenever a file list or diff shows icons.
+
 ### What Is Instrumented Today
 
 Current high-value span and metric boundaries include:
