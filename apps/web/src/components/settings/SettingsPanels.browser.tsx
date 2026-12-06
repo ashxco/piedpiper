@@ -168,7 +168,6 @@ describe("GeneralSettingsPanel new setting controls", () => {
       "Terminal font size",
       "Sidebar threads",
       "Diff colours",
-      "Commit message style",
       "Background fetch",
       "Worktree location",
       "Continue after restart",

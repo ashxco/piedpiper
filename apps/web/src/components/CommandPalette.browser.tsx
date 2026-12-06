@@ -1,6 +1,6 @@
 import "../index.css";
 
-import type { ProjectId, ResolvedKeybindingsConfig, ThreadId } from "@piedpiper/contracts";
+import { ThreadId, type ProjectId, type ResolvedKeybindingsConfig } from "@piedpiper/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -78,6 +78,7 @@ import { useCommandPaletteStore } from "../commandPaletteStore";
 import { useStore } from "../store";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project, SidebarThreadSummary } from "../types";
+import { selectThreadTerminalState, useTerminalStateStore } from "../terminalStateStore";
 import { CommandPalette } from "./CommandPalette";
 import { RECENT_THREAD_LIMIT } from "./CommandPalette.logic";
 import { ALERT_DIALOG_OPEN_ATTRIBUTE } from "./ui/alert-dialog-open-flag";
@@ -556,6 +557,32 @@ describe("CommandPalette", () => {
         expect.objectContaining({ type: "thread.session.stop", threadId: "live" }),
       ),
     );
+    await screen.unmount();
+  });
+
+  it("toggles the open thread's terminal", async () => {
+    mocks.routeThreadId.current = "with-terminal";
+    seedStore([thread("with-terminal")]);
+    const terminalOpen = () =>
+      selectThreadTerminalState(
+        useTerminalStateStore.getState().terminalStateByThreadId,
+        ThreadId.makeUnsafe("with-terminal"),
+      ).terminalOpen;
+    expect(terminalOpen()).toBe(false);
+    const screen = await render(<CommandPalette />);
+    await openPalette();
+
+    await userEvent.keyboard(">terminal");
+    await vi.waitFor(() => expect(rowTitles()).toEqual(["Toggle terminal"]));
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(terminalOpen()).toBe(true));
+    await screen.unmount();
+  });
+
+  it("offers no terminal without an open thread", async () => {
+    const screen = await render(<CommandPalette />);
+    await openPalette();
+    expect(rowTitles()).not.toContain("Toggle terminal");
     await screen.unmount();
   });
 

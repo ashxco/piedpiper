@@ -1,8 +1,7 @@
 /**
- * TextGeneration - Effect service contract for AI-generated Git content.
+ * TextGeneration - Effect service contract for AI-generated text.
  *
- * Generates commit messages and pull request titles/bodies from repository
- * context prepared by Git services.
+ * Generates branch names and thread titles.
  *
  * @module TextGeneration
  */
@@ -12,44 +11,8 @@ import type { BranchNamingOptions, ChatAttachment, ModelSelection } from "@piedp
 
 import type { TextGenerationError } from "@piedpiper/contracts";
 
-/** Providers that support git text generation (commit messages, PR content, branch names). */
+/** Providers that support text generation (branch names, thread titles). */
 export type TextGenerationProvider = "codex" | "claudeAgent";
-
-export interface CommitMessageGenerationInput {
-  cwd: string;
-  branch: string | null;
-  stagedSummary: string;
-  stagedPatch: string;
-  /** When true, the model also returns a semantic branch name for the change. */
-  includeBranch?: boolean;
-  /** Extra style rules from the commit message style setting. */
-  additionalInstructions?: string | undefined;
-  /** What model and provider to use for generation. */
-  modelSelection: ModelSelection;
-}
-
-export interface CommitMessageGenerationResult {
-  subject: string;
-  body: string;
-  /** Only present when `includeBranch` was set on the input. */
-  branch?: string | undefined;
-}
-
-export interface PrContentGenerationInput {
-  cwd: string;
-  baseBranch: string;
-  headBranch: string;
-  commitSummary: string;
-  diffSummary: string;
-  diffPatch: string;
-  /** What model and provider to use for generation. */
-  modelSelection: ModelSelection;
-}
-
-export interface PrContentGenerationResult {
-  title: string;
-  body: string;
-}
 
 export interface BranchNameGenerationInput {
   cwd: string;
@@ -87,32 +50,14 @@ export interface ThreadTitleGenerationResult {
 }
 
 export interface TextGenerationService {
-  generateCommitMessage(
-    input: CommitMessageGenerationInput,
-  ): Promise<CommitMessageGenerationResult>;
-  generatePrContent(input: PrContentGenerationInput): Promise<PrContentGenerationResult>;
   generateBranchName(input: BranchNameGenerationInput): Promise<BranchNameGenerationResult>;
   generateThreadTitle(input: ThreadTitleGenerationInput): Promise<ThreadTitleGenerationResult>;
 }
 
 /**
- * TextGenerationShape - Service API for commit/PR text generation.
+ * TextGenerationShape - Service API for branch name and thread title generation.
  */
 export interface TextGenerationShape {
-  /**
-   * Generate a commit message from staged change context.
-   */
-  readonly generateCommitMessage: (
-    input: CommitMessageGenerationInput,
-  ) => Effect.Effect<CommitMessageGenerationResult, TextGenerationError>;
-
-  /**
-   * Generate pull request title/body from branch and diff context.
-   */
-  readonly generatePrContent: (
-    input: PrContentGenerationInput,
-  ) => Effect.Effect<PrContentGenerationResult, TextGenerationError>;
-
   /**
    * Generate a concise branch name from a user message.
    */
@@ -129,7 +74,7 @@ export interface TextGenerationShape {
 }
 
 /**
- * TextGeneration - Service tag for commit and PR text generation.
+ * TextGeneration - Service tag for branch name and thread title generation.
  */
 export class TextGeneration extends ServiceMap.Service<TextGeneration, TextGenerationShape>()(
   "piedpiper/git/Services/TextGeneration",

@@ -3,28 +3,15 @@
  *
  * Extracted from GitManager.ts to keep the layer file focused on the
  * actual git command orchestration. None of these helpers spawn
- * processes or read Effect services — they parse pull-request payloads,
- * format commit messages, normalize PR references, and shape user-facing
- * progress text.
+ * processes or read Effect services — they parse pull-request payloads
+ * and normalize PR references.
  */
-import {
-  GitCommandError,
-  type GitRunStackedActionResult,
-  type GitStackedAction,
-  GitManagerError,
-} from "@piedpiper/contracts";
+import { GitCommandError, GitManagerError } from "@piedpiper/contracts";
 import { sanitizeBranchFragment } from "@piedpiper/shared/git";
-import { sliceMarkSafe, sliceSurrogateSafe } from "@piedpiper/shared/String";
 import { realpath } from "node:fs/promises";
 
-import type { GitHubPullRequestSummary } from "../Services/GitHubCli.ts";
 import { canonicalGitHubHost, parseRemoteUrl } from "../remoteUrl.ts";
-import { sanitizeCommitSubject } from "../Utils.ts";
 import { isNotGitRepositoryStderr } from "./GitParsers.ts";
-
-const SHORT_SHA_LENGTH = 7;
-const TOAST_DESCRIPTION_MAX = 72;
-const MAX_PROGRESS_TEXT_LENGTH = 500;
 
 export function isNotGitRepositoryError(error: GitCommandError): boolean {
   return isNotGitRepositoryStderr(error.message);
@@ -359,28 +346,6 @@ export function parsePullRequestList(raw: unknown): PullRequestInfo[] {
   return parsed;
 }
 
-export function toPullRequestInfo(summary: GitHubPullRequestSummary): PullRequestInfo {
-  return {
-    number: summary.number,
-    title: summary.title,
-    url: summary.url,
-    baseRefName: summary.baseRefName,
-    headRefName: summary.headRefName,
-    state: summary.state ?? "open",
-    updatedAt: null,
-    ...(summary.isDraft !== undefined ? { isDraft: summary.isDraft } : {}),
-    ...(summary.isCrossRepository !== undefined
-      ? { isCrossRepository: summary.isCrossRepository }
-      : {}),
-    ...(summary.headRepositoryNameWithOwner !== undefined
-      ? { headRepositoryNameWithOwner: summary.headRepositoryNameWithOwner }
-      : {}),
-    ...(summary.headRepositoryOwnerLogin !== undefined
-      ? { headRepositoryOwnerLogin: summary.headRepositoryOwnerLogin }
-      : {}),
-  };
-}
-
 export function gitManagerError(
   operation: string,
   detail: string,
@@ -391,140 +356,6 @@ export function gitManagerError(
     detail,
     ...(cause !== undefined ? { cause } : {}),
   });
-}
-
-export function limitContext(value: string, maxChars: number): string {
-  if (value.length <= maxChars) return value;
-  return `${sliceSurrogateSafe(value, maxChars)}\n\n[truncated]`;
-}
-
-function shortenSha(sha: string | undefined): string | null {
-  if (!sha) return null;
-  return sha.slice(0, SHORT_SHA_LENGTH);
-}
-
-export function truncateText(
-  value: string | undefined,
-  maxLength = TOAST_DESCRIPTION_MAX,
-): string | undefined {
-  if (!value) return undefined;
-  if (value.length <= maxLength) return value;
-  if (maxLength <= 3) return "...".slice(0, maxLength);
-  return `${sliceMarkSafe(value, Math.max(0, maxLength - 3)).trimEnd()}...`;
-}
-
-export function withDescription(title: string, description: string | undefined) {
-  return description ? { title, description } : { title };
-}
-
-export function summarizeGitActionResult(
-  result: Pick<GitRunStackedActionResult, "commit" | "push" | "pr">,
-): {
-  title: string;
-  description?: string;
-} {
-  if (result.pr.status === "created" || result.pr.status === "opened_existing") {
-    const prNumber = result.pr.number ? ` #${result.pr.number}` : "";
-    const title = `${result.pr.status === "created" ? "Created PR" : "Opened PR"}${prNumber}`;
-    return withDescription(title, truncateText(result.pr.title));
-  }
-
-  if (result.push.status === "pushed") {
-    const shortSha = shortenSha(result.commit.commitSha);
-    const branch = result.push.upstreamBranch ?? result.push.branch;
-    const pushedCommitPart = shortSha ? ` ${shortSha}` : "";
-    const branchPart = branch ? ` to ${branch}` : "";
-    return withDescription(
-      `Pushed${pushedCommitPart}${branchPart}`,
-      truncateText(result.commit.subject),
-    );
-  }
-
-  if (result.commit.status === "created") {
-    const shortSha = shortenSha(result.commit.commitSha);
-    const title = shortSha ? `Committed ${shortSha}` : "Committed changes";
-    return withDescription(title, truncateText(result.commit.subject));
-  }
-
-  return { title: "Done" };
-}
-
-// A backstop for models that ignore the lowercase instruction; acronyms and names like GitHub are left alone.
-const CONVENTIONAL_CAPITALIZED_DESCRIPTION =
-  /^([a-z]+(?:\([^)\n]*\))?!?: )([A-Z][a-z]*)(?![A-Za-z0-9])/;
-
-export function sanitizeCommitMessage(
-  generated: {
-    subject: string;
-    body: string;
-    branch?: string | undefined;
-  },
-  conventionalCommits = false,
-): {
-  subject: string;
-  body: string;
-  branch?: string | undefined;
-} {
-  const sanitizedSubject = sanitizeCommitSubject(generated.subject);
-  const safeSubject = conventionalCommits
-    ? sanitizedSubject.replace(
-        CONVENTIONAL_CAPITALIZED_DESCRIPTION,
-        (_, prefix: string, word: string) => prefix + word.toLowerCase(),
-      )
-    : sanitizedSubject;
-  return {
-    subject: safeSubject,
-    body: generated.body.trim(),
-    ...(generated.branch !== undefined ? { branch: generated.branch } : {}),
-  };
-}
-
-export function sanitizeProgressText(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  if (trimmed.length <= MAX_PROGRESS_TEXT_LENGTH) {
-    return trimmed;
-  }
-  return sliceMarkSafe(trimmed, MAX_PROGRESS_TEXT_LENGTH).trimEnd();
-}
-
-export interface CommitAndBranchSuggestion {
-  subject: string;
-  body: string;
-  branch?: string | undefined;
-  commitMessage: string;
-}
-
-export function isCommitAction(action: GitStackedAction): action is "commit" | "commit_push" {
-  return action === "commit" || action === "commit_push";
-}
-
-export function formatCommitMessage(subject: string, body: string): string {
-  const trimmedBody = body.trim();
-  if (trimmedBody.length === 0) {
-    return subject;
-  }
-  return `${subject}\n\n${trimmedBody}`;
-}
-
-export function parseCustomCommitMessage(raw: string): { subject: string; body: string } | null {
-  const normalized = raw.replace(/\r\n/g, "\n").trim();
-  if (normalized.length === 0) {
-    return null;
-  }
-
-  const [firstLine, ...rest] = normalized.split("\n");
-  const subject = firstLine?.trim() ?? "";
-  if (subject.length === 0) {
-    return null;
-  }
-
-  return {
-    subject,
-    body: rest.join("\n").trim(),
-  };
 }
 
 export function appendUnique(values: string[], next: string | null | undefined): void {

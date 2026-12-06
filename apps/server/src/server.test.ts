@@ -2503,54 +2503,6 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
                 behindCount: 0,
                 pr: null,
               }),
-            runStackedAction: (input, options) =>
-              Effect.gen(function* () {
-                const result = {
-                  action: "commit" as const,
-                  branch: { status: "skipped_not_requested" as const },
-                  commit: {
-                    status: "created" as const,
-                    commitSha: "abc123",
-                    subject: "feat: demo",
-                  },
-                  push: { status: "skipped_not_requested" as const },
-                  pr: { status: "skipped_not_requested" as const },
-                  toast: {
-                    title: "Committed abc123",
-                    description: "feat: demo",
-                    cta: {
-                      kind: "run_action" as const,
-                      label: "Push",
-                      action: {
-                        kind: "push" as const,
-                      },
-                    },
-                  },
-                };
-
-                yield* (
-                  options?.progressReporter?.publish({
-                    actionId: options.actionId ?? input.actionId,
-                    cwd: input.cwd,
-                    action: input.action,
-                    kind: "phase_started",
-                    phase: "commit",
-                    label: "Committing...",
-                  }) ?? Effect.void
-                );
-
-                yield* (
-                  options?.progressReporter?.publish({
-                    actionId: options.actionId ?? input.actionId,
-                    cwd: input.cwd,
-                    action: input.action,
-                    kind: "action_finished",
-                    result,
-                  }) ?? Effect.void
-                );
-
-                return result;
-              }),
             resolvePullRequest: () =>
               Effect.succeed({
                 pullRequest: {
@@ -2577,12 +2529,6 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
               }),
           },
           gitCore: {
-            pullCurrentBranch: () =>
-              Effect.succeed({
-                status: "pulled",
-                branch: "main",
-                upstreamBranch: "origin/main",
-              }),
             listBranches: () =>
               Effect.succeed({
                 branches: [
@@ -2616,29 +2562,6 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
         withWsRpcClient(wsUrl, (client) => client[WS_METHODS.gitStatus]({ cwd: "/tmp/repo" })),
       );
       assert.equal(status.branch, "main");
-
-      const pull = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) => client[WS_METHODS.gitPull]({ cwd: "/tmp/repo" })),
-      );
-      assert.equal(pull.status, "pulled");
-
-      const stackedEvents = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) =>
-          client[WS_METHODS.gitRunStackedAction]({
-            actionId: "action-1",
-            cwd: "/tmp/repo",
-            action: "commit",
-          }).pipe(
-            Stream.runCollect,
-            Effect.map((events) => Array.from(events)),
-          ),
-        ),
-      );
-      const lastStackedEvent = stackedEvents.at(-1);
-      assert.equal(lastStackedEvent?.kind, "action_finished");
-      if (lastStackedEvent?.kind === "action_finished") {
-        assert.equal(lastStackedEvent.result.action, "commit");
-      }
 
       const resolvedPr = yield* Effect.scoped(
         withWsRpcClient(wsUrl, (client) =>
@@ -2716,27 +2639,27 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
     }).pipe(Effect.provide(NodeHttpServer.layerTest)),
   );
 
-  it.effect("routes websocket rpc git.pull errors", () =>
+  it.effect("routes websocket rpc git.listBranches errors", () =>
     Effect.gen(function* () {
       const gitError = new GitCommandError({
-        operation: "pull",
-        command: "git pull --ff-only",
+        operation: "listBranches",
+        command: "git branch",
         cwd: "/tmp/repo",
-        detail: "upstream missing",
+        detail: "not a git repository",
       });
       yield* buildAppUnderTest({
         layers: {
           gitCore: {
-            pullCurrentBranch: () => Effect.fail(gitError),
+            listBranches: () => Effect.fail(gitError),
           },
         },
       });
 
       const wsUrl = yield* getWsServerUrl("/ws");
       const result = yield* Effect.scoped(
-        withWsRpcClient(wsUrl, (client) => client[WS_METHODS.gitPull]({ cwd: "/tmp/repo" })).pipe(
-          Effect.result,
-        ),
+        withWsRpcClient(wsUrl, (client) =>
+          client[WS_METHODS.gitListBranches]({ cwd: "/tmp/repo" }),
+        ).pipe(Effect.result),
       );
 
       assertFailure(result, gitError);

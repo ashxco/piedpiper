@@ -187,7 +187,7 @@ describe("SlowRpcRequestToastCoordinator", () => {
     const attempt = connect();
     const { unmount } = await renderSurface();
 
-    trackRpcRequestSent("1", WS_METHODS.gitPull);
+    trackRpcRequestSent("1", WS_METHODS.gitStatus);
     recordWsConnectionLost(attempt);
     await vi.advanceTimersByTimeAsync(LONG_RUNNING_RPC_THRESHOLD_MS);
     trackRpcRequestSent("2", WS_METHODS.serverGetConfig);

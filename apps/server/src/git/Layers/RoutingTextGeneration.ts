@@ -167,14 +167,6 @@ export const makeRoutingTextGenerationFrom = (input: {
     );
 
   return {
-    generateCommitMessage: (input) =>
-      withRunnableSelection("generateCommitMessage", input, (impl, next) =>
-        impl.generateCommitMessage(next),
-      ),
-    generatePrContent: (input) =>
-      withRunnableSelection("generatePrContent", input, (impl, next) =>
-        impl.generatePrContent(next),
-      ),
     generateBranchName: (input) =>
       withRunnableSelection("generateBranchName", input, (impl, next) =>
         impl.generateBranchName(next),

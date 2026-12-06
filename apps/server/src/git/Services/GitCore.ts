@@ -16,7 +16,6 @@ import type {
   GitInitInput,
   GitListBranchesInput,
   GitListBranchesResult,
-  GitPullResult,
   GitRemoveWorktreeInput,
   GitStatusInput,
   GitStatusResult,
@@ -56,58 +55,9 @@ export interface GitStatusDetails extends Omit<GitStatusResult, "pr"> {
   defaultBranch?: string | null;
 }
 
-export interface GitPreparedCommitContext {
-  stagedSummary: string;
-  stagedPatch: string;
-}
-
-export interface GitPrepareCommitContextOptions {
-  /** Default true. False skips the staged patch (empty string), e.g. when the user wrote the message. */
-  readonly includePatch?: boolean | undefined;
-}
-
 export interface ExecuteGitProgress {
   readonly onStdoutLine?: (line: string) => Effect.Effect<void, never>;
   readonly onStderrLine?: (line: string) => Effect.Effect<void, never>;
-  readonly onHookStarted?: (hookName: string) => Effect.Effect<void, never>;
-  readonly onHookFinished?: (input: {
-    hookName: string;
-    exitCode: number | null;
-    durationMs: number | null;
-  }) => Effect.Effect<void, never>;
-}
-
-export interface GitCommitProgress {
-  readonly onOutputLine?: (input: {
-    stream: "stdout" | "stderr";
-    text: string;
-  }) => Effect.Effect<void, never>;
-  readonly onHookStarted?: (hookName: string) => Effect.Effect<void, never>;
-  readonly onHookFinished?: (input: {
-    hookName: string;
-    exitCode: number | null;
-    durationMs: number | null;
-  }) => Effect.Effect<void, never>;
-}
-
-export interface GitCommitOptions {
-  readonly timeoutMs?: number;
-  readonly progress?: GitCommitProgress;
-  /** Stage the working tree (or only `filePaths`) into the real index right before committing. */
-  readonly stage?: { readonly filePaths?: readonly string[] };
-}
-
-export interface GitPushResult {
-  status: "pushed" | "skipped_up_to_date";
-  branch: string;
-  upstreamBranch?: string | undefined;
-  setUpstream?: boolean | undefined;
-}
-
-export interface GitRangeContext {
-  commitSummary: string;
-  diffSummary: string;
-  diffPatch: string;
 }
 
 export interface GitListWorkspaceFilesResult {
@@ -187,48 +137,6 @@ export interface GitCoreShape {
   ) => Effect.Effect<GitStatusDetails, GitCommandError>;
 
   /**
-   * Build commit-generation context from a scratch copy of the index (the real index is untouched).
-   */
-  readonly prepareCommitContext: (
-    cwd: string,
-    filePaths?: readonly string[],
-    options?: GitPrepareCommitContextOptions,
-  ) => Effect.Effect<GitPreparedCommitContext | null, GitCommandError>;
-
-  /**
-   * Create a commit with provided subject/body.
-   */
-  readonly commit: (
-    cwd: string,
-    subject: string,
-    body: string,
-    options?: GitCommitOptions,
-  ) => Effect.Effect<
-    {
-      commitSha: string;
-      /** Git recorded the commit, but the real index still holds the pre-commit selection. */
-      indexSyncFailed?: boolean;
-    },
-    GitCommandError
-  >;
-
-  /**
-   * Push current branch, setting upstream if needed.
-   */
-  readonly pushCurrentBranch: (
-    cwd: string,
-    fallbackBranch: string | null,
-  ) => Effect.Effect<GitPushResult, GitCommandError>;
-
-  /**
-   * Collect commit/diff context between base branch and current HEAD.
-   */
-  readonly readRangeContext: (
-    cwd: string,
-    baseBranch: string,
-  ) => Effect.Effect<GitRangeContext, GitCommandError>;
-
-  /**
    * Read a Git config value from the local repository.
    */
   readonly readConfigValue: (
@@ -262,11 +170,6 @@ export interface GitCoreShape {
   readonly listBranches: (
     input: GitListBranchesInput,
   ) => Effect.Effect<GitListBranchesResult, GitCommandError>;
-
-  /**
-   * Pull current branch from upstream using fast-forward only.
-   */
-  readonly pullCurrentBranch: (cwd: string) => Effect.Effect<GitPullResult, GitCommandError>;
 
   /**
    * Create a worktree and branch from a base branch.
@@ -317,11 +220,9 @@ export interface GitCoreShape {
   ) => Effect.Effect<GitRenameBranchResult, GitCommandError>;
 
   /**
-   * Create a local branch, from `startPoint` (a ref or commit) when given, else from HEAD.
+   * Create a local branch from HEAD.
    */
-  readonly createBranch: (
-    input: GitCreateBranchInput & { readonly startPoint?: string },
-  ) => Effect.Effect<void, GitCommandError>;
+  readonly createBranch: (input: GitCreateBranchInput) => Effect.Effect<void, GitCommandError>;
 
   /**
    * Checkout an existing branch and refresh its upstream metadata in background.
@@ -334,11 +235,6 @@ export interface GitCoreShape {
    * Initialize a repository in the provided directory.
    */
   readonly initRepo: (input: GitInitInput) => Effect.Effect<void, GitCommandError>;
-
-  /**
-   * List local branch names (short format).
-   */
-  readonly listLocalBranchNames: (cwd: string) => Effect.Effect<string[], GitCommandError>;
 }
 
 /**

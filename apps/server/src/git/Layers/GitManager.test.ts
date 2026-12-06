@@ -7,23 +7,17 @@ import { it } from "@effect/vitest";
 import { Deferred, Duration, Effect, Fiber, FileSystem, Layer, PlatformError, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import { expect } from "vitest";
-import type { GitActionProgressEvent, ModelSelection } from "@piedpiper/contracts";
 
-import { GitCommandError, GitHubCliError, TextGenerationError } from "@piedpiper/contracts";
+import { GitCommandError, GitHubCliError } from "@piedpiper/contracts";
 import { type GitManagerShape } from "../Services/GitManager.ts";
 import {
   type GitHubCliShape,
   type GitHubPullRequestSummary,
   GitHubCli,
 } from "../Services/GitHubCli.ts";
-import { type TextGenerationShape, TextGeneration } from "../Services/TextGeneration.ts";
 import { GitCoreLive } from "./GitCore.ts";
 import { preRefreshRef } from "./GitManagerPullRequestRefresh.ts";
-import {
-  GitCore,
-  type GitPrepareCommitContextOptions,
-  type GitStatusDetailsOptions,
-} from "../Services/GitCore.ts";
+import { GitCore, type GitStatusDetailsOptions } from "../Services/GitCore.ts";
 import {
   ghSelectorMatchesRepository,
   makeGitManager,
@@ -44,8 +38,6 @@ interface FakeGhScenario {
   prListSequence?: string[];
   prListByHeadSelector?: Record<string, string>;
   prListSequenceByHeadSelector?: Record<string, string[]>;
-  createdPrUrl?: string;
-  defaultBranch?: string;
   pullRequest?: {
     number: number;
     title: string;
@@ -64,110 +56,7 @@ interface FakeGhScenario {
   prListGate?: Effect.Effect<void>;
 }
 
-interface FakeGitTextGeneration {
-  generateCommitMessage: (input: {
-    cwd: string;
-    branch: string | null;
-    stagedSummary: string;
-    stagedPatch: string;
-    includeBranch?: boolean;
-    additionalInstructions?: string | undefined;
-    modelSelection: ModelSelection;
-  }) => Effect.Effect<
-    { subject: string; body: string; branch?: string | undefined },
-    TextGenerationError
-  >;
-  generatePrContent: (input: {
-    cwd: string;
-    baseBranch: string;
-    headBranch: string;
-    commitSummary: string;
-    diffSummary: string;
-    diffPatch: string;
-    modelSelection: ModelSelection;
-  }) => Effect.Effect<{ title: string; body: string }, TextGenerationError>;
-  generateBranchName: (input: {
-    cwd: string;
-    message: string;
-    modelSelection: ModelSelection;
-  }) => Effect.Effect<{ branch: string }, TextGenerationError>;
-  generateThreadTitle: (input: {
-    cwd: string;
-    message: string;
-    modelSelection: ModelSelection;
-  }) => Effect.Effect<{ title: string }, TextGenerationError>;
-}
-
 type FakePullRequest = NonNullable<FakeGhScenario["pullRequest"]>;
-
-function normalizeFakePullRequestSummary(raw: unknown): GitHubPullRequestSummary | null {
-  if (!raw || typeof raw !== "object") {
-    return null;
-  }
-
-  const record = raw as Record<string, unknown>;
-  const number = record.number;
-  const title = record.title;
-  const url = record.url;
-  const baseRefName = record.baseRefName;
-  const headRefName = record.headRefName;
-  const headRepository =
-    typeof record.headRepository === "object" && record.headRepository !== null
-      ? (record.headRepository as Record<string, unknown>)
-      : null;
-  const headRepositoryOwner =
-    typeof record.headRepositoryOwner === "object" && record.headRepositoryOwner !== null
-      ? (record.headRepositoryOwner as Record<string, unknown>)
-      : null;
-
-  if (
-    typeof number !== "number" ||
-    typeof title !== "string" ||
-    typeof url !== "string" ||
-    typeof baseRefName !== "string" ||
-    typeof headRefName !== "string"
-  ) {
-    return null;
-  }
-
-  const state =
-    typeof record.state === "string"
-      ? record.state === "OPEN" || record.state === "open"
-        ? "open"
-        : record.state === "CLOSED" || record.state === "closed"
-          ? "closed"
-          : "merged"
-      : undefined;
-  const isCrossRepository =
-    typeof record.isCrossRepository === "boolean" ? record.isCrossRepository : undefined;
-  const isDraft = typeof record.isDraft === "boolean" ? record.isDraft : undefined;
-  const headRepositoryNameWithOwner =
-    typeof record.headRepositoryNameWithOwner === "string"
-      ? record.headRepositoryNameWithOwner
-      : typeof headRepository?.nameWithOwner === "string"
-        ? headRepository.nameWithOwner
-        : undefined;
-  const headRepositoryOwnerLogin =
-    typeof record.headRepositoryOwnerLogin === "string"
-      ? record.headRepositoryOwnerLogin
-      : typeof headRepositoryOwner?.login === "string"
-        ? headRepositoryOwner.login
-        : undefined;
-
-  return {
-    number,
-    title,
-    url,
-    baseRefName,
-    headRefName,
-    ...(typeof record.headRefOid === "string" ? { headRefOid: record.headRefOid } : {}),
-    ...(state ? { state } : {}),
-    ...(isCrossRepository !== undefined ? { isCrossRepository } : {}),
-    ...(isDraft !== undefined ? { isDraft } : {}),
-    ...(headRepositoryNameWithOwner ? { headRepositoryNameWithOwner } : {}),
-    ...(headRepositoryOwnerLogin ? { headRepositoryOwnerLogin } : {}),
-  };
-}
 
 function runGitSyncForFakeGh(cwd: string, args: readonly string[]): void {
   const result = spawnSync("git", args, {
@@ -286,78 +175,6 @@ function configureRemote(
   });
 }
 
-function createTextGeneration(overrides: Partial<FakeGitTextGeneration> = {}): TextGenerationShape {
-  const implementation: FakeGitTextGeneration = {
-    generateCommitMessage: (input) =>
-      Effect.succeed({
-        subject: "Implement stacked git actions",
-        body: "",
-        ...(input.includeBranch ? { branch: "feature/implement-stacked-git-actions" } : {}),
-      }),
-    generatePrContent: () =>
-      Effect.succeed({
-        title: "Add stacked git actions",
-        body: "## Summary\n- Add stacked git workflow\n\n## Testing\n- Not run",
-      }),
-    generateBranchName: () =>
-      Effect.succeed({
-        branch: "update-workflow",
-      }),
-    generateThreadTitle: () =>
-      Effect.succeed({
-        title: "Update workflow",
-      }),
-    ...overrides,
-  };
-
-  return {
-    generateCommitMessage: (input) =>
-      implementation.generateCommitMessage(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new TextGenerationError({
-              operation: "generateCommitMessage",
-              detail: "fake text generation failed",
-              ...(cause !== undefined ? { cause } : {}),
-            }),
-        ),
-      ),
-    generatePrContent: (input) =>
-      implementation.generatePrContent(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new TextGenerationError({
-              operation: "generatePrContent",
-              detail: "fake text generation failed",
-              ...(cause !== undefined ? { cause } : {}),
-            }),
-        ),
-      ),
-    generateBranchName: (input) =>
-      implementation.generateBranchName(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new TextGenerationError({
-              operation: "generateBranchName",
-              detail: "fake text generation failed",
-              ...(cause !== undefined ? { cause } : {}),
-            }),
-        ),
-      ),
-    generateThreadTitle: (input) =>
-      implementation.generateThreadTitle(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new TextGenerationError({
-              operation: "generateThreadTitle",
-              detail: "fake text generation failed",
-              ...(cause !== undefined ? { cause } : {}),
-            }),
-        ),
-      ),
-  };
-}
-
 function createGitHubCliWithFakeGh(scenario: FakeGhScenario = {}): {
   service: GitHubCliShape;
   ghCalls: string[];
@@ -405,16 +222,6 @@ function createGitHubCliWithFakeGh(scenario: FakeGhScenario = {}): {
           timedOut: false,
         }),
       );
-    }
-
-    if (args[0] === "pr" && args[1] === "create") {
-      return Effect.succeed({
-        stdout: (scenario.createdPrUrl ?? "https://github.com/user/repo/pull/101") + "\n",
-        stderr: "",
-        code: 0,
-        signal: null,
-        timedOut: false,
-      });
     }
 
     if (args[0] === "pr" && args[1] === "view") {
@@ -518,13 +325,6 @@ function createGitHubCliWithFakeGh(scenario: FakeGhScenario = {}): {
           timedOut: false,
         });
       }
-      return Effect.succeed({
-        stdout: `${scenario.defaultBranch ?? "main"}\n`,
-        stderr: "",
-        code: 0,
-        signal: null,
-        timedOut: false,
-      });
     }
 
     return Effect.fail(
@@ -538,55 +338,6 @@ function createGitHubCliWithFakeGh(scenario: FakeGhScenario = {}): {
   return {
     service: {
       execute,
-      listOpenPullRequests: (input) =>
-        execute({
-          cwd: input.cwd,
-          args: [
-            "pr",
-            "list",
-            "--head",
-            input.headSelector,
-            "--state",
-            "open",
-            "--limit",
-            String(input.limit ?? 1),
-            "--json",
-            "number,title,url,baseRefName,headRefName,state,mergedAt,isDraft,isCrossRepository,headRepository,headRepositoryOwner",
-          ],
-        }).pipe(
-          Effect.map((result) => JSON.parse(result.stdout) as unknown[]),
-          Effect.map((raw) =>
-            raw
-              .map((entry) => normalizeFakePullRequestSummary(entry))
-              .filter((entry): entry is GitHubPullRequestSummary => entry !== null),
-          ),
-        ),
-      createPullRequest: (input) =>
-        execute({
-          cwd: input.cwd,
-          args: [
-            "pr",
-            "create",
-            "--base",
-            input.baseBranch,
-            "--head",
-            input.headSelector,
-            "--title",
-            input.title,
-            "--body-file",
-            input.bodyFile,
-          ],
-        }).pipe(Effect.asVoid),
-      getDefaultBranch: (input) =>
-        execute({
-          cwd: input.cwd,
-          args: ["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"],
-        }).pipe(
-          Effect.map((result) => {
-            const value = result.stdout.trim();
-            return value.length > 0 ? value : null;
-          }),
-        ),
       getPullRequest: (input) =>
         execute({
           cwd: input.cwd,
@@ -619,27 +370,6 @@ function createGitHubCliWithFakeGh(scenario: FakeGhScenario = {}): {
   };
 }
 
-function runStackedAction(
-  manager: GitManagerShape,
-  input: {
-    cwd: string;
-    action: "commit" | "push" | "commit_push";
-    actionId?: string;
-    commitMessage?: string;
-    featureBranch?: boolean;
-    filePaths?: readonly string[];
-  },
-  options?: Parameters<GitManagerShape["runStackedAction"]>[1],
-) {
-  return manager.runStackedAction(
-    {
-      ...input,
-      actionId: input.actionId ?? "test-action-id",
-    },
-    options,
-  );
-}
-
 function resolvePullRequest(manager: GitManagerShape, input: { cwd: string; reference: string }) {
   return manager.resolvePullRequest(input);
 }
@@ -653,48 +383,36 @@ function preparePullRequestThread(
 
 function makeManager(input?: {
   ghScenario?: FakeGhScenario;
-  textGeneration?: Partial<FakeGitTextGeneration>;
-  settings?: Parameters<typeof ServerSettingsService.layerTest>[0];
   /** Collects every key GitManager reads through GitCore.readConfigValue. */
   configReads?: string[];
-  /** Collects the options of every GitCore.prepareCommitContext call. */
-  prepareCommitContextCalls?: Array<GitPrepareCommitContextOptions | undefined>;
   /** Counts GitCore.statusDetails calls. */
   statusDetailsCalls?: { count: number };
   /** Collects the options of every GitCore.statusDetails call. */
   statusDetailsOptions?: Array<GitStatusDetailsOptions | undefined>;
-  /** Makes every GitCore.statusDetails call after a successful push fail. */
-  failStatusDetailsAfterPush?: boolean;
   autoPull?: Partial<DefaultBranchAutoPullShape>;
   /** Runs before every GitCore.execute call GitManager makes. */
   beforeGitExecute?: (args: ReadonlyArray<string>) => void;
 }) {
   const { service: gitHubCli, ghCalls } = createGitHubCliWithFakeGh(input?.ghScenario);
-  const textGeneration = createTextGeneration(input?.textGeneration);
   const ServerConfigLayer = ServerConfig.layerTest(process.cwd(), {
     prefix: "piedpiper-git-manager-test-",
   });
 
-  const serverSettingsLayer = ServerSettingsService.layerTest(input?.settings);
+  const serverSettingsLayer = ServerSettingsService.layerTest();
 
   const baseGitCoreLayer = GitCoreLive.pipe(
     Layer.provideMerge(NodeServices.layer),
     Layer.provideMerge(ServerConfigLayer),
   );
   const configReads = input?.configReads;
-  const prepareCommitContextCalls = input?.prepareCommitContextCalls;
   const statusDetailsCalls = input?.statusDetailsCalls;
   const statusDetailsOptions = input?.statusDetailsOptions;
-  const failStatusDetailsAfterPush = input?.failStatusDetailsAfterPush === true;
   const beforeGitExecute = input?.beforeGitExecute;
-  let pushed = false;
   const gitCoreLayer =
     configReads === undefined &&
-    prepareCommitContextCalls === undefined &&
     statusDetailsCalls === undefined &&
     statusDetailsOptions === undefined &&
-    beforeGitExecute === undefined &&
-    !failStatusDetailsAfterPush
+    beforeGitExecute === undefined
       ? baseGitCoreLayer
       : Layer.effect(
           GitCore,
@@ -715,39 +433,17 @@ function makeManager(input?: {
                 beforeGitExecute?.(executeInput.args);
                 return core.execute(executeInput);
               },
-              prepareCommitContext: (cwd, filePaths, options) => {
-                prepareCommitContextCalls?.push(options);
-                return core.prepareCommitContext(cwd, filePaths, options);
-              },
               statusDetails: (cwd, options) => {
                 if (statusDetailsCalls) statusDetailsCalls.count += 1;
                 statusDetailsOptions?.push(options);
-                return failStatusDetailsAfterPush && pushed
-                  ? Effect.fail(
-                      new GitCommandError({
-                        operation: "GitCore.statusDetails",
-                        command: "git status",
-                        cwd,
-                        detail: "index.lock exists",
-                      }),
-                    )
-                  : core.statusDetails(cwd, options);
+                return core.statusDetails(cwd, options);
               },
-              pushCurrentBranch: (cwd, branch) =>
-                core.pushCurrentBranch(cwd, branch).pipe(
-                  Effect.tap(() =>
-                    Effect.sync(() => {
-                      pushed = true;
-                    }),
-                  ),
-                ),
             } satisfies typeof core;
           }),
         ).pipe(Layer.provideMerge(baseGitCoreLayer));
 
   const managerLayer = Layer.mergeAll(
     Layer.succeed(GitHubCli, gitHubCli),
-    Layer.succeed(TextGeneration, textGeneration),
     gitCoreLayer,
     serverSettingsLayer,
   ).pipe(Layer.provideMerge(NodeServices.layer));
@@ -850,49 +546,6 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
         headBranch: "feature/status-draft-pr",
         state: "open",
         isDraft: true,
-      });
-    }),
-  );
-
-  it.effect.each([
-    { isDraft: true, label: "View draft PR" },
-    { isDraft: false, label: "View PR" },
-  ])("labels the post-push PR CTA from draft state ($label)", ({ isDraft, label }) =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/push-draft-pr"]);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      yield* runGit(repoDir, ["push", "-u", "origin", "feature/push-draft-pr"]);
-      fs.writeFileSync(path.join(repoDir, "draft.txt"), "draft\n");
-      yield* runGit(repoDir, ["add", "draft.txt"]);
-      yield* runGit(repoDir, ["commit", "-m", "Draft work"]);
-
-      const { manager } = yield* makeManager({
-        ghScenario: {
-          prListByHeadSelector: {
-            "feature/push-draft-pr": JSON.stringify([
-              {
-                number: 15,
-                title: "Draft PR",
-                url: "https://github.com/user/repo/pull/15",
-                baseRefName: "main",
-                headRefName: "feature/push-draft-pr",
-                state: "OPEN",
-                isDraft,
-              },
-            ]),
-          },
-        },
-      });
-
-      const result = yield* runStackedAction(manager, { cwd: repoDir, action: "push" });
-      expect(result.push.status).toBe("pushed");
-      expect(result.toast.cta).toEqual({
-        kind: "open_pr",
-        label,
-        url: "https://github.com/user/repo/pull/15",
       });
     }),
   );
@@ -1212,8 +865,8 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
       const first = yield* manager.status({ cwd: repoDir });
       expect(first.pr?.number).toBe(115);
 
-      // A git action bumps the PR lookup epoch, forcing a fresh (failing) lookup.
-      yield* runStackedAction(manager, { cwd: repoDir, action: "push" });
+      // Expire the status and PR lookup caches, forcing a fresh (failing) lookup.
+      yield* TestClock.adjust(Duration.seconds(121));
       const prListCallsBefore = ghCalls.filter((call) => call.startsWith("pr list ")).length;
       const second = yield* manager.status({ cwd: repoDir });
 
@@ -2180,586 +1833,6 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
       const status = yield* manager.status({ cwd: repoDir });
       expect(status.branch).toBe("feature/status-no-gh");
       expect(status.pr).toBeNull();
-    }),
-  );
-
-  it.effect("creates a commit when working tree is dirty", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\nworld\n");
-
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit",
-      });
-
-      expect(result.branch.status).toBe("skipped_not_requested");
-      expect(result.commit.status).toBe("created");
-      expect(result.push.status).toBe("skipped_not_requested");
-      expect(result.pr.status).toBe("skipped_not_requested");
-      expect(result.toast).toMatchObject({
-        description: "Implement stacked git actions",
-        cta: {
-          kind: "run_action",
-          label: "Push",
-          action: {
-            kind: "push",
-          },
-        },
-      });
-      expect(result.toast.title).toMatch(/^Committed [0-9a-f]{7}$/);
-      expect(
-        yield* runGit(repoDir, ["log", "-1", "--pretty=%s"]).pipe(
-          Effect.map((result) => result.stdout.trim()),
-        ),
-      ).toBe("Implement stacked git actions");
-    }),
-  );
-
-  it.effect("passes recent non-merge commit subjects as repository style examples", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["config", "log.showSignature", "true"]);
-      yield* runGit(repoDir, ["commit", "--allow-empty", "-m", "feat(ui): add sidebar"]);
-      yield* runGit(repoDir, ["checkout", "-b", "side"]);
-      yield* runGit(repoDir, ["commit", "--allow-empty", "-m", "fix: side change"]);
-      yield* runGit(repoDir, ["checkout", "main"]);
-      yield* runGit(repoDir, ["merge", "--no-ff", "-m", "Merge branch side", "side"]);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\nstyle\n");
-
-      let instructions: string | undefined;
-      const { manager } = yield* makeManager({
-        textGeneration: {
-          generateCommitMessage: (input) => {
-            instructions = input.additionalInstructions;
-            return Effect.succeed({ subject: "docs: update readme", body: "" });
-          },
-        },
-      });
-      yield* runStackedAction(manager, { cwd: repoDir, action: "commit" });
-
-      expect(instructions).toContain("Recent commit subjects from this repository:");
-      expect(instructions).toContain("- feat(ui): add sidebar");
-      expect(instructions).toContain("- fix: side change");
-      expect(instructions).toContain("- Initial commit");
-      expect(instructions).not.toContain("Merge branch side");
-    }),
-  );
-
-  it.effect("shows a Claude writer the AGENTS.md a separate CLAUDE.md hides", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "AGENTS.md"), "Prefix subjects with a gitmoji.\n");
-      fs.writeFileSync(path.join(repoDir, "CLAUDE.md"), "Something else.\n");
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\nstyle\n");
-
-      const generate = (provider: "claudeAgent" | "codex") =>
-        Effect.gen(function* () {
-          let instructions: string | undefined;
-          const { manager } = yield* makeManager({
-            settings: {
-              textGenerationModelSelection:
-                provider === "claudeAgent"
-                  ? { provider, model: "claude-haiku-4-5" }
-                  : { provider, model: "gpt-5.4-mini" },
-            },
-            textGeneration: {
-              generateCommitMessage: (input) => {
-                instructions = input.additionalInstructions;
-                return Effect.fail(
-                  new TextGenerationError({
-                    operation: "generateCommitMessage",
-                    detail: "stop before committing",
-                  }),
-                );
-              },
-            },
-          });
-          yield* runStackedAction(manager, { cwd: repoDir, action: "commit" }).pipe(Effect.ignore);
-          return instructions;
-        });
-
-      expect(yield* generate("claudeAgent")).toContain("Prefix subjects with a gitmoji.");
-      // Codex reads AGENTS.md from the cwd on its own.
-      expect(yield* generate("codex")).not.toContain("Prefix subjects with a gitmoji.");
-    }),
-  );
-
-  it.effect("passes custom commit style instructions to commit generation", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\ncustom\n");
-
-      let instructions: string | undefined = "unset";
-      const prepareCommitContextCalls: Array<GitPrepareCommitContextOptions | undefined> = [];
-      const { manager } = yield* makeManager({
-        prepareCommitContextCalls,
-        settings: {
-          commitMessageStyle: { mode: "custom", customInstructions: "Prefix with a ticket id." },
-        },
-        textGeneration: {
-          generateCommitMessage: (input) => {
-            instructions = input.additionalInstructions;
-            return Effect.succeed({ subject: "ABC-1 Update readme", body: "" });
-          },
-        },
-      });
-      yield* runStackedAction(manager, { cwd: repoDir, action: "commit" });
-
-      expect(instructions).toBe("Prefix with a ticket id.");
-      expect(prepareCommitContextCalls).toEqual([{ includePatch: true }]);
-    }),
-  );
-
-  it.effect("lowercases a capitalized Conventional Commits description", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      const subjects = ["ci: Run E2E on pull requests", "feat(web)!: A new layout"];
-      const queued = [...subjects];
-      const { manager } = yield* makeManager({
-        settings: { commitMessageStyle: { mode: "conventional_commits", customInstructions: "" } },
-        textGeneration: {
-          generateCommitMessage: () => Effect.succeed({ subject: queued.shift() ?? "", body: "" }),
-        },
-      });
-
-      const committed: Array<string> = [];
-      for (const [index] of subjects.entries()) {
-        fs.writeFileSync(path.join(repoDir, "README.md"), `change ${index}\n`);
-        yield* runStackedAction(manager, { cwd: repoDir, action: "commit" });
-        committed.push((yield* runGit(repoDir, ["log", "-1", "--pretty=%s"])).stdout.trim());
-      }
-
-      expect(committed).toEqual(["ci: run E2E on pull requests", "feat(web)!: a new layout"]);
-    }),
-  );
-
-  it.effect("uses custom commit message when provided", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\ncustom\n");
-      let generatedCount = 0;
-      const prepareCommitContextCalls: Array<GitPrepareCommitContextOptions | undefined> = [];
-
-      const { manager } = yield* makeManager({
-        prepareCommitContextCalls,
-        textGeneration: {
-          generateCommitMessage: (input) =>
-            Effect.sync(() => {
-              generatedCount += 1;
-              return {
-                subject: "this should not be used",
-                body: "",
-                ...(input.includeBranch ? { branch: "feature/unused" } : {}),
-              };
-            }),
-        },
-      });
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit",
-        commitMessage: "feat: custom summary line\n\n- details from user",
-      });
-
-      expect(result.branch.status).toBe("skipped_not_requested");
-      expect(result.commit.status).toBe("created");
-      expect(result.commit.subject).toBe("feat: custom summary line");
-      expect(generatedCount).toBe(0);
-      expect(prepareCommitContextCalls).toEqual([{ includePatch: false }]);
-      expect(
-        yield* runGit(repoDir, ["log", "-1", "--pretty=%s"]).pipe(
-          Effect.map((result) => result.stdout.trim()),
-        ),
-      ).toBe("feat: custom summary line");
-      expect(
-        yield* runGit(repoDir, ["log", "-1", "--pretty=%b"]).pipe(
-          Effect.map((result) => result.stdout.trim()),
-        ),
-      ).toContain("- details from user");
-    }),
-  );
-
-  it.effect.each([
-    { indexLockedAfterCommit: false },
-    ...(process.platform === "win32" ? [] : [{ indexLockedAfterCommit: true }]),
-  ])(
-    "commits only selected files when filePaths is provided (index locked after commit: $indexLockedAfterCommit)",
-    ({ indexLockedAfterCommit }) =>
-      Effect.gen(function* () {
-        const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-        yield* initRepo(repoDir);
-        const lockPath = path.join(repoDir, ".git/index.lock");
-        if (indexLockedAfterCommit) {
-          yield* runGit(repoDir, ["config", "core.hooksPath", ".git/hooks"]);
-          fs.mkdirSync(path.join(repoDir, ".git/hooks"), { recursive: true });
-          const hookPath = path.join(repoDir, ".git/hooks/post-commit");
-          fs.writeFileSync(
-            hookPath,
-            '#!/bin/sh\n: > "$(git rev-parse --absolute-git-dir)/index.lock"\n',
-          );
-          fs.chmodSync(hookPath, 0o755);
-        }
-        fs.writeFileSync(path.join(repoDir, "a.txt"), "file a\n");
-        fs.writeFileSync(path.join(repoDir, "b.txt"), "file b\n");
-
-        const { manager } = yield* makeManager();
-        const result = yield* runStackedAction(manager, {
-          cwd: repoDir,
-          action: "commit",
-          filePaths: ["a.txt"],
-        });
-
-        expect(result.commit.status).toBe("created");
-        expect(result.commit).not.toHaveProperty("indexSyncFailed");
-        expect(fs.existsSync(lockPath)).toBe(indexLockedAfterCommit);
-        if (indexLockedAfterCommit) {
-          expect(result.toast.description).toBe(
-            "Git could not update its index after the commit. Check git status before your next commit.",
-          );
-          fs.rmSync(lockPath);
-        } else {
-          expect(result.toast.description).toBe(result.commit.subject);
-        }
-
-        // b.txt should remain in the working tree
-        const statusStdout = yield* runGit(repoDir, ["status", "--porcelain"]).pipe(
-          Effect.map((r) => r.stdout),
-        );
-        expect(statusStdout).toContain("b.txt");
-        expect(statusStdout).not.toContain("a.txt");
-      }),
-  );
-
-  it.effect("leaves the user's staging untouched when commit message generation fails", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "staged.txt"), "staged\n");
-      fs.writeFileSync(path.join(repoDir, "unstaged.txt"), "unstaged\n");
-      yield* runGit(repoDir, ["add", "staged.txt"]);
-
-      const { manager } = yield* makeManager({
-        textGeneration: {
-          generateCommitMessage: () =>
-            Effect.fail(
-              new TextGenerationError({
-                operation: "generateCommitMessage",
-                detail: "model unavailable",
-              }),
-            ),
-        },
-      });
-      yield* runStackedAction(manager, { cwd: repoDir, action: "commit" }).pipe(Effect.flip);
-
-      const statusStdout = yield* runGit(repoDir, ["status", "--porcelain"]).pipe(
-        Effect.map((r) => r.stdout),
-      );
-      expect(statusStdout).toContain("A  staged.txt");
-      expect(statusStdout).toContain("?? unstaged.txt");
-    }),
-  );
-
-  it.effect("creates feature branch, commits, and pushes with featureBranch option", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\nfeature-branch\n");
-      let generatedCount = 0;
-
-      const { manager } = yield* makeManager({
-        textGeneration: {
-          generateCommitMessage: (input) =>
-            Effect.sync(() => {
-              generatedCount += 1;
-              return {
-                subject: "Implement stacked git actions",
-                body: "",
-                ...(input.includeBranch ? { branch: "feature/implement-stacked-git-actions" } : {}),
-              };
-            }),
-        },
-      });
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit_push",
-        featureBranch: true,
-      });
-
-      expect(result.branch.status).toBe("created");
-      expect(result.branch.name).toBe("feature/implement-stacked-git-actions");
-      expect(result.commit.status).toBe("created");
-      expect(result.push.status).toBe("pushed");
-      expect(result.toast).toMatchObject({
-        description: "Implement stacked git actions",
-        cta: {
-          kind: "none",
-        },
-      });
-      expect(result.toast.title).toMatch(
-        /^Pushed [0-9a-f]{7} to origin\/feature\/implement-stacked-git-actions$/,
-      );
-      expect(
-        yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "HEAD"]).pipe(
-          Effect.map((result) => result.stdout.trim()),
-        ),
-      ).toBe("feature/implement-stacked-git-actions");
-
-      const mainSha = yield* runGit(repoDir, ["rev-parse", "main"]).pipe(
-        Effect.map((r) => r.stdout.trim()),
-      );
-      const mergeBase = yield* runGit(repoDir, ["merge-base", "main", "HEAD"]).pipe(
-        Effect.map((r) => r.stdout.trim()),
-      );
-      expect(mergeBase).toBe(mainSha);
-      expect(generatedCount).toBe(1);
-    }),
-  );
-
-  it.effect("featureBranch uses custom commit message and derives branch name", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "hello\ncustom-feature\n");
-      let generatedCount = 0;
-
-      const { manager } = yield* makeManager({
-        textGeneration: {
-          generateCommitMessage: (input) =>
-            Effect.sync(() => {
-              generatedCount += 1;
-              return {
-                subject: "unused",
-                body: "",
-                ...(input.includeBranch ? { branch: "feature/unused" } : {}),
-              };
-            }),
-        },
-      });
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit",
-        featureBranch: true,
-        commitMessage: "feat: custom summary line\n\n- details from user",
-      });
-
-      expect(result.branch.status).toBe("created");
-      expect(result.branch.name).toBe("feature/feat-custom-summary-line");
-      expect(result.commit.status).toBe("created");
-      expect(result.commit.subject).toBe("feat: custom summary line");
-      expect(generatedCount).toBe(0);
-
-      const mainSha = yield* runGit(repoDir, ["rev-parse", "main"]).pipe(
-        Effect.map((r) => r.stdout.trim()),
-      );
-      const mergeBase = yield* runGit(repoDir, ["merge-base", "main", result.branch.name!]).pipe(
-        Effect.map((r) => r.stdout.trim()),
-      );
-      expect(mergeBase).toBe(mainSha);
-    }),
-  );
-
-  it.effect("skips commit when there are no uncommitted changes", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit",
-      });
-
-      expect(result.branch.status).toBe("skipped_not_requested");
-      expect(result.commit.status).toBe("skipped_no_changes");
-      expect(result.push.status).toBe("skipped_not_requested");
-      expect(result.pr.status).toBe("skipped_not_requested");
-    }),
-  );
-
-  it.effect("featureBranch returns error when worktree is clean", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-
-      const { manager } = yield* makeManager();
-      const errorMessage = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit",
-        featureBranch: true,
-      }).pipe(
-        Effect.flip,
-        Effect.map((error) => error.message),
-      );
-
-      expect(errorMessage).toContain("no changes to commit");
-    }),
-  );
-
-  it.effect("commits and pushes with upstream auto-setup when needed", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/stacked-flow"]);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      fs.writeFileSync(path.join(repoDir, "feature.txt"), "feature\n");
-
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit_push",
-      });
-
-      expect(result.branch.status).toBe("skipped_not_requested");
-      expect(result.commit.status).toBe("created");
-      expect(result.push.status).toBe("pushed");
-      expect(result.push.setUpstream).toBe(true);
-      expect(
-        yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "@{upstream}"]).pipe(
-          Effect.map((result) => result.stdout.trim()),
-        ),
-      ).toBe("origin/feature/stacked-flow");
-    }),
-  );
-
-  it.effect("finishes a pushed commit when the final status read fails", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/status-after-push"]);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      fs.writeFileSync(path.join(repoDir, "change.txt"), "change\n");
-
-      const { manager } = yield* makeManager({ failStatusDetailsAfterPush: true });
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit_push",
-        commitMessage: "Status after push",
-      });
-
-      expect(result.push.status).toBe("pushed");
-      expect(result.toast.cta).toEqual({ kind: "none" });
-      expect(
-        (yield* runGit(remoteDir, [
-          "--git-dir=.",
-          "log",
-          "-1",
-          "--pretty=%s",
-          "feature/status-after-push",
-        ])).stdout.trim(),
-      ).toBe("Status after push");
-    }),
-  );
-
-  it.effect("skips push when branch is already up to date", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/up-to-date"]);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      yield* runGit(repoDir, ["push", "-u", "origin", "feature/up-to-date"]);
-
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit_push",
-      });
-
-      expect(result.branch.status).toBe("skipped_not_requested");
-      expect(result.commit.status).toBe("skipped_no_changes");
-      expect(result.push.status).toBe("skipped_up_to_date");
-    }),
-  );
-
-  it.effect("pushes existing commits without committing dirty worktree changes", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/push-dirty"]);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      fs.writeFileSync(path.join(repoDir, "push-dirty.txt"), "push dirty\n");
-      yield* runGit(repoDir, ["add", "push-dirty.txt"]);
-      yield* runGit(repoDir, ["commit", "-m", "Push dirty branch"]);
-      fs.writeFileSync(path.join(repoDir, "README.md"), "edited\n");
-      fs.writeFileSync(path.join(repoDir, "untracked.txt"), "untracked\n");
-
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, { cwd: repoDir, action: "push" });
-
-      expect(result.commit.status).toBe("skipped_not_requested");
-      expect(result.push.status).toBe("pushed");
-      const worktreeStatus = (yield* runGit(repoDir, ["status", "--porcelain"])).stdout;
-      expect(worktreeStatus).toContain(" M README.md");
-      expect(worktreeStatus).toContain("?? untracked.txt");
-      expect(
-        (yield* runGit(repoDir, [
-          "--git-dir",
-          remoteDir,
-          "log",
-          "-1",
-          "--pretty=%s",
-          "feature/push-dirty",
-        ])).stdout.trim(),
-      ).toBe("Push dirty branch");
-    }),
-  );
-
-  it.effect("pushes existing clean commits without rerunning commit logic", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/push-only"]);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      fs.writeFileSync(path.join(repoDir, "push-only.txt"), "push only\n");
-      yield* runGit(repoDir, ["add", "push-only.txt"]);
-      yield* runGit(repoDir, ["commit", "-m", "Push only branch"]);
-
-      const { manager } = yield* makeManager();
-      const result = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "push",
-      });
-
-      expect(result.commit.status).toBe("skipped_not_requested");
-      expect(result.push.status).toBe("pushed");
-      expect(result.pr.status).toBe("skipped_not_requested");
-      expect(
-        yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "@{upstream}"]).pipe(
-          Effect.map((output) => output.stdout.trim()),
-        ),
-      ).toBe("origin/feature/push-only");
-    }),
-  );
-
-  it.effect("rejects push actions from detached HEAD", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      yield* runGit(repoDir, ["checkout", "--detach", "HEAD"]);
-
-      const { manager } = yield* makeManager();
-      const errorMessage = yield* runStackedAction(manager, {
-        cwd: repoDir,
-        action: "commit_push",
-      }).pipe(
-        Effect.flip,
-        Effect.map((error) => error.message),
-      );
-      expect(errorMessage).toContain("detached HEAD");
     }),
   );
 
@@ -3997,86 +3070,6 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
     }),
   );
 
-  it.effect.each([
-    {
-      name: "a branch switch",
-      start: ["switch", "main"],
-      moveTo: ["switch", "terminal-work"],
-      from: "main",
-    },
-    {
-      name: "a detached commit switch",
-      start: ["switch", "--detach", "main"],
-      moveTo: ["switch", "--detach", "terminal-work"],
-      from: "The starting commit",
-    },
-  ])("does not create a feature branch after $name moves the checkout", (scenario) =>
-    Effect.gen(function* () {
-      const cwd = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(cwd);
-      yield* runGit(cwd, ["switch", "-c", "terminal-work"]);
-      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Unrelated branch commit"]);
-      yield* runGit(cwd, scenario.start);
-      fs.writeFileSync(path.join(cwd, "README.md"), "pending change\n");
-      let moved = false;
-      const { manager } = yield* makeManager({
-        // Another checkout moves HEAD while the branch name is being worked out.
-        beforeGitExecute: (args) => {
-          if (moved || args.join(" ") !== "symbolic-ref --quiet HEAD") return;
-          moved = true;
-          runGitSyncForFakeGh(cwd, scenario.moveTo);
-        },
-      });
-
-      const error = yield* runStackedAction(manager, {
-        cwd,
-        action: "commit",
-        featureBranch: true,
-        commitMessage: "Add local notes",
-      }).pipe(Effect.flip);
-
-      expect(moved).toBe(true);
-      expect(error.message).toContain(`${scenario.from} is no longer checked out at ${cwd}`);
-      expect((yield* runGit(cwd, ["branch", "--list", "feature/*"])).stdout.trim()).toBe("");
-      expect((yield* runGit(cwd, ["status", "--porcelain"])).stdout).toContain("README.md");
-    }),
-  );
-
-  it.effect("starts a feature branch from the starting branch after a later checkout switch", () =>
-    Effect.gen(function* () {
-      const cwd = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(cwd);
-      const mainSha = (yield* runGit(cwd, ["rev-parse", "main"])).stdout.trim();
-      yield* runGit(cwd, ["switch", "-c", "terminal-work"]);
-      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Unrelated branch commit"]);
-      yield* runGit(cwd, ["switch", "main"]);
-      fs.writeFileSync(path.join(cwd, "README.md"), "pending change\n");
-      let checked = false;
-      let moved = false;
-      const { manager } = yield* makeManager({
-        // The switch lands after the checkout was verified and before the branch is created.
-        beforeGitExecute: (args) => {
-          const command = args.join(" ");
-          if (command === "symbolic-ref --quiet HEAD") checked = true;
-          if (!checked || moved || command !== "rev-parse --verify --quiet HEAD") return;
-          moved = true;
-          runGitSyncForFakeGh(cwd, ["switch", "terminal-work"]);
-        },
-      });
-
-      const result = yield* runStackedAction(manager, {
-        cwd,
-        action: "commit",
-        featureBranch: true,
-        commitMessage: "Add local notes",
-      });
-
-      expect(moved).toBe(true);
-      expect(result.branch).toEqual({ status: "created", name: "feature/add-local-notes" });
-      expect((yield* runGit(cwd, ["rev-parse", "HEAD^"])).stdout.trim()).toBe(mainSha);
-    }),
-  );
-
   it.effect("keeps another branch's upstream when a reused PR worktree switches branches", () =>
     Effect.gen(function* () {
       const repoDir = yield* makeTempDir("piedpiper-git-manager-");
@@ -4166,235 +3159,7 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
       }),
   );
 
-  it.effect("emits ordered progress events for commit hooks", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "hooked.txt"), "hooked\n");
-      fs.writeFileSync(
-        path.join(repoDir, ".git", "hooks", "pre-commit"),
-        '#!/bin/sh\necho "hook: start" >&2\nsleep 0.05\necho "hook: end" >&2\n',
-        { mode: 0o755 },
-      );
-
-      const { manager } = yield* makeManager();
-      const events: GitActionProgressEvent[] = [];
-
-      const result = yield* runStackedAction(
-        manager,
-        {
-          cwd: repoDir,
-          action: "commit",
-        },
-        {
-          actionId: "action-1",
-          progressReporter: {
-            publish: (event) =>
-              Effect.sync(() => {
-                events.push(event);
-              }),
-          },
-        },
-      );
-
-      expect(result.commit.status).toBe("created");
-      expect(events.map((event) => event.kind)).toContain("action_started");
-      expect(events).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            kind: "phase_started",
-            phase: "commit",
-          }),
-          expect.objectContaining({
-            kind: "hook_started",
-            hookName: "pre-commit",
-          }),
-          expect.objectContaining({
-            kind: "hook_output",
-            text: "hook: start",
-          }),
-          expect.objectContaining({
-            kind: "hook_output",
-            text: "hook: end",
-          }),
-          expect.objectContaining({
-            kind: "hook_finished",
-            hookName: "pre-commit",
-          }),
-          expect.objectContaining({
-            kind: "action_finished",
-          }),
-        ]),
-      );
-    }),
-  );
-
-  it.effect("emits action_failed when a commit hook rejects", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("piedpiper-git-manager-");
-      yield* initRepo(repoDir);
-      fs.writeFileSync(path.join(repoDir, "hook-failure.txt"), "broken\n");
-      fs.writeFileSync(
-        path.join(repoDir, ".git", "hooks", "pre-commit"),
-        '#!/bin/sh\necho "hook: fail" >&2\nexit 1\n',
-        { mode: 0o755 },
-      );
-
-      const { manager } = yield* makeManager();
-      const events: GitActionProgressEvent[] = [];
-
-      const errorMessage = yield* runStackedAction(
-        manager,
-        {
-          cwd: repoDir,
-          action: "commit",
-        },
-        {
-          actionId: "action-2",
-          progressReporter: {
-            publish: (event) =>
-              Effect.sync(() => {
-                events.push(event);
-              }),
-          },
-        },
-      ).pipe(
-        Effect.flip,
-        Effect.map((error) => error.message),
-      );
-
-      expect(errorMessage).toContain("hook: fail");
-      expect(events).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            kind: "hook_started",
-            hookName: "pre-commit",
-          }),
-          expect.objectContaining({
-            kind: "action_failed",
-            phase: "commit",
-          }),
-        ]),
-      );
-    }),
-  );
-
   // ---------------------------------------------------------------------------
   // Default-branch / feature-branch guard rails
   // ---------------------------------------------------------------------------
-
-  it.effect(
-    "commit + featureBranch lands the first commit on a renamed branch in an unborn repo",
-    () =>
-      Effect.gen(function* () {
-        // Reproduce the bug: a freshly initialized repo with working tree
-        // changes but no commits yet. `git branch <new>` would fail with
-        // "fatal: not a valid object name: 'main'", so the implementation
-        // has to detect the unborn HEAD and rename instead of create.
-        const repoDir = yield* makeTempDir("piedpiper-git-manager-unborn-");
-        yield* runGit(repoDir, ["init", "--initial-branch=main"]);
-        yield* runGit(repoDir, ["config", "user.email", "test@example.com"]);
-        yield* runGit(repoDir, ["config", "user.name", "Test User"]);
-        yield* runGit(repoDir, ["config", "core.hooksPath", path.join(repoDir, ".git", "hooks")]);
-        fs.writeFileSync(path.join(repoDir, "hello.txt"), "hello\n");
-
-        const { manager } = yield* makeManager({
-          textGeneration: {
-            generateCommitMessage: () =>
-              Effect.succeed({
-                subject: "Add hello world",
-                body: "",
-                branch: "feature/add-hello-world",
-              }),
-          },
-        });
-        const result = yield* runStackedAction(manager, {
-          cwd: repoDir,
-          action: "commit",
-          featureBranch: true,
-        });
-
-        expect(result.branch.status).toBe("created");
-        expect(result.branch.name).toBe("feature/add-hello-world");
-        expect(result.commit.status).toBe("created");
-
-        const currentBranch = yield* runGit(repoDir, ["rev-parse", "--abbrev-ref", "HEAD"]).pipe(
-          Effect.map((r) => r.stdout.trim()),
-        );
-        expect(currentBranch).toBe("feature/add-hello-world");
-
-        // Both branches should exist after the rename + commit. The original
-        // `main` is recreated pointing at the same commit so the user doesn't
-        // lose their default branch.
-        const localBranches = yield* runGit(repoDir, [
-          "for-each-ref",
-          "--format=%(refname:short)",
-          "refs/heads",
-        ]).pipe(Effect.map((r) => r.stdout.trim().split("\n").filter(Boolean).toSorted()));
-        expect(localBranches).toEqual(["feature/add-hello-world", "main"]);
-
-        // And both branches point at the same commit (the user's first commit).
-        const featureSha = yield* runGit(repoDir, ["rev-parse", "feature/add-hello-world"]).pipe(
-          Effect.map((r) => r.stdout.trim()),
-        );
-        const mainSha = yield* runGit(repoDir, ["rev-parse", "main"]).pipe(
-          Effect.map((r) => r.stdout.trim()),
-        );
-        expect(mainSha).toBe(featureSha);
-      }),
-  );
-
-  it.effect(
-    "rolls back the unborn-HEAD rename when the commit step fails so the original branch is preserved",
-    () =>
-      Effect.gen(function* () {
-        // Reproduce the B3 bug: brand-new repo, no commits yet, working tree
-        // changes, plus a pre-commit hook that always rejects. With the
-        // rollback in place the commit failure should still leave us on the
-        // original (unborn) main branch — not the renamed feature branch —
-        // so the user is in their original state, not a worse one.
-        const repoDir = yield* makeTempDir("piedpiper-git-manager-unborn-rollback-");
-        yield* runGit(repoDir, ["init", "--initial-branch=main"]);
-        yield* runGit(repoDir, ["config", "user.email", "test@example.com"]);
-        yield* runGit(repoDir, ["config", "user.name", "Test User"]);
-        const hooksDir = path.join(repoDir, ".git", "hooks");
-        yield* runGit(repoDir, ["config", "core.hooksPath", hooksDir]);
-        fs.mkdirSync(hooksDir, { recursive: true });
-        const preCommitPath = path.join(hooksDir, "pre-commit");
-        fs.writeFileSync(preCommitPath, "#!/bin/sh\necho 'rejected by hook' >&2\nexit 1\n");
-        fs.chmodSync(preCommitPath, 0o755);
-        fs.writeFileSync(path.join(repoDir, "hello.txt"), "hello\n");
-
-        const { manager } = yield* makeManager({
-          textGeneration: {
-            generateCommitMessage: () =>
-              Effect.succeed({
-                subject: "Add hello world",
-                body: "",
-                branch: "feature/add-hello-world",
-              }),
-          },
-        });
-        const errorMessage = yield* runStackedAction(manager, {
-          cwd: repoDir,
-          action: "commit",
-          featureBranch: true,
-        }).pipe(
-          Effect.flip,
-          Effect.map((error) => error.message),
-        );
-
-        // The commit step failure must propagate (the hook rejection).
-        expect(errorMessage.toLowerCase()).toContain("commit");
-
-        // After the rollback, the user should be back on the original
-        // (still unborn) `main` branch — not stuck on the renamed feature
-        // branch. for-each-ref returns nothing for unborn branches, so we
-        // assert via symbolic-ref instead.
-        const head = yield* runGit(repoDir, ["symbolic-ref", "HEAD"]).pipe(
-          Effect.map((r) => r.stdout.trim()),
-        );
-        expect(head).toBe("refs/heads/main");
-      }),
-  );
 });

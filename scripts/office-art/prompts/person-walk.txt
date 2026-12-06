@@ -1,0 +1,22 @@
+Use your built-in image generation tool to create ONE image and save it as sheet.png in the current directory. Do not write code to draw it; generate it as an image. Portrait 2:3 (1024x1536). When it is saved, reply with only the file name, its pixel size, and whether the background is transparent.
+
+Two images are attached. front.png shows ONE office character of our virtual-office game, a cartoon person with a large head, drawn flat with thick dark outlines, standing and seen from the front. style.png shows robots of the same game already redrawn in the new art style; use it ONLY as the style reference for shading and finish.
+
+Create a walk-cycle sprite sheet of THE SAME character as in front.png, redrawn in the new style. Keep the character exactly: the same face, hairstyle, facial hair, glasses or accessories if any, expression, body proportions (large head, small body), clothes and colours, consistent in every cell and from every angle.
+
+Strict grid of 4 columns by 5 rows, 20 cells. Each ROW is one walking direction; the 4 COLUMNS are the 4 frames of a walk cycle in that direction: (1) left foot forward, right arm forward; (2) feet together passing, arms at the sides, body at its highest; (3) the mirror of frame 1: RIGHT foot forward, left arm forward, clearly different from frame 1; (4) feet together passing again, like frame 2. A natural, relaxed walk with small steps.
+Row 1: walking toward the viewer (front view).
+Row 2: walking down and to the viewer's right (three-quarter front view).
+Row 3: walking to the viewer's right (side view, profile).
+Row 4: walking up and to the viewer's right (three-quarter back view, we mostly see the back).
+Row 5: walking away from the viewer (back view).
+
+Target style: a refined 2.5D illustration with SUBTLE depth, halfway between flat vector art and a 3D render, exactly like style.png.
+- NO thick dark outlines and no cartoon ink lines. Shapes are defined by colour, light and shadow; where an edge needs definition use at most a hairline in a slightly darker tone of the same colour.
+- Soft, smooth shading: gentle gradients across surfaces, a consistent soft light from the upper left, light ambient occlusion where things meet. Enough to give every form gentle volume, but NOT a full glossy 3D render: no strong specular highlights, no depth of field, no photorealism, no plastic-toy look.
+- Matte, clean materials with very subtle fabric texture and gentle folds in clothing.
+- A modern, premium, calm look; keep the existing colours of the character.
+
+Camera: the same in every cell, as for a top-down oblique office game: seen from slightly above, straight on. The figure is the same height in every cell, standing on the same baseline, centred in its cell with a clear margin, never touching or crossing into a neighbouring cell.
+
+Fully transparent background. No cast shadows on the background, no ground shadow, no glow or halo around the figure, no grid lines, no labels. NO text, lettering, numbers, logos or brand names anywhere, including on clothing (replace any print with a plain abstract shape).

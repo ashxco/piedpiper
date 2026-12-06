@@ -410,6 +410,39 @@ describe("ProviderModelPicker", () => {
     }
   });
 
+  it("names the model and its settings on an icon-only trigger", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const screen = await render(
+      <ProviderModelPicker
+        provider="claudeAgent"
+        model="claude-opus-4-6"
+        lockedProvider="claudeAgent"
+        providers={TEST_PROVIDERS}
+        modelOptionsByProvider={getCustomModelOptionsByProvider(
+          DEFAULT_UNIFIED_SETTINGS,
+          TEST_PROVIDERS,
+          "claudeAgent",
+          "claude-opus-4-6",
+        )}
+        iconOnly
+        traitsSummary="High · Fast"
+        onProviderModelChange={vi.fn()}
+      />,
+      { container: host },
+    );
+
+    try {
+      const trigger = document.querySelector<HTMLElement>("[data-chat-provider-model-picker]")!;
+      expect(trigger.title).toBe("Claude Opus 4.6 · High · Fast");
+      // The model's name stays readable to assistive technology.
+      expect(trigger.textContent).toContain("Claude Opus 4.6");
+    } finally {
+      await screen.unmount();
+      host.remove();
+    }
+  });
+
   it("opens from the controlled open prop", async () => {
     const host = document.createElement("div");
     document.body.append(host);

@@ -798,10 +798,11 @@ describe("WsTransport", () => {
 
     const requestPromise = transport.requestStream(
       (client) =>
-        client[WS_METHODS.gitRunStackedAction]({
-          actionId: "action-1",
+        client[WS_METHODS.gitCreateWorktreeWithProgress]({
           cwd: "/repo",
-          action: "commit",
+          branch: "main",
+          newBranch: "feature",
+          path: null,
         }),
       listener,
     );
@@ -812,12 +813,10 @@ describe("WsTransport", () => {
 
     const requestMessage = JSON.parse(socket.sent[0] ?? "{}") as { id: string };
     const progressEvent = {
-      actionId: "action-1",
-      cwd: "/repo",
-      action: "commit",
-      kind: "phase_started",
-      phase: "commit",
-      label: "Committing...",
+      kind: "checkout_progress",
+      percent: 50,
+      completed: 5,
+      total: 10,
     } as const;
 
     socket.serverMessage(
@@ -843,7 +842,7 @@ describe("WsTransport", () => {
     expect(
       socket.sent.filter((message) => {
         const parsed = JSON.parse(message) as { _tag?: string; tag?: string };
-        return parsed._tag === "Request" && parsed.tag === WS_METHODS.gitRunStackedAction;
+        return parsed._tag === "Request" && parsed.tag === WS_METHODS.gitCreateWorktreeWithProgress;
       }),
     ).toHaveLength(1);
     await transport.dispose();
@@ -860,10 +859,11 @@ describe("WsTransport", () => {
     const controller = new AbortController();
     const requestPromise = transport.requestStream(
       (client) =>
-        client[WS_METHODS.gitRunStackedAction]({
-          actionId: "action-1",
+        client[WS_METHODS.gitCreateWorktreeWithProgress]({
           cwd: "/repo",
-          action: "commit",
+          branch: "main",
+          newBranch: "feature",
+          path: null,
         }),
       vi.fn(),
       { signal: controller.signal },

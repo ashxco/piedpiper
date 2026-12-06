@@ -35,12 +35,3 @@ export function surrogateSafeEnd(text: string, end: number): number {
 export function sliceSurrogateSafe(text: string, end: number): string {
   return text.slice(0, surrogateSafeEnd(text, end));
 }
-
-/** `sliceSurrogateSafe` that also never cuts a combining mark (an accent) off its letter. */
-export function sliceMarkSafe(text: string, end: number): string {
-  let safeEnd = Math.min(end, text.length);
-  while (safeEnd > 0 && /\p{M}/u.test(text.charAt(safeEnd))) {
-    safeEnd -= 1;
-  }
-  return sliceSurrogateSafe(text, safeEnd);
-}

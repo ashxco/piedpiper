@@ -300,18 +300,16 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
       () =>
         withFakeClaudeEnv(
           {
-            output: JSON.stringify({ structured_output: { subject: "Add env change", body: "" } }),
+            output: JSON.stringify({ structured_output: { title: "Add env change" } }),
           },
           Effect.gen(function* () {
             const textGeneration = yield* TextGeneration;
-            const generated = yield* textGeneration.generateCommitMessage({
+            const generated = yield* textGeneration.generateThreadTitle({
               cwd: process.cwd(),
-              branch: "feature/env",
-              stagedSummary: "M README.md",
-              stagedPatch: "diff --git a/README.md b/README.md",
+              message: "Update the README",
               modelSelection: { provider: "claudeAgent", model: "claude-haiku-4-5" },
             });
-            expect(generated.subject).toBe("Add env change");
+            expect(generated.title).toBe("Add env change");
           }),
         ),
       (previous) =>
@@ -333,14 +331,12 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
       const capture = path.join(dir, "env.txt");
       const homePath = path.join(dir, "second-account");
       const generate = withFakeClaudeEnv(
-        { output: JSON.stringify({ structured_output: { subject: "Add home", body: "" } }) },
+        { output: JSON.stringify({ structured_output: { title: "Add home" } }) },
         Effect.gen(function* () {
           const textGeneration = yield* TextGeneration;
-          yield* textGeneration.generateCommitMessage({
+          yield* textGeneration.generateThreadTitle({
             cwd: process.cwd(),
-            branch: "feature/home",
-            stagedSummary: "M README.md",
-            stagedPatch: "diff --git a/README.md b/README.md",
+            message: "Update the README",
             modelSelection: { provider: "claudeAgent", model: "claude-haiku-4-5" },
           });
         }),
@@ -418,21 +414,19 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
         () =>
           withFakeClaudeEnv(
             {
-              output: JSON.stringify({ structured_output: { subject: "Use settings", body: "" } }),
+              output: JSON.stringify({ structured_output: { title: "Use settings" } }),
               // Text generation's own keys stay on top of the launch argument's.
               argsMustContain:
                 '--settings {"env":{"ANTHROPIC_VERTEX_PROJECT_ID":"vertex-project-a"},"disableAllHooks":true}',
             },
             Effect.gen(function* () {
               const textGeneration = yield* TextGeneration;
-              const generated = yield* textGeneration.generateCommitMessage({
+              const generated = yield* textGeneration.generateThreadTitle({
                 cwd: process.cwd(),
-                branch: "feature/settings",
-                stagedSummary: "M README.md",
-                stagedPatch: "diff --git a/README.md b/README.md",
+                message: "Update the README",
                 modelSelection: { provider: "claudeAgent", model: "claude-haiku-4-5" },
               });
-              expect(generated.subject).toBe("Use settings");
+              expect(generated.title).toBe("Use settings");
             }),
           ),
         () =>
@@ -448,8 +442,7 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
       {
         output: JSON.stringify({
           structured_output: {
-            subject: "Add important change",
-            body: "",
+            title: "Add important change",
           },
         }),
         argsMustContain: '--settings {"disableAllHooks":true,"alwaysThinkingEnabled":false}',
@@ -458,11 +451,9 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
       Effect.gen(function* () {
         const textGeneration = yield* TextGeneration;
 
-        const generated = yield* textGeneration.generateCommitMessage({
+        const generated = yield* textGeneration.generateThreadTitle({
           cwd: process.cwd(),
-          branch: "feature/claude-effect",
-          stagedSummary: "M README.md",
-          stagedPatch: "diff --git a/README.md b/README.md",
+          message: "Update the README",
           modelSelection: {
             provider: "claudeAgent",
             model: "claude-haiku-4-5",
@@ -473,7 +464,7 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
           },
         });
 
-        expect(generated.subject).toBe("Add important change");
+        expect(generated.title).toBe("Add important change");
       }),
     ),
   );
@@ -484,7 +475,6 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
         output: JSON.stringify({
           structured_output: {
             title: "Improve orchestration flow",
-            body: "Body",
           },
         }),
         argsMustContain: '--effort max --settings {"disableAllHooks":true,"fastMode":true}',
@@ -492,13 +482,9 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
       Effect.gen(function* () {
         const textGeneration = yield* TextGeneration;
 
-        const generated = yield* textGeneration.generatePrContent({
+        const generated = yield* textGeneration.generateThreadTitle({
           cwd: process.cwd(),
-          baseBranch: "main",
-          headBranch: "feature/claude-effect",
-          commitSummary: "Improve orchestration",
-          diffSummary: "1 file changed",
-          diffPatch: "diff --git a/README.md b/README.md",
+          message: "Update the README",
           modelSelection: {
             provider: "claudeAgent",
             model: "claude-opus-4-6",
@@ -821,22 +807,20 @@ it.layer(ClaudeTextGenerationTestLayer)("ClaudeTextGenerationLive", (it) => {
           {
             type: "result",
             subtype: "success",
-            result: '{"subject":"Add verbose parsing","body":""}',
-            structured_output: { subject: "Add verbose parsing", body: "" },
+            result: '{"title":"Add verbose parsing"}',
+            structured_output: { title: "Add verbose parsing" },
           },
         ]),
       },
       Effect.gen(function* () {
         const textGeneration = yield* TextGeneration;
-        const generated = yield* textGeneration.generateCommitMessage({
+        const generated = yield* textGeneration.generateThreadTitle({
           cwd: process.cwd(),
-          branch: null,
-          stagedSummary: "M README.md",
-          stagedPatch: "diff --git a/README.md b/README.md",
+          message: "Update the README",
           modelSelection: { provider: "claudeAgent", model: "claude-sonnet-4-6" },
         });
 
-        expect(generated.subject).toBe("Add verbose parsing");
+        expect(generated.title).toBe("Add verbose parsing");
       }),
     ),
   );
@@ -973,11 +957,9 @@ it.layer(ThrowingSpawnerLayer)("ClaudeTextGenerationLive spawn defects", (it) =>
     Effect.gen(function* () {
       const textGeneration = yield* TextGeneration;
       const error = yield* textGeneration
-        .generateCommitMessage({
+        .generateThreadTitle({
           cwd: process.cwd(),
-          branch: "feature/spawn",
-          stagedSummary: "M README.md",
-          stagedPatch: "diff --git a/README.md b/README.md",
+          message: "Update the README",
           modelSelection: { provider: "claudeAgent", model: "claude-haiku-4-5" },
         })
         .pipe(Effect.flip);

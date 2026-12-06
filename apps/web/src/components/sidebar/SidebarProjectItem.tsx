@@ -27,6 +27,7 @@ import { deleteThreadsSequentially } from "../../threadSelectionStore";
 import { useUiStateStore } from "../../uiStateStore";
 import {
   canDiscardDraftThread,
+  isWorkingStatus,
   resolveSidebarNewThreadEnvMode,
   resolveSidebarNewThreadOptions,
   resolveThreadStatusPill,
@@ -396,7 +397,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
             title={projectStatus.label}
             className={`pointer-events-none absolute top-1/2 right-3 inline-flex size-3 -translate-y-1/2 items-center justify-center group-hover/project-header:hidden ${projectStatus.colorClass}`}
           >
-            {projectStatus.pulse ? (
+            {isWorkingStatus(projectStatus) ? (
               <WorkingMark seedKey={project.id} className="text-foreground" />
             ) : (
               <span className={`size-[5px] rounded-full ${projectStatus.dotClass}`} />

@@ -170,11 +170,8 @@ function makeFakeGitHubCli(scenario: FakeGhScenario): {
 
   const service: GitHubCliShape = {
     execute,
-    listOpenPullRequests: unexpected("listOpenPullRequests"),
     getPullRequest: unexpected("getPullRequest"),
     getRepositoryCloneUrls: unexpected("getRepositoryCloneUrls"),
-    createPullRequest: unexpected("createPullRequest"),
-    getDefaultBranch: unexpected("getDefaultBranch"),
     checkoutPullRequest: unexpected("checkoutPullRequest"),
   };
 

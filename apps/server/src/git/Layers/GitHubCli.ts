@@ -151,7 +151,7 @@ function normalizeRepositoryCloneUrls(
 function decodeGitHubJson<S extends Schema.Top>(
   raw: string,
   schema: S,
-  operation: "listOpenPullRequests" | "getPullRequest" | "getRepositoryCloneUrls",
+  operation: "getPullRequest" | "getRepositoryCloneUrls",
   invalidDetail: string,
 ): Effect.Effect<S["Type"], GitHubCliError, S["DecodingServices"]> {
   return Schema.decodeEffect(Schema.fromJsonString(schema))(raw).pipe(
@@ -180,35 +180,6 @@ const makeGitHubCli = Effect.sync(() => {
 
   const service = {
     execute,
-    listOpenPullRequests: (input) =>
-      execute({
-        cwd: input.cwd,
-        args: [
-          "pr",
-          "list",
-          "--head",
-          input.headSelector,
-          "--state",
-          "open",
-          "--limit",
-          String(input.limit ?? 1),
-          "--json",
-          "number,title,url,baseRefName,headRefName,state,mergedAt,isDraft,isCrossRepository,headRepository,headRepositoryOwner",
-        ],
-      }).pipe(
-        Effect.map((result) => result.stdout.trim()),
-        Effect.flatMap((raw) =>
-          raw.length === 0
-            ? Effect.succeed([])
-            : decodeGitHubJson(
-                raw,
-                Schema.Array(RawGitHubPullRequestSchema),
-                "listOpenPullRequests",
-                "GitHub CLI returned invalid PR list JSON.",
-              ),
-        ),
-        Effect.map((pullRequests) => pullRequests.map(normalizePullRequestSummary)),
-      ),
     getPullRequest: (input) =>
       execute({
         cwd: input.cwd,
@@ -252,32 +223,6 @@ const makeGitHubCli = Effect.sync(() => {
           ),
         ),
         Effect.map(normalizeRepositoryCloneUrls),
-      ),
-    createPullRequest: (input) =>
-      execute({
-        cwd: input.cwd,
-        args: [
-          "pr",
-          "create",
-          "--base",
-          input.baseBranch,
-          "--head",
-          input.headSelector,
-          "--title",
-          input.title,
-          "--body-file",
-          input.bodyFile,
-        ],
-      }).pipe(Effect.asVoid),
-    getDefaultBranch: (input) =>
-      execute({
-        cwd: input.cwd,
-        args: ["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"],
-      }).pipe(
-        Effect.map((value) => {
-          const trimmed = value.stdout.trim();
-          return trimmed.length > 0 ? trimmed : null;
-        }),
       ),
     checkoutPullRequest: (input) =>
       execute({

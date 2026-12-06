@@ -5,7 +5,6 @@ import {
   flattenTemporaryWorktreeBranchName,
   foldRefSearchText,
   isTemporaryWorktreeBranch,
-  resolveAutoFeatureBranchName,
   sanitizeBranchFragment,
 } from "./git";
 
@@ -44,32 +43,6 @@ describe("sanitizeBranchFragment", () => {
       "napraw-blad-w-zoltym-przycisku",
     );
     expect(sanitizeBranchFragment("Øl på Þingvellir ı")).toBe("ol-pa-thingvellir-i");
-  });
-});
-
-describe("resolveAutoFeatureBranchName", () => {
-  it("returns the preferred name when nothing collides", () => {
-    expect(resolveAutoFeatureBranchName(["main"], "fix login")).toBe("feature/fix-login");
-  });
-
-  it("suffixes an exact collision", () => {
-    expect(resolveAutoFeatureBranchName(["feature/fix", "feature/fix-2"], "feature/fix")).toBe(
-      "feature/fix-3",
-    );
-  });
-
-  it("suffixes the final component when a nested branch blocks it", () => {
-    expect(resolveAutoFeatureBranchName(["feature/fix/child"], "feature/fix")).toBe(
-      "feature/fix-2",
-    );
-  });
-
-  it("suffixes only the parent component a plain branch blocks", () => {
-    expect(resolveAutoFeatureBranchName(["feature"], "feature/fix")).toBe("feature-2/fix");
-  });
-
-  it("does not treat a sibling prefix as a nested collision", () => {
-    expect(resolveAutoFeatureBranchName(["feature/fixed"], "feature/fix")).toBe("feature/fix");
   });
 });
 

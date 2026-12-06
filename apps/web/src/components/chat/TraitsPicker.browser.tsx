@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { useLiveClaudeSelection } from "../../hooks/useLiveClaudeSelection";
-import { TraitsPicker } from "./TraitsPicker";
+import { resolveTraitsSummary, TraitsPicker } from "./TraitsPicker";
 import {
   COMPOSER_DRAFT_STORAGE_KEY,
   ComposerThreadDraftState,
@@ -615,13 +615,7 @@ async function mountCodexPicker(props: {
 
 const triggerText = () => document.querySelector("button")?.textContent ?? "";
 
-const compactIconSvg = () => document.querySelector("[data-composer-control-compact-icon] svg")!;
-
-describe("TraitsPicker icon-only trigger", () => {
-  afterEach(() => {
-    document.body.innerHTML = "";
-  });
-
+describe("resolveTraitsSummary", () => {
   const opus = TEST_PROVIDERS[1]!.models[0]!;
   const withoutTraits = {
     ...opus,
@@ -632,45 +626,40 @@ describe("TraitsPicker icon-only trigger", () => {
       promptInjectedEffortLevels: [],
     },
   };
-  const mountIconOnly = (
+  const summary = (
     models: ReadonlyArray<ServerProvider["models"][number]>,
     modelOptions: ClaudeModelOptions,
   ) =>
-    render(
-      <TraitsPicker
-        provider="claudeAgent"
-        models={models}
-        threadId={CLAUDE_THREAD_ID}
-        model={opus.slug}
-        modelOptions={modelOptions}
-        prompt=""
-        onPromptChange={() => {}}
-        iconOnly
-      />,
-    );
+    resolveTraitsSummary({
+      provider: "claudeAgent",
+      models,
+      model: opus.slug,
+      promptUltrathink: "none",
+      modelOptions,
+    });
 
-  it("names its purpose and value", async () => {
-    await mountIconOnly([opus], { effort: "high" });
-    expect(document.querySelector("button")?.getAttribute("aria-label")).toBe("Effort: High");
+  it("names the effort", () => {
+    expect(summary([opus], { effort: "high" })).toBe("High");
   });
 
-  it("still has a name when the model has no traits to show", async () => {
-    await mountIconOnly([withoutTraits], {});
-    expect(document.querySelector("button")?.getAttribute("aria-label")).toBe("Model options");
+  it("adds fast mode", () => {
+    expect(summary([opus], { effort: "high", fastMode: true })).toBe("High · Fast");
   });
 
-  it("shows the fast icon at the gauge's size when fast mode is on", async () => {
-    const gaugeScreen = await mountIconOnly([opus], { effort: "high", fastMode: false });
-    expect(compactIconSvg().getAttribute("class")).toContain("lucide-gauge");
-    const gaugeWidth = compactIconSvg().getBoundingClientRect().width;
-    await gaugeScreen.unmount();
+  it("is empty when the model has no traits to show", () => {
+    expect(summary([withoutTraits], {})).toBe("");
+  });
 
-    await mountIconOnly([opus], { effort: "high", fastMode: true });
-    expect(compactIconSvg().getAttribute("class")).toContain("lucide-zap");
-    expect(compactIconSvg().getBoundingClientRect().width).toBe(gaugeWidth);
-    expect(document.querySelector("button")?.getAttribute("aria-label")).toBe(
-      "Effort: High · Fast",
-    );
+  it("reports Ultrathink when the prompt controls it", () => {
+    expect(
+      resolveTraitsSummary({
+        provider: "claudeAgent",
+        models: [opus],
+        model: opus.slug,
+        promptUltrathink: "prefix",
+        modelOptions: { effort: "high" },
+      }),
+    ).toBe("Ultrathink");
   });
 });
 

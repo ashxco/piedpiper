@@ -1,6 +1,6 @@
 import { memo } from "react";
 
-import { type resolveThreadStatusPill } from "../Sidebar.logic";
+import { isWorkingStatus, type resolveThreadStatusPill } from "../Sidebar.logic";
 import { WorkingMark } from "../WorkingMark";
 
 interface ThreadStatusLabelProps {
@@ -18,7 +18,7 @@ export const ThreadStatusLabel = memo(function ThreadStatusLabel({
         title={status.label}
         className={`inline-flex size-3.5 shrink-0 items-center justify-center ${status.colorClass}`}
       >
-        {status.pulse ? (
+        {isWorkingStatus(status) ? (
           <WorkingMark seedKey={status.label} className="text-foreground" />
         ) : (
           <span className={`size-[7px] rounded-full ${status.dotClass}`} />
@@ -33,7 +33,7 @@ export const ThreadStatusLabel = memo(function ThreadStatusLabel({
       title={status.label}
       className={`inline-flex items-center gap-1 text-[10px] ${status.colorClass}`}
     >
-      {status.pulse ? (
+      {isWorkingStatus(status) ? (
         <WorkingMark seedKey={status.label} size={10} className="text-foreground" />
       ) : (
         <span className={`h-1 w-1 rounded-full ${status.dotClass}`} />

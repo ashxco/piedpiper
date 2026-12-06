@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   isNotGitRepositoryError,
   isSshRemoteUrl,
-  limitContext,
   matchesBranchHeadContext,
   parseGitHubRemoteUrl,
   parseGitHubRepositoryNameWithOwnerFromRemoteUrl,
@@ -12,12 +11,8 @@ import {
   parseRepositoryNameFromPullRequestUrl,
   resolveHeadRepositoryNameWithOwner,
   resolvePullRequestWorktreeLocalBranchName,
-  sanitizeCommitMessage,
-  sanitizeProgressText,
   shouldPreferSshRemote,
-  toPullRequestInfo,
   toStatusPr,
-  truncateText,
 } from "./PullRequestNormalizer.ts";
 
 describe("parseGitHubRepositoryNameWithOwnerFromRemoteUrl", () => {
@@ -220,58 +215,6 @@ describe("draft pull requests", () => {
   it("omits isDraft when gh does not report it", () => {
     const [pr] = parsePullRequestList([base]);
     expect(toStatusPr(pr!)).not.toHaveProperty("isDraft");
-  });
-
-  it("keeps isDraft when converting a gh summary", () => {
-    const info = toPullRequestInfo({ ...base, state: "open", isDraft: true });
-    expect(toStatusPr(info).isDraft).toBe(true);
-  });
-});
-
-describe("emoji-safe truncation", () => {
-  const emoji = "\u{1F600}";
-
-  it("cuts the commit subject on a grapheme boundary", () => {
-    const subject = `${"a".repeat(71)}\u{1F1EF}\u{1F1F5}`;
-    expect(sanitizeCommitMessage({ subject, body: "" }).subject).toBe("a".repeat(71));
-  });
-
-  it("lowercases a capitalized Conventional Commits description only in that mode", () => {
-    const lower = (subject: string) => sanitizeCommitMessage({ subject, body: "" }, true).subject;
-    expect(lower("ci: Run E2E on pull requests")).toBe("ci: run E2E on pull requests");
-    expect(lower("feat(web)!: A new layout")).toBe("feat(web)!: a new layout");
-    expect(lower("fix: GitHub login")).toBe("fix: GitHub login");
-    expect(lower("fix: CI flake")).toBe("fix: CI flake");
-    expect(lower("Update readme")).toBe("Update readme");
-    expect(sanitizeCommitMessage({ subject: "ci: Run E2E", body: "" }).subject).toBe("ci: Run E2E");
-  });
-
-  it("falls back when the generated subject is empty", () => {
-    expect(sanitizeCommitMessage({ subject: " .\n", body: " body " })).toEqual({
-      subject: "Update project files",
-      body: "body",
-    });
-  });
-
-  it("never splits a surrogate pair in limitContext", () => {
-    expect(limitContext(`ab${emoji}cd`, 3)).toBe("ab\n\n[truncated]");
-  });
-
-  it("never splits a surrogate pair in truncateText", () => {
-    expect(truncateText(`abcd${emoji}xyz`, 8)).toBe("abcd...");
-  });
-
-  it("never cuts a combining mark off its letter in truncateText", () => {
-    expect(truncateText(`${"a".repeat(68)}e\u0301bbbb`)).toBe(`${"a".repeat(68)}...`);
-  });
-
-  it("never cuts a combining mark off its letter in sanitizeProgressText", () => {
-    expect(sanitizeProgressText(`${"a".repeat(499)}e\u0301bbbb`)).toBe("a".repeat(499));
-  });
-
-  it("never splits a surrogate pair in sanitizeProgressText", () => {
-    const result = sanitizeProgressText(`${"a".repeat(499)}${emoji}tail`);
-    expect(result).toBe("a".repeat(499));
   });
 });
 

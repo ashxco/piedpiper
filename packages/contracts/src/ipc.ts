@@ -17,8 +17,6 @@ import type {
   GitInitInput,
   GitListBranchesInput,
   GitListBranchesResult,
-  GitPullInput,
-  GitPullResult,
   GitRemoveWorktreeInput,
   GitResolvePullRequestResult,
   GitStatusInput,
@@ -240,8 +238,6 @@ export interface NativeApi {
     preparePullRequestThread: (
       input: GitPreparePullRequestThreadInput,
     ) => Promise<GitPreparePullRequestThreadResult>;
-    // Stacked action API
-    pull: (input: GitPullInput) => Promise<GitPullResult>;
     status: (input: GitStatusInput) => Promise<GitStatusResult>;
   };
   contextMenu: {

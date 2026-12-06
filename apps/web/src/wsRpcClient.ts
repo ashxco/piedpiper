@@ -1,12 +1,9 @@
 import {
-  type GitActionProgressEvent,
   type GitCloneRepositoryEvent,
   type GitCloneRepositoryInput,
   type GitCreateWorktreeInput,
   type GitCreateWorktreeProgressEvent,
   type GitCreateWorktreeResult,
-  type GitRunStackedActionInput,
-  type GitRunStackedActionResult,
   type NativeApi,
   ORCHESTRATION_WS_METHODS,
   type ServerSettingsPatch,
@@ -39,10 +36,6 @@ type RpcStreamMethod<TTag extends RpcTag> =
   RpcMethod<TTag> extends (input: any, options?: any) => Stream.Stream<infer TEvent, any, any>
     ? (listener: (event: TEvent) => void) => () => void
     : never;
-
-interface GitRunStackedActionOptions {
-  readonly onProgress?: (event: GitActionProgressEvent) => void;
-}
 
 interface GitCreateWorktreeWithProgressOptions {
   readonly onProgress?:
@@ -86,12 +79,7 @@ export interface WsRpcClient {
     }) => ReturnType<NativeApi["shell"]["openInEditor"]>;
   };
   readonly git: {
-    readonly pull: RpcUnaryMethod<typeof WS_METHODS.gitPull>;
     readonly status: RpcUnaryMethod<typeof WS_METHODS.gitStatus>;
-    readonly runStackedAction: (
-      input: GitRunStackedActionInput,
-      options?: GitRunStackedActionOptions,
-    ) => Promise<GitRunStackedActionResult>;
     readonly listBranches: RpcUnaryMethod<typeof WS_METHODS.gitListBranches>;
     readonly createWorktree: RpcUnaryMethod<typeof WS_METHODS.gitCreateWorktree>;
     readonly createWorktreeWithProgress: (
@@ -213,33 +201,7 @@ export function createWsRpcClient(transport = new WsTransport()): WsRpcClient {
         transport.request((client) => client[WS_METHODS.shellOpenInEditor](input)),
     },
     git: {
-      pull: (input) => transport.request((client) => client[WS_METHODS.gitPull](input)),
       status: (input) => transport.request((client) => client[WS_METHODS.gitStatus](input)),
-      runStackedAction: async (input, options) => {
-        let result: GitRunStackedActionResult | null = null;
-
-        try {
-          await transport.requestStream(
-            (client) => client[WS_METHODS.gitRunStackedAction](input),
-            (event) => {
-              options?.onProgress?.(event);
-              if (event.kind === "action_finished") {
-                result = event.result;
-              }
-            },
-          );
-        } catch (error) {
-          // A finished action's result stands even if the connection drops before the closing reply.
-          if (result) return result;
-          throw error;
-        }
-
-        if (result) {
-          return result;
-        }
-
-        throw new Error("Git action stream completed without a final result.");
-      },
       listBranches: (input) =>
         transport.request((client) => client[WS_METHODS.gitListBranches](input)),
       createWorktree: (input) =>

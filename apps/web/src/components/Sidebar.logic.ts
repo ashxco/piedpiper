@@ -715,6 +715,14 @@ export function resolveThreadStatusPill(input: {
   return null;
 }
 
+/**
+ * Whether an agent is at work for this status. Not the same as `pulse`, which marks a status
+ * that wants attention: a running agent's "Working" does not pulse.
+ */
+export function isWorkingStatus(status: Pick<ThreadStatusPill, "label"> | null): boolean {
+  return status?.label === "Working" || status?.label === "Connecting";
+}
+
 export function resolveProjectStatusIndicator(
   statuses: ReadonlyArray<ThreadStatusPill | null>,
 ): ThreadStatusPill | null {

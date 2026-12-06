@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "office-art:bake-building": "node office-art/bake-building.mjs",
+    "office-art:generate": "node office-art/generate-characters.mjs",
+    "office-art:pack": "node office-art/pack-characters.mjs"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -15,6 +18,7 @@
     "@effect/language-service": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
+    "sharp": "0.34.5",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

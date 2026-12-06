@@ -3,7 +3,6 @@ import {
   Cause,
   Clock,
   Data,
-  Deferred,
   Duration,
   Effect,
   Exit,
@@ -12,12 +11,9 @@ import {
   Layer,
   Option,
   Path,
-  PlatformError,
-  Ref,
   Result,
   Schedule,
   Schema,
-  Scope,
   Semaphore,
   Stream,
 } from "effect";
@@ -34,12 +30,10 @@ import {
   isTemporaryWorktreeBranch,
   TEMPORARY_WORKTREE_BRANCH_PREFIX,
 } from "@piedpiper/shared/git";
-import { compactTraceAttributes } from "../../observability/Attributes.ts";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../../observability/Metrics.ts";
 import {
   GitCore,
   type ExecuteGitProgress,
-  type GitCommitOptions,
   type GitCoreShape,
   type GitStatusDetails,
   type ExecuteGitInput,
@@ -64,11 +58,9 @@ import { remoteUrlIdentityKey } from "../remoteUrl.ts";
 import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "../worktreeRemoval.ts";
 import { isPathInsideDirectory, resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import { parseTurnDiffFilesFromNumstat } from "../../checkpointing/Diffs.ts";
-import { decodeJsonResult } from "@piedpiper/shared/schemaJson";
 import { resolveGitExecutableCached } from "@piedpiper/shared/shell";
 import * as KeyedLock from "@piedpiper/shared/KeyedLock";
 import {
-  GIT_PLAIN_DIFF_ARGS,
   GIT_PROCESS_CONCURRENCY_LIMIT,
   WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
   bypassesGitProcessLimit,
@@ -83,7 +75,6 @@ import {
   isConfigLockFailure,
   isRefLockFailure,
   isOptionLikeRefName,
-  isUpstreamPushTarget,
   isUnbornHeadStderr,
   paginateBranches,
   parseBranchAb,
@@ -92,8 +83,6 @@ import {
   parsePorcelainRecordPath,
   parseRemoteFetchUrls,
   parseTrackingBranchByUpstreamRef,
-  parseUpstreamRefByFirstSeparator,
-  parseUpstreamRefWithRemoteNames,
   quoteGitCommand,
   sanitizeRemoteName,
   splitNullSeparatedPaths,
@@ -103,19 +92,6 @@ import {
 } from "./GitParsers.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
-// Commit/PR context can be read from a subfolder project; diff.relative would hide changes outside it.
-const DIFF_NOT_RELATIVE_CONFIG_ARGS = ["-c", "diff.relative=false"] as const;
-// Patches handed to text generation stay a/ b/-prefixed with blank context lines and submodule bumps.
-const STABLE_PATCH_CONFIG_ARGS = [
-  ...DIFF_NOT_RELATIVE_CONFIG_ARGS,
-  "-c",
-  "diff.suppressBlankEmpty=false",
-] as const;
-const STABLE_PATCH_RENDER_ARGS = [
-  "--src-prefix=a/",
-  "--dst-prefix=b/",
-  "--submodule=short",
-] as const;
 // Grace period between SIGTERM and SIGKILL so a hook ignoring SIGTERM cannot block the command timeout.
 const GIT_FORCE_KILL_AFTER = "1 second";
 // Checking out or deleting a large (dependency-heavy) tree can take minutes; killing git midway
@@ -126,14 +102,10 @@ const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000;
 // Status-family output scales with the change set; a huge one must not fail a status read or commit.
 const STATUS_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const OUTPUT_TRUNCATED_MARKER = "\n\n[truncated]";
-const PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES = 49_000;
-const RANGE_COMMIT_SUMMARY_MAX_OUTPUT_BYTES = 19_000;
-const RANGE_DIFF_SUMMARY_MAX_OUTPUT_BYTES = 19_000;
-const RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES = 59_000;
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 // How long a status poll waits on the background fetch before answering from the last fetched refs.
 const STATUS_UPSTREAM_REFRESH_WAIT = Duration.seconds(2);
-// How long pull/push wait on a background fetch for their remote; a ref-lock loss is retried anyway.
+// How long a fetch that lost a ref lock waits on background fetches before retrying anyway.
 const STATUS_FETCH_JOIN_WAIT = Duration.seconds(20);
 // The fetch itself keeps running past the poll; only a hung transport is killed.
 const STATUS_UPSTREAM_FETCH_TIMEOUT_MS = 5 * 60_000;
@@ -152,12 +124,6 @@ function untrackedFilesHiddenByConfig(value: string | null): boolean {
   return value !== null && !UNTRACKED_FILES_SHOWN_CONFIG_VALUES.has(value.toLowerCase());
 }
 const DEFAULT_BASE_BRANCH_CANDIDATES = ["main", "master"] as const;
-const COMMIT_SCRATCH_INDEX_CONFIG_ARGS = [
-  "-c",
-  "core.splitIndex=false",
-  "-c",
-  "splitIndex.sharedIndexExpire=never",
-] as const;
 const WORKSPACE_LS_FILES_ARGS = [
   ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
   "ls-files",
@@ -173,8 +139,6 @@ const WORKSPACE_CHECK_IGNORE_ARGS = [
   "-z",
   "--stdin",
 ] as const;
-// Large first pushes outlast the default timeout; still bounded so a stalled transfer or prompt ends.
-const PUSH_TIMEOUT_MS = 30 * 60_000;
 const CONFIG_LOCK_RETRY_TIMES = 10;
 const CONFIG_LOCK_RETRY_DELAY = Duration.millis(50);
 // Background fetches have no user; fail fast on credential/askpass prompts (ssh may still read a controlling TTY).
@@ -198,11 +162,6 @@ const NON_REPOSITORY_STATUS_DETAILS = Object.freeze<GitStatusDetails>({
   aheadCount: 0,
   behindCount: 0,
 });
-
-type TraceTailState = {
-  processedChars: number;
-  remainder: string;
-};
 
 class StatusRemoteRefreshCacheKey extends Data.Class<{
   gitCommonDir: string;
@@ -251,11 +210,6 @@ interface ExecuteGitOptions {
   progress?: ExecuteGitProgress | undefined;
 }
 
-interface Trace2Monitor {
-  readonly env: NodeJS.ProcessEnv;
-  readonly flush: Effect.Effect<void, never>;
-}
-
 /** Reuses the casing already on disk for each parent segment of a new branch name. */
 export function alignBranchParentCasing(
   requestedBranch: string,
@@ -282,193 +236,7 @@ export function isBranchNameTakenIgnoringCase(
   });
 }
 
-const nowUnixNano = (): bigint => BigInt(Date.now()) * 1_000_000n;
-
-const addCurrentSpanEvent = (name: string, attributes: Record<string, unknown>) =>
-  Effect.currentSpan.pipe(
-    Effect.tap((span) =>
-      Effect.sync(() => {
-        span.event(name, nowUnixNano(), compactTraceAttributes(attributes));
-      }),
-    ),
-    Effect.catch(() => Effect.void),
-  );
-
-// Nested Git processes share the trace file but reuse child IDs in their own sessions.
-function trace2ChildKey(record: Record<string, unknown>): string | null {
-  const childId = record.child_id;
-  if (typeof childId === "number" || typeof childId === "string") {
-    return typeof record.sid === "string" ? `${record.sid}\n${childId}` : String(childId);
-  }
-  const hookName = record.hook_name;
-  return typeof hookName === "string" && hookName.trim().length > 0 ? hookName.trim() : null;
-}
-
-const Trace2Record = Schema.Record(Schema.String, Schema.Unknown);
-
-// Untraced: runs once per git spawn; errors fail the enclosing runGitCommand span.
-const createTrace2Monitor = Effect.fnUntraced(function* (
-  input: Pick<ExecuteGitInput, "operation" | "cwd" | "args">,
-  progress: ExecuteGitProgress | undefined,
-): Effect.fn.Return<
-  Trace2Monitor,
-  PlatformError.PlatformError,
-  Scope.Scope | FileSystem.FileSystem | Path.Path
-> {
-  if (!progress?.onHookStarted && !progress?.onHookFinished) {
-    return {
-      env: {},
-      flush: Effect.void,
-    };
-  }
-
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const traceFilePath = yield* fs.makeTempFileScoped({
-    prefix: `piedpiper-git-trace2-${process.pid}-`,
-    suffix: ".json",
-  });
-  const hookStartByChildKey = new Map<string, { hookName: string; startedAtMs: number }>();
-  const traceTailState = yield* Ref.make<TraceTailState>({
-    processedChars: 0,
-    remainder: "",
-  });
-
-  // Untraced: runs per trace2 line.
-  const handleTraceLine = Effect.fnUntraced(function* (line: string) {
-    const trimmedLine = line.trim();
-    if (trimmedLine.length === 0) {
-      return;
-    }
-
-    const traceRecord = decodeJsonResult(Trace2Record)(trimmedLine);
-    if (Result.isFailure(traceRecord)) {
-      yield* Effect.logDebug(
-        `GitCore.trace2: failed to parse trace line for ${quoteGitCommand(input.args)} in ${input.cwd}`,
-        traceRecord.failure,
-      );
-      return;
-    }
-
-    const event = traceRecord.success.event;
-    const childKey = trace2ChildKey(traceRecord.success);
-    if (childKey === null) {
-      return;
-    }
-    const started = hookStartByChildKey.get(childKey);
-    const hookNameFromEvent =
-      typeof traceRecord.success.hook_name === "string" ? traceRecord.success.hook_name.trim() : "";
-    const hookName = hookNameFromEvent.length > 0 ? hookNameFromEvent : (started?.hookName ?? "");
-    if (hookName.length === 0) {
-      return;
-    }
-
-    if (event === "child_start") {
-      // child_exit records carry no child_class, so only starts can be filtered by it.
-      if (traceRecord.success.child_class !== "hook") {
-        return;
-      }
-      hookStartByChildKey.set(childKey, { hookName, startedAtMs: Date.now() });
-      yield* addCurrentSpanEvent("git.hook.started", {
-        hookName,
-      });
-      if (progress.onHookStarted) {
-        yield* progress.onHookStarted(hookName);
-      }
-      return;
-    }
-
-    if (event === "child_exit" && started) {
-      hookStartByChildKey.delete(childKey);
-      const code = traceRecord.success.code;
-      const exitCode = typeof code === "number" && Number.isInteger(code) ? code : null;
-      const durationMs = Math.max(0, Date.now() - started.startedAtMs);
-      yield* addCurrentSpanEvent("git.hook.finished", {
-        hookName: started.hookName,
-        exitCode,
-        durationMs,
-      });
-      if (progress.onHookFinished) {
-        yield* progress.onHookFinished({
-          hookName: started.hookName,
-          exitCode,
-          durationMs,
-        });
-      }
-    }
-  });
-
-  const deltaMutex = yield* Semaphore.make(1);
-  const readTraceDelta = deltaMutex.withPermit(
-    fs.readFileString(traceFilePath).pipe(
-      Effect.flatMap((contents) =>
-        Effect.uninterruptible(
-          Ref.modify(traceTailState, ({ processedChars, remainder }) => {
-            if (contents.length <= processedChars) {
-              return [[], { processedChars, remainder }];
-            }
-
-            const appended = contents.slice(processedChars);
-            const combined = remainder + appended;
-            const lines = combined.split("\n");
-            const nextRemainder = lines.pop() ?? "";
-
-            return [
-              lines.map((line) => line.replace(/\r$/, "")),
-              {
-                processedChars: contents.length,
-                remainder: nextRemainder,
-              },
-            ];
-          }).pipe(
-            Effect.flatMap((lines) => Effect.forEach(lines, handleTraceLine, { discard: true })),
-          ),
-        ),
-      ),
-      Effect.ignore({ log: true }),
-    ),
-  );
-  const traceFileName = path.basename(traceFilePath);
-  yield* Stream.runForEach(fs.watch(traceFilePath), (event) => {
-    const eventPath = event.path;
-    const isTargetTraceEvent =
-      eventPath === traceFilePath ||
-      eventPath === traceFileName ||
-      path.basename(eventPath) === traceFileName;
-    if (!isTargetTraceEvent) return Effect.void;
-    return readTraceDelta;
-  }).pipe(Effect.ignoreCause({ log: true }), Effect.forkScoped);
-
-  const finalizeTrace2Monitor = Effect.fn("finalizeTrace2Monitor")(function* () {
-    yield* readTraceDelta;
-    const finalLine = yield* Ref.modify(traceTailState, ({ processedChars, remainder }) => [
-      remainder.trim(),
-      {
-        processedChars,
-        remainder: "",
-      },
-    ]);
-    if (finalLine.length > 0) {
-      yield* handleTraceLine(finalLine);
-    }
-  });
-
-  yield* Effect.addFinalizer(finalizeTrace2Monitor);
-
-  return {
-    env: {
-      GIT_TRACE2_EVENT: traceFilePath,
-    },
-    flush: readTraceDelta,
-  };
-});
-
 const OVERFLOW_LINE_BUFFER_LIMIT = 64 * 1024;
-
-// Git prints an alternate C-quoted when it needs quoting; quote the rest the same way, so a path
-// holding the list separator stays one entry (Git 2.11.1+).
-const quoteAlternateObjectDirectory = (entry: string) =>
-  entry.startsWith('"') ? entry : `"${entry.replace(/[\\"]/g, "\\$&")}"`;
 
 // Untraced: runs twice per git spawn; errors fail the enclosing runGitCommand span.
 const collectOutput = Effect.fnUntraced(function* <E>(
@@ -612,11 +380,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       const truncateOutputAtMaxBytes = input.truncateOutputAtMaxBytes ?? false;
 
       const runGitCommand = Effect.fn("runGitCommand")(function* () {
-        const trace2Monitor = yield* createTrace2Monitor(commandInput, input.progress).pipe(
-          Effect.provideService(Path.Path, path),
-          Effect.provideService(FileSystem.FileSystem, fileSystem),
-          Effect.mapError(toGitCommandError(commandInput, "failed to create trace2 monitor.")),
-        );
         const mergedEnv = {
           ...process.env,
           // An inherited GIT_DIR (e.g. a server started from a git hook) would name another repo.
@@ -626,7 +389,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
           // Failures are matched by English text; LANGUAGE (not LC_ALL) leaves hooks' charset alone.
           LANGUAGE: "C",
           ...input.env,
-          ...trace2Monitor.env,
         };
         const bareSafeEnv = {
           ...mergedEnv,
@@ -695,7 +457,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
           ],
           { concurrency: "unbounded" },
         ).pipe(Effect.map(([stdout, stderr, exitCode]) => [stdout, stderr, exitCode] as const));
-        yield* trace2Monitor.flush;
 
         if (!input.allowNonZeroExit && exitCode !== 0) {
           const trimmedStderr = stderr.text.trim();
@@ -938,34 +699,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     );
   });
 
-  const resolveCurrentUpstream = Effect.fn("resolveCurrentUpstream")(function* (cwd: string) {
-    // `--abbrev-ref` prints `remotes/origin/<name>` when a local `origin/<name>` branch exists.
-    const fullUpstreamRef = yield* runGitStdout(
-      "GitCore.resolveCurrentUpstream",
-      cwd,
-      ["rev-parse", "--symbolic-full-name", "@{upstream}"],
-      true,
-    ).pipe(Effect.map((stdout) => stdout.trim()));
-
-    // An upstream that is a local branch has no remote to push to or fetch from.
-    if (!fullUpstreamRef.startsWith("refs/remotes/")) {
-      return null;
-    }
-    const upstreamRef = fullUpstreamRef.slice("refs/remotes/".length);
-    if (upstreamRef.length === 0) {
-      return null;
-    }
-
-    const remoteNames = yield* runGitStdout("GitCore.listRemoteNames", cwd, ["remote"]).pipe(
-      Effect.map(parseRemoteNames),
-      Effect.catch(() => Effect.succeed<ReadonlyArray<string>>([])),
-    );
-    return (
-      parseUpstreamRefWithRemoteNames(upstreamRef, remoteNames) ??
-      parseUpstreamRefByFirstSeparator(upstreamRef)
-    );
-  });
-
   // Git reports relative paths from the physical cwd, which can differ from a symlinked one.
   const resolveGitReportedPath = (cwd: string, reported: string): Effect.Effect<string> =>
     path.isAbsolute(reported)
@@ -1017,17 +750,10 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
 
   // Consecutive failed fetches per (gitCommonDir, remote); insertion order doubles as LRU order.
   const statusRefreshFailures = new Map<string, { count: number; retryAt: number }>();
-  // In-flight background fetches, so slow fetches are joined rather than restarted or killed. A
-  // pull can claim one still queued for a permit and run its own fetch instead of waiting.
-  interface StatusFetchState {
-    phase: "queued" | "running" | "claimed";
-    readonly claimed: Deferred.Deferred<void>;
-    /** Whether the claiming pull fetched the whole remote, making this fetch redundant. */
-    readonly finished: Deferred.Deferred<boolean>;
-  }
+  // In-flight background fetches, so slow fetches are joined rather than restarted or killed.
   const statusFetches = new Map<
     string,
-    { readonly state: StatusFetchState; readonly fiber: Fiber.Fiber<void, GitCommandError> }
+    { readonly owner: object; readonly fiber: Fiber.Fiber<void, GitCommandError> }
   >();
   const statusFetchRegistration = yield* Semaphore.make(1);
   const statusFetchPermits = yield* Semaphore.make(STATUS_UPSTREAM_FETCH_CONCURRENCY);
@@ -1070,11 +796,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
   ) {
     const fetchCwd =
       path.basename(gitCommonDir) === ".git" ? path.dirname(gitCommonDir) : gitCommonDir;
-    const state: StatusFetchState = {
-      phase: "queued",
-      claimed: yield* Deferred.make<void>(),
-      finished: yield* Deferred.make<boolean>(),
-    };
+    const owner = {};
     const fetch = executeGit(
       "GitCore.fetchRemoteForStatus",
       fetchCwd,
@@ -1099,36 +821,15 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       Effect.tap(() => Effect.sync(() => statusRefreshFailures.delete(key))),
       Effect.tapError((error) => recordStatusRefreshFailure(key, gitCommonDir, remoteName, error)),
     );
-    const fiber = yield* Effect.raceFirst(
-      // Claiming and starting are both decided synchronously, so exactly one side wins.
-      Effect.uninterruptibleMask((restore) =>
-        Effect.gen(function* () {
-          if (state.phase !== "queued") return false;
-          state.phase = "running";
-          yield* restore(fetch);
-          return true;
-        }),
-      ).pipe((acquire) => statusFetchPermits.withPermit(acquire)),
-      Deferred.await(state.claimed).pipe(Effect.as(false)),
-    ).pipe(
-      // A claiming pull fetches the remote itself; fetch afterwards only if it did not.
-      Effect.flatMap((completed) =>
-        completed
-          ? Effect.void
-          : Deferred.await(state.finished).pipe(
-              Effect.flatMap((fetchedRemote) =>
-                fetchedRemote ? Effect.void : statusFetchPermits.withPermit(fetch),
-              ),
-            ),
-      ),
+    const fiber = yield* statusFetchPermits.withPermit(fetch).pipe(
       Effect.onExit(() =>
         Effect.sync(() => {
-          if (statusFetches.get(key)?.state === state) statusFetches.delete(key);
+          if (statusFetches.get(key)?.owner === owner) statusFetches.delete(key);
         }),
       ),
       Effect.forkIn(layerScope, { startImmediately: false }),
     );
-    return { state, fiber };
+    return { owner, fiber };
   });
 
   const fetchRemoteForStatus = Effect.fn("fetchRemoteForStatus")(function* (
@@ -1160,20 +861,15 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     }
   });
 
-  // Pull and push briefly wait for a running background fetch so they rarely race it for ref locks.
-  const awaitStatusFetches = Effect.fn("awaitStatusFetches")(function* (
-    cwd: string,
-    remoteName?: string | null,
-  ) {
+  // A fetch that lost a ref lock briefly waits for running background fetches before retrying.
+  const awaitStatusFetches = Effect.fn("awaitStatusFetches")(function* (cwd: string) {
     if (statusFetches.size === 0) return;
     const gitCommonDir = yield* resolveGitCommonDir(cwd).pipe(Effect.orElseSucceed(() => null));
     if (gitCommonDir === null) return;
     const prefix = `${gitCommonDir}\0`;
-    const pending = remoteName
-      ? [statusFetches.get(statusRefreshFailureKey(gitCommonDir, remoteName))?.fiber].filter(
-          (fiber) => fiber !== undefined,
-        )
-      : [...statusFetches].flatMap(([key, entry]) => (key.startsWith(prefix) ? [entry.fiber] : []));
+    const pending = [...statusFetches].flatMap(([key, entry]) =>
+      key.startsWith(prefix) ? [entry.fiber] : [],
+    );
     if (pending.length === 0) return;
     const finished = yield* Fiber.awaitAll(pending).pipe(
       Effect.timeoutOption(STATUS_FETCH_JOIN_WAIT),
@@ -1181,7 +877,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     if (Option.isNone(finished)) {
       yield* Effect.logDebug("background git fetch still running; continuing without it", {
         gitCommonDir,
-        remoteName: remoteName ?? null,
       });
     }
   });
@@ -1390,39 +1085,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       ["remote"],
       "No git remote is configured for this repository.",
     );
-  });
-
-  const resolvePushRemoteName = Effect.fn("resolvePushRemoteName")(function* (
-    cwd: string,
-    branch: string,
-    /** Used before the primary remote when no push remote is configured. */
-    fallbackRemoteName: string | null = null,
-  ) {
-    const branchPushRemote = yield* runGitStdout(
-      "GitCore.resolvePushRemoteName.branchPushRemote",
-      cwd,
-      ["config", "--get", `branch.${branch}.pushRemote`],
-      true,
-    ).pipe(Effect.map((stdout) => stdout.trim()));
-    if (branchPushRemote.length > 0) {
-      return branchPushRemote;
-    }
-
-    const pushDefaultRemote = yield* runGitStdout(
-      "GitCore.resolvePushRemoteName.remotePushDefault",
-      cwd,
-      ["config", "--get", "remote.pushDefault"],
-      true,
-    ).pipe(Effect.map((stdout) => stdout.trim()));
-    if (pushDefaultRemote.length > 0) {
-      return pushDefaultRemote;
-    }
-
-    if (fallbackRemoteName) {
-      return fallbackRemoteName;
-    }
-
-    return yield* resolvePrimaryRemoteName(cwd).pipe(Effect.catch(() => Effect.succeed(null)));
   });
 
   // `remote add` writes the url and the fetch refspec under separate locks, so a lock lost
@@ -1916,904 +1578,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
         pr: null,
       })),
     );
-
-  // `add -A` marks unmerged paths resolved, so refuse while one still has conflict markers.
-  const refuseLeftoverConflictMarkers = Effect.fn("refuseLeftoverConflictMarkers")(function* (
-    cwd: string,
-    config: ReadonlyArray<string>,
-    options: { readonly env?: NodeJS.ProcessEnv },
-  ) {
-    const unmergedPaths = (yield* runGitStdoutWithOptions(
-      "GitCore.commit.unmergedPaths",
-      cwd,
-      [...config, ...DIFF_NOT_RELATIVE_CONFIG_ARGS, "diff", "--name-only", "--diff-filter=U", "-z"],
-      { ...options, maxOutputBytes: STATUS_MAX_OUTPUT_BYTES },
-    ))
-      .split("\0")
-      .filter((file) => file.length > 0);
-    if (unmergedPaths.length === 0) return;
-    const check = yield* executeGit(
-      "GitCore.commit.conflictMarkers",
-      cwd,
-      [
-        ...config,
-        ...DIFF_NOT_RELATIVE_CONFIG_ARGS,
-        "diff",
-        "--check",
-        "--no-color",
-        "--",
-        ...unmergedPaths.map((file) => `:(top,literal)${file}`),
-      ],
-      {
-        ...options,
-        allowNonZeroExit: true,
-        maxOutputBytes: STATUS_MAX_OUTPUT_BYTES,
-        truncateOutputAtMaxBytes: true,
-      },
-    );
-    const reports = check.stdout.split("\n");
-    const conflicted: string[] = [];
-    let emptyTree: string | undefined;
-    for (const file of unmergedPaths) {
-      const markerLines = new Set(
-        reports.flatMap((line) => {
-          const match = line.startsWith(`${file}:`)
-            ? /^(\d+): leftover conflict marker$/.exec(line.slice(file.length + 1))
-            : null;
-          return match ? [Number(match[1]) - 1] : [];
-        }),
-      );
-      if (markerLines.size === 0) continue;
-      emptyTree ??= yield* readEmptyTreeHash(cwd);
-      // --check numbers lines after working-tree-encoding (e.g. UTF-16) and clean filters; a diff
-      // from the empty tree prints that view. Read it in full so large resolved files still commit.
-      const fileDiff = yield* runGitStdoutWithOptions(
-        "GitCore.commit.conflictMarkers.file",
-        cwd,
-        [
-          ...config,
-          ...DIFF_NOT_RELATIVE_CONFIG_ARGS,
-          "diff",
-          ...GIT_PLAIN_DIFF_ARGS,
-          "--text",
-          emptyTree,
-          "--",
-          `:(top,literal)${file}`,
-        ],
-        { ...options, maxOutputBytes: Number.POSITIVE_INFINITY },
-      ).pipe(
-        Effect.mapError((cause) =>
-          createGitCommandError(
-            "GitCore.commit.conflictMarkers",
-            cwd,
-            ["commit"],
-            `Could not check ${file} for conflict markers.`,
-            cause,
-          ),
-        ),
-      );
-      const diffLines = fileDiff.split("\n");
-      const lines = diffLines
-        .slice(diffLines.findIndex((line) => line.startsWith("@@")) + 1)
-        .filter((line) => line.startsWith("+"))
-        .map((line) => line.slice(1));
-      // Git also reports a lone "=======", which is valid content such as a heading underline.
-      const reported = (marker: string) =>
-        lines.some((line, index) => markerLines.has(index) && line.startsWith(marker));
-      if (reported("<") && reported(">")) conflicted.push(file);
-    }
-    if (conflicted.length > 0) {
-      return yield* createGitCommandError(
-        "GitCore.commit",
-        cwd,
-        ["commit"],
-        `Cannot commit with unresolved merge conflicts in ${conflicted.join(", ")}. Resolve them, then commit.`,
-      );
-    }
-  });
-
-  // Stages into the real index, or into a scratch index when `env` sets GIT_INDEX_FILE.
-  const stageCommitChanges = Effect.fn("stageCommitChanges")(function* (
-    cwd: string,
-    filePaths: readonly string[] | undefined,
-    env?: NodeJS.ProcessEnv,
-  ) {
-    // A copied split index must not rewrite or expire the repository's shared index files.
-    const config = [
-      ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
-      ...(env ? COMMIT_SCRATCH_INDEX_CONFIG_ARGS : []),
-    ];
-    const options = env ? { env } : {};
-    if (filePaths && filePaths.length > 0) {
-      const selection = {
-        // On stdin: a large selection on argv fails to spawn with E2BIG.
-        args: ["--pathspec-from-file=-", "--pathspec-file-nul"],
-        // Status paths are repository-relative while cwd can be a subdirectory project.
-        stdin: filePaths.map((filePath) => `:(top,literal)${filePath}\0`).join(""),
-      } as const;
-      if (env) {
-        const head = yield* executeGit(
-          "GitCore.prepareCommitContext.head",
-          cwd,
-          ["rev-parse", "--verify", "--quiet", "HEAD"],
-          { allowNonZeroExit: true },
-        );
-        // `reset` would clear the repository's merge state even with GIT_INDEX_FILE set.
-        yield* runGit(
-          "GitCore.prepareCommitContext.readTree",
-          cwd,
-          [...config, "read-tree", ...(head.code === 0 ? ["HEAD"] : ["--empty"])],
-          options,
-        );
-      } else {
-        // Like `git commit --only`, refuse before reset discards the merge, cherry-pick or revert state.
-        const inProgressHeads = [
-          { head: "MERGE_HEAD", operation: "merge" },
-          { head: "CHERRY_PICK_HEAD", operation: "cherry-pick" },
-          { head: "REVERT_HEAD", operation: "revert" },
-          // A conflicted multi-commit `cherry-pick --no-commit` writes only the sequencer; reset
-          // would clear its unmerged entries, so `--continue` would walk past the conflict.
-          { head: "sequencer", operation: "cherry-pick or revert" },
-        ] as const;
-        const statePaths = (yield* runGitStdout("GitCore.commit.mergeHead", cwd, [
-          "rev-parse",
-          ...inProgressHeads.flatMap(({ head }) => ["--git-path", head]),
-        ]))
-          .split(/\r?\n/g)
-          .map((line) => line.trim());
-        // Reftable keeps CHERRY_PICK_HEAD and REVERT_HEAD as refs with no file under .git. A
-        // same-named branch resolves to its full name; an ambiguity warning would blank stdout.
-        const isOperationRef = (head: string) =>
-          runGitStdout(
-            "GitCore.commit.operationRef",
-            cwd,
-            [
-              "-c",
-              "core.warnAmbiguousRefs=false",
-              "rev-parse",
-              "--verify",
-              "--quiet",
-              "--symbolic-full-name",
-              head,
-            ],
-            true,
-          ).pipe(Effect.map((ref) => ref.trim() === head));
-        for (const [index, { head, operation }] of inProgressHeads.entries()) {
-          const statePath = statePaths[index];
-          if (!statePath) continue;
-          const stateFileExists = yield* fileSystem
-            .exists(yield* resolveGitReportedPath(cwd, statePath))
-            .pipe(
-              Effect.mapError((cause) =>
-                createGitCommandError(
-                  "GitCore.commit.mergeHead",
-                  cwd,
-                  ["commit"],
-                  `Could not check whether a ${operation} is in progress.`,
-                  cause,
-                ),
-              ),
-            );
-          const inProgress =
-            stateFileExists ||
-            ((head === "CHERRY_PICK_HEAD" || head === "REVERT_HEAD") &&
-              (yield* isOperationRef(head)));
-          if (inProgress) {
-            return yield* createGitCommandError(
-              "GitCore.commit",
-              cwd,
-              ["commit"],
-              `Cannot commit selected files during a ${operation}. Commit all files to finish the ${operation}.`,
-            );
-          }
-        }
-        // Only the selection is reset, so files staged or conflicted outside it keep their index
-        // entries and the commit takes the selection with `--only`. A deletion already staged no
-        // longer matches `git add` unless its index entry is restored first.
-        yield* runGit(
-          "GitCore.commit.reset",
-          cwd,
-          [...config, "reset", "--quiet", ...selection.args],
-          { stdin: selection.stdin },
-        );
-      }
-      yield* runGit(
-        env ? "GitCore.prepareCommitContext.addSelected" : "GitCore.commit.addSelected",
-        cwd,
-        [...config, "add", "-A", ...selection.args],
-        { ...options, stdin: selection.stdin },
-      );
-      return selection;
-    } else {
-      yield* refuseLeftoverConflictMarkers(cwd, config, options);
-      yield* runGit(
-        env ? "GitCore.prepareCommitContext.addAll" : "GitCore.commit.addAll",
-        cwd,
-        [...config, "add", "-A"],
-        options,
-      );
-    }
-    return undefined;
-  });
-
-  const prepareCommitContext: GitCoreShape["prepareCommitContext"] = Effect.fn(
-    "prepareCommitContext",
-  )(function* (cwd, filePaths, options) {
-    return yield* Effect.scoped(
-      Effect.gen(function* () {
-        // Work on a copy of the index so generation never disturbs the user's staging.
-        const [indexValue = "", objectsValue = ""] = (yield* runGitStdout(
-          "GitCore.prepareCommitContext.gitPaths",
-          cwd,
-          ["rev-parse", "--git-path", "index", "--git-path", "objects"],
-        )).split(/\r?\n/g);
-        const indexPath = yield* resolveGitReportedPath(cwd, indexValue.trim());
-        const objectsPath = yield* resolveGitReportedPath(cwd, objectsValue.trim());
-        const directory = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "piedpiper-commit-index-",
-        });
-        const tempIndexPath = path.join(directory, "index");
-        // Staging writes blobs; put them in the temp directory so a draft leaves nothing behind.
-        // List every object directory Git resolved (nested and environment alternates) flat,
-        // since nesting the repository's objects one level deeper can pass Git's depth limit.
-        const countObjects = yield* runGitStdout("GitCore.prepareCommitContext.alternates", cwd, [
-          "count-objects",
-          "-v",
-        ]);
-        const alternates = [
-          objectsPath,
-          ...countObjects
-            .split(/\r?\n/g)
-            .flatMap((line) =>
-              line.startsWith("alternate: ") ? [line.slice("alternate: ".length)] : [],
-            ),
-        ];
-        const tempObjectsPath = path.join(directory, "objects");
-        yield* fileSystem.makeDirectory(tempObjectsPath);
-        const env = {
-          GIT_INDEX_FILE: tempIndexPath,
-          GIT_OBJECT_DIRECTORY: tempObjectsPath,
-          GIT_ALTERNATE_OBJECT_DIRECTORIES: alternates
-            .map(quoteAlternateObjectDirectory)
-            .join(platform === "win32" ? ";" : ":"),
-        } satisfies NodeJS.ProcessEnv;
-        if (yield* fileSystem.exists(indexPath)) {
-          const { mtime } = yield* fileSystem.stat(indexPath);
-          yield* fileSystem.copyFile(indexPath, tempIndexPath);
-          // Keep the original mtime so git's racy-clean check still re-reads recently written files.
-          const indexTime = Option.getOrElse(mtime, () => new Date(0));
-          yield* fileSystem.utimes(tempIndexPath, indexTime, indexTime);
-          yield* runGit(
-            "GitCore.prepareCommitContext.expandSplitIndex",
-            cwd,
-            [
-              ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
-              ...COMMIT_SCRATCH_INDEX_CONFIG_ARGS,
-              "update-index",
-              "--no-split-index",
-            ],
-            { env },
-          );
-        } else {
-          yield* runGit(
-            "GitCore.prepareCommitContext.emptyIndex",
-            cwd,
-            [
-              ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
-              ...COMMIT_SCRATCH_INDEX_CONFIG_ARGS,
-              "read-tree",
-              "--empty",
-            ],
-            { env },
-          );
-        }
-        yield* stageCommitChanges(cwd, filePaths, env);
-
-        const stagedSummary = yield* runGitStdoutWithOptions(
-          "GitCore.prepareCommitContext.stagedSummary",
-          cwd,
-          [
-            ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
-            ...DIFF_NOT_RELATIVE_CONFIG_ARGS,
-            "diff",
-            "--no-color",
-            "--cached",
-            "--name-status",
-          ],
-          { env, maxOutputBytes: STATUS_MAX_OUTPUT_BYTES },
-        ).pipe(Effect.map((stdout) => stdout.trim()));
-        if (stagedSummary.length === 0) {
-          // Like git commit, a merge resolved to HEAD's tree still records its merge commit.
-          const mergeHeadPath = yield* runGitStdout("GitCore.prepareCommitContext.mergeHead", cwd, [
-            "rev-parse",
-            "--git-path",
-            "MERGE_HEAD",
-          ]);
-          if (
-            !(yield* fileSystem.exists(yield* resolveGitReportedPath(cwd, mergeHeadPath.trim())))
-          ) {
-            return null;
-          }
-        }
-        if (options?.includePatch === false) {
-          return { stagedSummary, stagedPatch: "" };
-        }
-
-        const stagedPatch = yield* runGitStdoutWithOptions(
-          "GitCore.prepareCommitContext.stagedPatch",
-          cwd,
-          [
-            ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
-            ...STABLE_PATCH_CONFIG_ARGS,
-            "diff",
-            ...GIT_PLAIN_DIFF_ARGS,
-            ...STABLE_PATCH_RENDER_ARGS,
-            "--cached",
-            "--patch",
-            "--minimal",
-          ],
-          {
-            env,
-            maxOutputBytes: PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES,
-            truncateOutputAtMaxBytes: true,
-          },
-        );
-
-        return {
-          stagedSummary,
-          stagedPatch,
-        };
-      }),
-    ).pipe(
-      Effect.catchTag("PlatformError", (cause) =>
-        Effect.fail(
-          createGitCommandError(
-            "GitCore.prepareCommitContext",
-            cwd,
-            ["diff", "--cached"],
-            "Failed to prepare the temporary commit index.",
-            cause,
-          ),
-        ),
-      ),
-    );
-  });
-
-  const commit: GitCoreShape["commit"] = Effect.fn("commit")(function* (
-    cwd,
-    subject,
-    body,
-    options?: GitCommitOptions,
-  ) {
-    // Set for a selected-file commit: the index keeps what is staged outside the selection.
-    const selection =
-      options?.stage !== undefined
-        ? yield* stageCommitChanges(cwd, options.stage.filePaths)
-        : undefined;
-    const args = ["commit", "-m", subject];
-    const trimmedBody = body.trim();
-    if (trimmedBody.length > 0) {
-      args.push("-m", trimmedBody);
-    }
-    if (selection) {
-      args.push("--only", ...selection.args);
-    }
-    const progress =
-      options?.progress?.onOutputLine === undefined
-        ? options?.progress
-        : {
-            ...options.progress,
-            onStdoutLine: (line: string) =>
-              options.progress?.onOutputLine?.({ stream: "stdout", text: line }) ?? Effect.void,
-            onStderrLine: (line: string) =>
-              options.progress?.onOutputLine?.({ stream: "stderr", text: line }) ?? Effect.void,
-          };
-    yield* executeGit("GitCore.commit.commit", cwd, args, {
-      maxOutputBytes: STATUS_MAX_OUTPUT_BYTES,
-      ...(selection ? { stdin: selection.stdin } : {}),
-      ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-      ...(progress ? { progress } : {}),
-    }).pipe(Effect.asVoid);
-    // --only runs hooks on a temporary index, so a hook's `git add` never reaches the real one.
-    // The commit is already recorded, so a failed sync is reported, not raised.
-    const indexSyncFailed = selection
-      ? yield* runGit(
-          "GitCore.commit.syncSelectedIndex",
-          cwd,
-          ["reset", "--quiet", "HEAD", ...selection.args],
-          { stdin: selection.stdin },
-        ).pipe(
-          Effect.as(false),
-          Effect.catch((cause) =>
-            Effect.logWarning("committed, but could not sync the selected paths in the index", {
-              cause,
-            }).pipe(Effect.as(true)),
-          ),
-        )
-      : false;
-    const commitSha = yield* runGitStdout("GitCore.commit.revParseHead", cwd, [
-      "rev-parse",
-      "HEAD",
-    ]).pipe(Effect.map((stdout) => stdout.trim()));
-
-    return { commitSha, indexSyncFailed };
-  });
-
-  // `push -u` exits 0 without the upstream when another writer holds the config lock.
-  const recordPushedUpstream = Effect.fn("recordPushedUpstream")(
-    function* (cwd: string, branch: string, remoteName: string, remoteBranch: string = branch) {
-      const mergeKey = `branch.${branch}.merge`;
-      const previousMerge = yield* readConfigValue(cwd, mergeKey);
-      yield* runConfigWrite("GitCore.pushCurrentBranch.recordUpstreamMerge", cwd, [
-        "config",
-        mergeKey,
-        `refs/heads/${remoteBranch}`,
-      ]);
-      yield* runConfigWrite("GitCore.pushCurrentBranch.recordUpstreamRemote", cwd, [
-        "config",
-        `branch.${branch}.remote`,
-        remoteName,
-      ]).pipe(
-        // A new merge ref under the old remote would track the wrong branch, so put it back.
-        Effect.tapError(() =>
-          runConfigWrite(
-            "GitCore.pushCurrentBranch.restoreUpstreamMerge",
-            cwd,
-            previousMerge === null
-              ? ["config", "--unset", mergeKey]
-              : ["config", mergeKey, previousMerge],
-          ).pipe(Effect.ignore),
-        ),
-      );
-      // Matches what `push -u` sets for a remote upstream.
-      const autoSetupRebase = yield* readConfigValue(cwd, "branch.autoSetupRebase");
-      if (autoSetupRebase === "always" || autoSetupRebase === "remote") {
-        yield* runConfigWrite("GitCore.pushCurrentBranch.recordUpstreamRebase", cwd, [
-          "config",
-          `branch.${branch}.rebase`,
-          "true",
-        ]);
-      }
-      return true;
-    },
-    Effect.catch((cause) =>
-      Effect.logWarning("pushed, but could not record the branch upstream", { cause }).pipe(
-        Effect.as(false),
-      ),
-    ),
-  );
-
-  // Publishing retargets tracking, so the base is recorded first; base resolution reads gh-merge-base.
-  const recordBranchMergeBaseIfUnset = Effect.fn("recordBranchMergeBaseIfUnset")(function* (
-    cwd: string,
-    branch: string,
-    baseBranch: string,
-  ) {
-    const configuredMergeBase = yield* runGitStdout(
-      "GitCore.pushCurrentBranch.readMergeBase",
-      cwd,
-      ["config", "--get", `branch.${branch}.gh-merge-base`],
-      true,
-    ).pipe(Effect.map((stdout) => stdout.trim()));
-    if (configuredMergeBase.length === 0) {
-      yield* runConfigWrite("GitCore.pushCurrentBranch.recordMergeBase", cwd, [
-        "config",
-        `branch.${branch}.gh-merge-base`,
-        baseBranch,
-      ]);
-    }
-  });
-
-  // The remote upstream a branch still has configured after status reported none (its ref is gone).
-  const readGoneUpstream = Effect.fn("readGoneUpstream")(function* (cwd: string, branch: string) {
-    const [remoteName, mergeRef] = yield* Effect.all(
-      [
-        readConfigValue(cwd, `branch.${branch}.remote`),
-        readConfigValue(cwd, `branch.${branch}.merge`),
-      ],
-      { concurrency: "unbounded" },
-    ).pipe(Effect.orElseSucceed(() => [null, null] as const));
-    if (!remoteName || remoteName === "." || !mergeRef?.startsWith("refs/heads/")) return null;
-    const upstreamBranch = mergeRef.slice("refs/heads/".length);
-    if (upstreamBranch.length === 0) return null;
-    return { remoteName, upstreamBranch, upstreamRef: `${remoteName}/${upstreamBranch}` };
-  });
-
-  const pushCurrentBranch: GitCoreShape["pushCurrentBranch"] = Effect.fn("pushCurrentBranch")(
-    function* (cwd, fallbackBranch) {
-      const details = yield* statusDetails(cwd);
-      const branch = details.branch ?? fallbackBranch;
-      if (!branch) {
-        return yield* createGitCommandError(
-          "GitCore.pushCurrentBranch",
-          cwd,
-          ["push"],
-          "Cannot push from detached HEAD.",
-        );
-      }
-      yield* awaitStatusFetches(cwd, yield* readBranchRemote(cwd, branch));
-
-      const hasNoLocalDelta = details.aheadCount === 0 && details.behindCount === 0;
-      if (hasNoLocalDelta) {
-        if (details.hasUpstream) {
-          return {
-            status: "skipped_up_to_date" as const,
-            branch,
-            ...(details.upstreamRef ? { upstreamBranch: details.upstreamRef } : {}),
-          };
-        }
-
-        const comparableBaseBranch = yield* resolveBaseBranchForNoUpstream(cwd, branch).pipe(
-          Effect.catch(() => Effect.succeed(null)),
-        );
-        if (comparableBaseBranch) {
-          const publishRemoteName = yield* resolvePushRemoteName(cwd, branch).pipe(
-            Effect.catch(() => Effect.succeed(null)),
-          );
-          if (!publishRemoteName) {
-            return {
-              status: "skipped_up_to_date" as const,
-              branch,
-            };
-          }
-
-          // The base can contain HEAD while the publish branch is still behind it.
-          const publishContainsHead = yield* executeGit(
-            "GitCore.pushCurrentBranch.publishContainsHead",
-            cwd,
-            ["merge-base", "--is-ancestor", "HEAD", `refs/remotes/${publishRemoteName}/${branch}`],
-            { allowNonZeroExit: true },
-          ).pipe(
-            Effect.map((result) => result.code === 0),
-            Effect.catch(() => Effect.succeed(false)),
-          );
-          if (publishContainsHead) {
-            return {
-              status: "skipped_up_to_date" as const,
-              branch,
-            };
-          }
-        }
-      }
-
-      if (!details.hasUpstream) {
-        // A deleted upstream keeps its config: republish to it when it was this branch's own,
-        // otherwise it was the base, so record that before publishing.
-        const goneUpstream = yield* readGoneUpstream(cwd, branch);
-        const ownGoneUpstream =
-          goneUpstream !== null && isUpstreamPushTarget(branch, goneUpstream) ? goneUpstream : null;
-        const publishRemoteName = yield* resolvePushRemoteName(
-          cwd,
-          branch,
-          ownGoneUpstream?.remoteName ?? null,
-        );
-        if (!publishRemoteName) {
-          return yield* createGitCommandError(
-            "GitCore.pushCurrentBranch",
-            cwd,
-            ["push"],
-            "Cannot push because no git remote is configured for this repository.",
-          );
-        }
-        if (goneUpstream !== null && ownGoneUpstream === null) {
-          yield* recordBranchMergeBaseIfUnset(cwd, branch, goneUpstream.upstreamBranch);
-        }
-        const remoteBranch = ownGoneUpstream?.upstreamBranch ?? branch;
-        yield* runGit(
-          "GitCore.pushCurrentBranch.pushWithUpstream",
-          cwd,
-          ["push", "--", publishRemoteName, `HEAD:refs/heads/${remoteBranch}`],
-          { timeoutMs: PUSH_TIMEOUT_MS },
-        );
-        return {
-          status: "pushed" as const,
-          branch,
-          upstreamBranch: `${publishRemoteName}/${remoteBranch}`,
-          setUpstream: yield* recordPushedUpstream(cwd, branch, publishRemoteName, remoteBranch),
-        };
-      }
-
-      // Publishing retargets tracking, so record the base first; base resolution reads gh-merge-base.
-      const publishOwnBranch = Effect.fn("publishOwnBranch")(function* (
-        publishRemoteName: string,
-        baseBranch: string,
-      ) {
-        yield* recordBranchMergeBaseIfUnset(cwd, branch, baseBranch);
-        yield* runGit(
-          "GitCore.pushCurrentBranch.pushOwnBranch",
-          cwd,
-          ["push", "--", publishRemoteName, `HEAD:refs/heads/${branch}`],
-          { timeoutMs: PUSH_TIMEOUT_MS },
-        );
-        return {
-          status: "pushed" as const,
-          branch,
-          upstreamBranch: `${publishRemoteName}/${branch}`,
-          setUpstream: yield* recordPushedUpstream(cwd, branch, publishRemoteName),
-        };
-      });
-
-      const currentUpstream = yield* resolveCurrentUpstream(cwd).pipe(
-        Effect.catch(() => Effect.succeed(null)),
-      );
-      if (currentUpstream) {
-        // Pushing onto a base branch the feature was cut from would write its commits there.
-        if (!isUpstreamPushTarget(branch, currentUpstream)) {
-          const publishRemoteName =
-            (yield* resolvePushRemoteName(cwd, branch).pipe(
-              Effect.catch(() => Effect.succeed(null)),
-            )) ?? currentUpstream.remoteName;
-          return yield* publishOwnBranch(publishRemoteName, currentUpstream.upstreamBranch);
-        }
-        yield* runGit(
-          "GitCore.pushCurrentBranch.pushUpstream",
-          cwd,
-          [
-            "push",
-            "--",
-            currentUpstream.remoteName,
-            `HEAD:refs/heads/${currentUpstream.upstreamBranch}`,
-          ],
-          { timeoutMs: PUSH_TIMEOUT_MS },
-        );
-        return {
-          status: "pushed" as const,
-          branch,
-          upstreamBranch: currentUpstream.upstreamRef,
-          setUpstream: false,
-        };
-      }
-
-      // A local upstream (`checkout -b stacked --track base`): a plain push would write into `base`.
-      const upstreamRemote = yield* runGitStdout(
-        "GitCore.pushCurrentBranch.readUpstreamRemote",
-        cwd,
-        ["config", "--get", `branch.${branch}.remote`],
-        true,
-      ).pipe(
-        Effect.map((stdout) => stdout.trim()),
-        Effect.catch(() => Effect.succeed("")),
-      );
-      if (upstreamRemote === "." && details.upstreamRef) {
-        const publishRemoteName = yield* resolvePushRemoteName(cwd, branch).pipe(
-          Effect.catch(() => Effect.succeed(null)),
-        );
-        if (publishRemoteName) {
-          return yield* publishOwnBranch(publishRemoteName, details.upstreamRef);
-        }
-      }
-
-      yield* runGit("GitCore.pushCurrentBranch.push", cwd, ["push"], {
-        timeoutMs: PUSH_TIMEOUT_MS,
-      });
-      return {
-        status: "pushed" as const,
-        branch,
-        ...(details.upstreamRef ? { upstreamBranch: details.upstreamRef } : {}),
-        setUpstream: false,
-      };
-    },
-  );
-
-  const pullCurrentBranch: GitCoreShape["pullCurrentBranch"] = Effect.fn("pullCurrentBranch")(
-    function* (cwd) {
-      // The pull fetches itself, so status must not start (and wait on) a background fetch.
-      const details = yield* statusDetails(cwd, { skipUpstreamRefresh: true });
-      const branch = details.branch;
-      if (!branch) {
-        return yield* createGitCommandError(
-          "GitCore.pullCurrentBranch",
-          cwd,
-          ["pull", "--ff-only"],
-          "Cannot pull from detached HEAD.",
-        );
-      }
-      if (!details.hasUpstream) {
-        return yield* createGitCommandError(
-          "GitCore.pullCurrentBranch",
-          cwd,
-          ["pull", "--ff-only"],
-          "Current branch has no upstream configured. Push with upstream first.",
-        );
-      }
-      // The upstream-only retry leaves other remote-tracking refs stale, so a claimed status fetch
-      // must still run after it.
-      let fetchedUpstreamOnly = false;
-      const branchRemote = yield* readBranchRemote(cwd, branch);
-      const gitCommonDir =
-        branchRemote === null
-          ? null
-          : yield* resolveGitCommonDir(cwd).pipe(Effect.orElseSucceed(() => null));
-      const pending =
-        gitCommonDir === null || branchRemote === null
-          ? undefined
-          : statusFetches.get(statusRefreshFailureKey(gitCommonDir, branchRemote));
-      if (pending) {
-        // A fetch still queued behind other repositories' fetches is claimed: the pull's own
-        // fetch replaces it. One already running may hold ref locks, so let it finish first.
-        const claimed = yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            if (pending.state.phase !== "queued") return false;
-            pending.state.phase = "claimed";
-            yield* Effect.addFinalizer((exit) =>
-              Deferred.succeed(
-                pending.state.finished,
-                Exit.isSuccess(exit) && !fetchedUpstreamOnly,
-              ),
-            );
-            yield* Deferred.succeed(pending.state.claimed, undefined);
-            return true;
-          }),
-        );
-        if (!claimed) {
-          yield* Fiber.await(pending.fiber).pipe(Effect.timeoutOption(STATUS_FETCH_JOIN_WAIT));
-        }
-      } else if (branchRemote === null) {
-        yield* awaitStatusFetches(cwd);
-      }
-      const beforeSha = yield* runGitStdout(
-        "GitCore.pullCurrentBranch.beforeSha",
-        cwd,
-        ["rev-parse", "HEAD"],
-        true,
-      ).pipe(Effect.map((stdout) => stdout.trim()));
-      // HEAD before and after decides the result; a large fast-forward's diffstat must not fail a
-      // pull git already applied. A deadline would kill git mid-checkout (e.g. a slow LFS smudge)
-      // and strand a half-updated tree.
-      const pullOptions = {
-        timeoutMs: null,
-        truncateOutputAtMaxBytes: true,
-        allowNonZeroExit: true,
-      } satisfies ExecuteGitOptions;
-      let pullArgs: ReadonlyArray<string> = ["pull", "--ff-only"];
-      let pullResult = yield* executeGit(
-        "GitCore.pullCurrentBranch.pull",
-        cwd,
-        pullArgs,
-        pullOptions,
-      );
-      if (pullResult.code !== 0 && isRefLockFailure(pullResult.stderr)) {
-        const [remote, mergeRefs, currentBranch, currentSha] = yield* Effect.all(
-          [
-            readConfigValue(cwd, `branch.${branch}.remote`),
-            runGitStdout(
-              "GitCore.pullCurrentBranch.mergeRefs",
-              cwd,
-              ["config", "--get-all", `branch.${branch}.merge`],
-              true,
-            ).pipe(Effect.map((stdout) => stdout.split(/\r?\n/).filter((line) => line.length > 0))),
-            runGitStdout(
-              "GitCore.pullCurrentBranch.currentBranch",
-              cwd,
-              ["symbolic-ref", "--quiet", "--short", "HEAD"],
-              true,
-            ).pipe(Effect.map((stdout) => stdout.trim())),
-            runGitStdout(
-              "GitCore.pullCurrentBranch.currentSha",
-              cwd,
-              ["rev-parse", "HEAD"],
-              true,
-            ).pipe(Effect.map((stdout) => stdout.trim())),
-          ],
-          { concurrency: "unbounded" },
-        );
-        const [mergeRef] = mergeRefs;
-        // The full fetch may have lost an unrelated ref's lock; retry only the upstream, and only
-        // while HEAD is where the pull started.
-        if (
-          remote &&
-          remote !== "." &&
-          mergeRef &&
-          mergeRefs.length === 1 &&
-          currentBranch === branch &&
-          currentSha === beforeSha
-        ) {
-          pullArgs = ["pull", "--ff-only", "--", remote, mergeRef];
-          fetchedUpstreamOnly = true;
-          pullResult = yield* executeGit(
-            "GitCore.pullCurrentBranch.pull",
-            cwd,
-            pullArgs,
-            pullOptions,
-          );
-        }
-      }
-      if (pullResult.code !== 0) {
-        return yield* failNonZeroGitResult(
-          "GitCore.pullCurrentBranch.pull",
-          cwd,
-          pullArgs,
-          pullResult,
-          "git pull failed",
-        );
-      }
-      const afterSha = yield* runGitStdout(
-        "GitCore.pullCurrentBranch.afterSha",
-        cwd,
-        ["rev-parse", "HEAD"],
-        true,
-      ).pipe(Effect.map((stdout) => stdout.trim()));
-
-      const refreshed = yield* statusDetails(cwd, { skipUpstreamRefresh: true });
-      return {
-        status:
-          beforeSha.length > 0 && beforeSha === afterSha
-            ? ("skipped_up_to_date" as const)
-            : ("pulled" as const),
-        branch,
-        upstreamBranch: refreshed.upstreamRef,
-      };
-    },
-    Effect.scoped,
-  );
-
-  const readRangeContext: GitCoreShape["readRangeContext"] = Effect.fn("readRangeContext")(
-    function* (cwd, baseBranch) {
-      const range = `${baseBranch}..HEAD`;
-      const [commitSummary, diffSummary, diffPatch] = yield* Effect.all(
-        [
-          runGitStdoutWithOptions(
-            "GitCore.readRangeContext.log",
-            cwd,
-            [
-              "log",
-              "--oneline",
-              "--no-color",
-              "--no-show-signature",
-              "--no-decorate",
-              "--end-of-options",
-              range,
-            ],
-            {
-              maxOutputBytes: RANGE_COMMIT_SUMMARY_MAX_OUTPUT_BYTES,
-              truncateOutputAtMaxBytes: true,
-            },
-          ),
-          runGitStdoutWithOptions(
-            "GitCore.readRangeContext.diffStat",
-            cwd,
-            [
-              ...DIFF_NOT_RELATIVE_CONFIG_ARGS,
-              "diff",
-              "--stat",
-              "--no-color",
-              "--end-of-options",
-              range,
-            ],
-            {
-              maxOutputBytes: RANGE_DIFF_SUMMARY_MAX_OUTPUT_BYTES,
-              truncateOutputAtMaxBytes: true,
-            },
-          ),
-          runGitStdoutWithOptions(
-            "GitCore.readRangeContext.diffPatch",
-            cwd,
-            [
-              ...STABLE_PATCH_CONFIG_ARGS,
-              "diff",
-              ...GIT_PLAIN_DIFF_ARGS,
-              ...STABLE_PATCH_RENDER_ARGS,
-              "--patch",
-              "--minimal",
-              "--end-of-options",
-              range,
-            ],
-            {
-              maxOutputBytes: RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
-              truncateOutputAtMaxBytes: true,
-            },
-          ),
-        ],
-        { concurrency: "unbounded" },
-      );
-
-      return {
-        commitSummary,
-        diffSummary,
-        diffPatch,
-      };
-    },
-  );
 
   const readConfigValue: GitCoreShape["readConfigValue"] = (cwd, key) =>
     runGitStdout("GitCore.readConfigValue", cwd, ["config", "--get", key], true).pipe(
@@ -3810,15 +2574,10 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
   });
 
   const createBranch: GitCoreShape["createBranch"] = (input) =>
-    executeGit(
-      "GitCore.createBranch",
-      input.cwd,
-      ["branch", "--", input.branch, ...(input.startPoint ? [input.startPoint] : [])],
-      {
-        timeoutMs: 10_000,
-        fallbackErrorMessage: "git branch create failed",
-      },
-    ).pipe(Effect.asVoid);
+    executeGit("GitCore.createBranch", input.cwd, ["branch", "--", input.branch], {
+      timeoutMs: 10_000,
+      fallbackErrorMessage: "git branch create failed",
+    }).pipe(Effect.asVoid);
 
   const checkoutBranch: GitCoreShape["checkoutBranch"] = Effect.fn("checkoutBranch")(
     function* (input) {
@@ -3913,31 +2672,10 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       fallbackErrorMessage: "git init failed",
     }).pipe(Effect.asVoid);
 
-  const listLocalBranchNames: GitCoreShape["listLocalBranchNames"] = (cwd) =>
-    runGitStdout("GitCore.listLocalBranchNames", cwd, [
-      "branch",
-      "--list",
-      "--no-column",
-      // `refname:short` prints `heads/<name>` when a tag shares the name.
-      "--format=%(refname:lstrip=2)",
-    ]).pipe(
-      Effect.map((stdout) =>
-        stdout
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line.length > 0),
-      ),
-    );
-
   return {
     execute,
     status,
     statusDetails,
-    prepareCommitContext,
-    commit,
-    pushCurrentBranch,
-    pullCurrentBranch,
-    readRangeContext,
     readConfigValue,
     isInsideWorkTree,
     listWorkspaceFiles,
@@ -3953,7 +2691,6 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     createBranch,
     checkoutBranch,
     initRepo,
-    listLocalBranchNames,
   } satisfies GitCoreShape;
 });
 

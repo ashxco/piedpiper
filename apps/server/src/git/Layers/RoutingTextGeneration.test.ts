@@ -185,16 +185,6 @@ describe("resolveRunnableTextGenerationSelection", () => {
 
 const recordingTextGeneration = (name: string, calls: Array<[string, ModelSelection]>) =>
   ({
-    generateCommitMessage: (input) =>
-      Effect.sync(() => {
-        calls.push([name, input.modelSelection]);
-        return { subject: name, body: "" };
-      }),
-    generatePrContent: (input) =>
-      Effect.sync(() => {
-        calls.push([name, input.modelSelection]);
-        return { title: name, body: "" };
-      }),
     generateBranchName: (input) =>
       Effect.sync(() => {
         calls.push([name, input.modelSelection]);
@@ -266,18 +256,16 @@ describe("makeRoutingTextGenerationFrom", () => {
 
     const error = await Effect.runPromise(
       Effect.flip(
-        routing.generateCommitMessage({
+        routing.generateBranchName({
           cwd: "/repo",
-          branch: null,
-          stagedSummary: "",
-          stagedPatch: "",
+          message: "hi",
           modelSelection: claudeSelection,
         }),
       ),
     );
 
     expect(error._tag).toBe("TextGenerationError");
-    expect(error.operation).toBe("generateCommitMessage");
+    expect(error.operation).toBe("generateBranchName");
     expect(calls).toEqual([]);
   });
 });

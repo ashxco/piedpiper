@@ -140,16 +140,17 @@ describe("applyServerSettingsPatch", () => {
     });
   });
 
-  it("merges nested commit message style patches without dropping siblings", () => {
-    const withCustom = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      commitMessageStyle: { mode: "custom", customInstructions: "Use the imperative mood." },
+  it("merges nested patches without dropping siblings", () => {
+    const withLogs = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      observability: { otlpLogsUrl: "http://localhost:4318/v1/logs" },
     });
-    const next = applyServerSettingsPatch(withCustom, {
-      commitMessageStyle: { mode: "conventional_commits" },
+    const next = applyServerSettingsPatch(withLogs, {
+      observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
     });
-    expect(next.commitMessageStyle).toEqual({
-      mode: "conventional_commits",
-      customInstructions: "Use the imperative mood.",
+    expect(next.observability).toEqual({
+      ...DEFAULT_SERVER_SETTINGS.observability,
+      otlpLogsUrl: "http://localhost:4318/v1/logs",
+      otlpTracesUrl: "http://localhost:4318/v1/traces",
     });
   });
 });

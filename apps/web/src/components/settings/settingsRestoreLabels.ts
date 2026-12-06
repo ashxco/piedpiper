@@ -38,7 +38,6 @@ export const RESTORABLE_SETTING_LABELS: ReadonlyArray<
   ["sidebarThreadPreviewCount", "Sidebar threads"],
   ["diffColorScheme", "Diff colours"],
   // Git
-  ["commitMessageStyle", "Commit message style"],
   ["automaticGitFetchIntervalMs", "Background fetch"],
   ["autoPullDefaultBranch", "Pull default branch"],
   ["newWorktreesStartFromOrigin", "Start worktrees from remote"],

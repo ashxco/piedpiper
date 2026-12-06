@@ -222,19 +222,13 @@ it.layer(NodeServices.layer)("server settings", (it) => {
       const fileSystem = yield* FileSystem.FileSystem;
 
       yield* serverSettings.updateSettings({
-        commitMessageStyle: { mode: "custom", customInstructions: "  Prefix with the area.  " },
         automaticGitFetchIntervalMs: 0,
         worktreeSubmodules: "none",
       });
       const next = yield* serverSettings.updateSettings({
-        commitMessageStyle: { mode: "conventional_commits" },
         threadTitleInstructions: "  Name the subsystem first.  ",
       });
 
-      assert.deepEqual(next.commitMessageStyle, {
-        mode: "conventional_commits",
-        customInstructions: "Prefix with the area.",
-      });
       assert.equal(next.threadTitleInstructions, "Name the subsystem first.");
       assert.equal(next.automaticGitFetchIntervalMs, 0);
       assert.equal(next.worktreeSubmodules, "none");
@@ -243,17 +237,12 @@ it.layer(NodeServices.layer)("server settings", (it) => {
       const raw = yield* fileSystem.readFileString(serverConfig.settingsPath);
       assert.deepEqual(JSON.parse(raw), {
         threadTitleInstructions: "Name the subsystem first.",
-        commitMessageStyle: {
-          mode: "conventional_commits",
-          customInstructions: "Prefix with the area.",
-        },
         automaticGitFetchIntervalMs: 0,
         worktreeSubmodules: "none",
       });
 
       // Setting values back to their defaults removes them from the file.
       yield* serverSettings.updateSettings({
-        commitMessageStyle: { mode: "repo_conventions", customInstructions: "" },
         threadTitleInstructions: "",
         automaticGitFetchIntervalMs: DEFAULT_SERVER_SETTINGS.automaticGitFetchIntervalMs,
         worktreeSubmodules: DEFAULT_SERVER_SETTINGS.worktreeSubmodules,

@@ -5,10 +5,6 @@ vi.mock("../nativeApi", () => ({
   ensureNativeApi: vi.fn(),
 }));
 
-vi.mock("../wsRpcClient", () => ({
-  getWsRpcClient: vi.fn(),
-}));
-
 import type { InfiniteData } from "@tanstack/react-query";
 import type {
   GitCreateWorktreeProgressEvent,
@@ -26,8 +22,6 @@ import {
   invalidateGitAfterMutation,
   gitQueryKeys,
   gitPreparePullRequestThreadMutationOptions,
-  gitPullMutationOptions,
-  gitRunStackedActionMutationOptions,
   invalidateGitStatusQuery,
   gitStatusQueryOptions,
   selectChatGitStatus,
@@ -73,16 +67,6 @@ it("keeps the chat selection stable when only git file counts change", () => {
 });
 
 describe("gitMutationKeys", () => {
-  it("scopes stacked action keys by cwd", () => {
-    expect(gitMutationKeys.runStackedAction("/repo/a")).not.toEqual(
-      gitMutationKeys.runStackedAction("/repo/b"),
-    );
-  });
-
-  it("scopes pull keys by cwd", () => {
-    expect(gitMutationKeys.pull("/repo/a")).not.toEqual(gitMutationKeys.pull("/repo/b"));
-  });
-
   it("scopes pull request thread preparation keys by cwd", () => {
     expect(gitMutationKeys.preparePullRequestThread("/repo/a")).not.toEqual(
       gitMutationKeys.preparePullRequestThread("/repo/b"),
@@ -92,19 +76,6 @@ describe("gitMutationKeys", () => {
 
 describe("git mutation options", () => {
   const queryClient = new QueryClient();
-
-  it("attaches cwd-scoped mutation key for runStackedAction", () => {
-    const options = gitRunStackedActionMutationOptions({
-      cwd: "/repo/a",
-      queryClient,
-    });
-    expect(options.mutationKey).toEqual(gitMutationKeys.runStackedAction("/repo/a"));
-  });
-
-  it("attaches cwd-scoped mutation key for pull", () => {
-    const options = gitPullMutationOptions({ cwd: "/repo/a", queryClient });
-    expect(options.mutationKey).toEqual(gitMutationKeys.pull("/repo/a"));
-  });
 
   it("attaches cwd-scoped mutation key for preparePullRequestThread", () => {
     const options = gitPreparePullRequestThreadMutationOptions({

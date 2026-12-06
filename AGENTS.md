@@ -96,12 +96,15 @@ Concrete examples:
 - `hooks/useComposerSession.ts` — bundles related composer derivation `useMemo`s into one hook with an explicit input/output shape
 - `hooks/useThreadPlanCatalog.ts`, `hooks/useLocalDispatchState.ts` — derivation hooks pulled out of `ChatView.tsx`
 - `hooks/useSidebarProjectDnd.ts`, `hooks/useSidebarThreadJumpKeybindings.ts` — DnD and keybinding logic pulled out of `Sidebar.tsx`
-- `components/chat/ChatComposer.tsx` — composer form, drag/drop, command menu, working status bar (extracted from ChatView)
-- `components/chat/ChatTerminalSection.tsx` — terminal drawer mount state (extracted from ChatView)
+- `components/chat/ChatComposer.tsx` — the composer: one row of the "+" menu (`ComposerActionsMenu.tsx`: attach, stashed prompts, effort, agent/plan mode, access), the prompt, the icon-only model picker (its tooltip names the effort) and send; drag/drop, the command menu, and the working pill above it (extracted from ChatView)
+- `components/WorkingMark.tsx`, `lib/twinkle.ts` — the twinkling 3×3 dot mark shown wherever something is working (sidebar rows, the working pill)
+- `components/chat/ChatTerminalSection.tsx` — terminal drawer mount state (extracted from ChatView). The terminal has no button: it opens from the `terminal.toggle` shortcut, the command palette, or View > Toggle Terminal in the desktop app
 - `components/chat/ChatPlanPanel.tsx` — plan sidebar with imperative handle (extracted from ChatView)
 - `components/chat/MissingCwdBanner.tsx` — inline banner for missing project folders
 - `components/chat/ToolInputCodePreview.tsx` — streaming tool input preview with diff view and bash syntax highlighting
-- `components/office-mode/OfficeMode.tsx` — virtual office: maps threads to agent seats and NPCs, owns the HUD (zoom, time of day) and the floating card (quote/swap modes)
+- `components/office-mode/OfficeMode.tsx` — virtual office: wires thread data, zoom, time of day and the quote card to the renderer
+- `components/office-mode/officeCast.ts` — pure assignment of seats (a named agent per thread) and NPCs per tile
+- `components/office-mode/OfficeHud.tsx`, `OfficeQuoteCard.tsx`, `SwapPicker.tsx`, `EdgeGlow.tsx`, `Joystick.tsx` — the office's overlays
 - `components/office-mode/officeRenderer.ts` — canvas renderer for the office (camera, building, skyline, furniture, shadows, time of day, agents walking to gatherings, pointer handling). No React.
 - `components/office-mode/officeLayout.ts` — pure layout: furniture per tile, desks and seats, gathering spots, walking routes, light per hour
 - `components/office-mode/seatLayout.ts`, `officeKit.ts`, `npcCharacters.ts`, `characterLines.ts` — static data modules for the office
@@ -116,11 +119,14 @@ WebP pictures for the office: `shell-*.webp` (the empty building per time of day
 characters/
   sheets/            — one WebP sprite sheet per character, drawn by the office renderer
                        agents: 5×2 grid of 288×400 cells: S, SE, E, NE, N, NW, W, SW, then asleep
-                       NPCs: 5×5 grid of 224×304 cells: a row per direction (S, SE, E, NE, N; the
-                       other three are mirrored), 4 walk frames then a standing pose per row
-  npcs/              — NPC stills for the quote card and swap picker (224×304 PNG, standing, from the front)
-  resized-agents/    — agent stills for the quote card (288×400 PNG, from the front)
+                       NPCs: 5×8 grid of 224×304 cells: a row per direction in the same order,
+                       4 walk frames then a standing pose per row (a 5-row sheet, S to N only, is
+                       still read and its right-facing rows are mirrored)
+  npcs/              — NPC stills for the quote card and swap picker (224×304 WebP, standing, from the front)
+  resized-agents/    — agent stills for the quote card (288×400 WebP, from the front)
 ```
+
+The scripts that make these pictures and the office art, and how to run them, are in `scripts/office-art/`.
 
 ## Coding Standards
 

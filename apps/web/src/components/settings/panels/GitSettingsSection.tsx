@@ -1,6 +1,5 @@
 import {
   type BranchNamingMode,
-  type CommitMessageStyleMode,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL_MS,
   MAX_AUTOMATIC_GIT_FETCH_INTERVAL_MS,
   type WorktreeSubmodules,
@@ -20,12 +19,6 @@ import {
   type SettingsSelectOption,
 } from "./SettingsPrimitives";
 
-const COMMIT_MESSAGE_STYLE_OPTIONS: ReadonlyArray<SettingsSelectOption<CommitMessageStyleMode>> = [
-  { value: "repo_conventions", label: "Match the repository" },
-  { value: "conventional_commits", label: "Conventional Commits" },
-  { value: "custom", label: "Custom" },
-];
-
 const WORKTREE_SUBMODULES_OPTIONS: ReadonlyArray<SettingsSelectOption<WorktreeSubmodules>> = [
   { value: "recursive", label: "All, recursively" },
   { value: "top-level", label: "Top level only" },
@@ -42,48 +35,13 @@ const AUTOMATIC_GIT_FETCH_INTERVAL_PRESETS_MS = [
   0, 15_000, 30_000, 60_000, 300_000, 900_000,
 ] as const;
 
-/** Git, commit message and worktree preferences (all server settings). */
+/** Git and worktree preferences (all server settings). */
 export function GitSettingsSection() {
   const settings = useSettings();
   const { updateSettings } = useUpdateSettings();
 
   return (
     <SettingsSection id="setting-section-git" title="Git">
-      <SettingsRow
-        id="setting-commit-message-style"
-        title="Commit message style"
-        description="Rules the text generation model follows when it writes commit messages."
-        resetAction={
-          <SettingDefaultResetButton setting="commitMessageStyle" label="commit message style" />
-        }
-        control={
-          <SettingsSelect
-            value={settings.commitMessageStyle.mode}
-            options={COMMIT_MESSAGE_STYLE_OPTIONS}
-            onValueChange={(mode) =>
-              updateSettings({ commitMessageStyle: { ...settings.commitMessageStyle, mode } })
-            }
-            ariaLabel="Commit message style"
-            triggerClassName="w-full sm:w-52"
-          />
-        }
-      >
-        {settings.commitMessageStyle.mode === "custom" ? (
-          <SettingsDraftInput
-            multiline
-            className="mt-3"
-            value={settings.commitMessageStyle.customInstructions}
-            onCommit={(customInstructions) =>
-              updateSettings({
-                commitMessageStyle: { ...settings.commitMessageStyle, customInstructions },
-              })
-            }
-            ariaLabel="Custom commit message instructions"
-            placeholder="For example: Start with a ticket number. Keep the subject under 60 characters."
-          />
-        ) : null}
-      </SettingsRow>
-
       <SettingsRow
         id="setting-background-fetch"
         title="Background fetch"

@@ -1,0 +1,16 @@
+Use your built-in image generation tool to create ONE image and save it as turn.png in the current directory. Do not write code to draw it; generate it as an image. Landscape 3:2 (1536x1024). When it is saved, reply with only the file name, its pixel size, and whether the background is transparent.
+
+Two images are attached, both of ONE office character of our virtual-office game (a person with a large head and small body, in a soft 2.5D style with subtle depth and no outlines). walk.png is its walk cycle: rows walking toward the viewer, down-right, right, up-right and away; 4 frames per row. stand.png shows it standing still in those same five directions.
+
+Create a sprite sheet of THE SAME character walking in the three directions that are missing, toward the viewer's LEFT, in exactly the same art style, shading, proportions, clothes, colours, size and camera as walk.png.
+
+Keep the character's own left and right sides true. Hair partings, a bag on one shoulder, a watch, a lanyard, an object held in one hand and any other one-sided detail stay on the same side OF THE BODY as in walk.png, so in these left-facing views they appear on the other side of the picture than in the right-facing rows. Do NOT simply mirror the right-facing rows.
+
+Strict grid of 5 columns by 3 rows, 15 cells. Each ROW is one direction. Columns 1 to 4 are a walk cycle: (1) left foot forward, right arm forward; (2) feet together passing, arms at the sides, body at its highest; (3) the mirror of frame 1, RIGHT foot forward, left arm forward; (4) feet together passing again. Column 5 is the character standing still in that direction: feet flat side by side, arms resting at the sides.
+Row 1: walking down and to the viewer's left (three-quarter front view, turned to the viewer's left).
+Row 2: walking to the viewer's left (side view, profile, facing left).
+Row 3: walking up and to the viewer's left (three-quarter back view, we mostly see the back).
+
+Camera: the same in every cell and the same as walk.png: seen from slightly above, straight on. The figure is the same height in every cell, standing on the same baseline, centred in its cell with a clear margin, never touching a neighbouring cell.
+
+Fully transparent background. No cast shadows on the background, no ground shadow, no glow or halo around the figure, no grid lines, no labels. NO text, lettering, numbers, logos or brand names anywhere.

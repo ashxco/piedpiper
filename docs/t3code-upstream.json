@@ -3,9 +3,9 @@
   "repository": "https://github.com/pingdotgg/t3code",
   "branch": "main",
   "reviewedThrough": {
-    "sha": "1529f14c5d840bf1c542eada4929882d51554e6c",
-    "committedAt": "2026-12-06T02:21:55Z",
-    "reviewedAt": "2026-12-06T02:27:46Z"
+    "sha": "370da66dec8b59e5aae301a4031e1bfedd98e46d",
+    "committedAt": "2026-12-06T08:31:21Z",
+    "reviewedAt": "2026-12-06T08:58:06Z"
   },
   "reviews": [
     {
@@ -44996,6 +44996,238 @@
           "reason": "Linked issues are absent locally."
         }
       ]
+    },
+    {
+      "fromExclusive": "1529f14c5d840bf1c542eada4929882d51554e6c",
+      "toInclusive": "370da66dec8b59e5aae301a4031e1bfedd98e46d",
+      "toCommittedAt": "2026-12-06T08:31:21Z",
+      "startedAt": "2026-12-06T08:46:08Z",
+      "status": "completed",
+      "comparison": {
+        "status": "ahead",
+        "commitCount": 32,
+        "uniqueCommitCount": 32,
+        "allPagesFetched": true
+      },
+      "note": "32 commits triaged by diff against local code on 2026-12-06: 1 adopted in part (the user approved it), 31 not applicable.",
+      "commits": [
+        {
+          "sha": "333cad380384dd42cf30c33c5cb95c57c404ca8b",
+          "subject": "fix(server): stopped subagents no longer block file restore (#49704)",
+          "status": "not_applicable",
+          "reason": "CheckpointRestoreSafety and subagent-aware file restore are absent locally."
+        },
+        {
+          "sha": "b52f7e10c3e74257d404afd3445a195c8b9bced8",
+          "subject": "fix(mobile): iPad reopens the last chat when the thread list does not hold it (#35184)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages or apps (mobile, client-runtime, other providers)."
+        },
+        {
+          "sha": "67bcb9f534a8b47e70216b15a085c615296f94b3",
+          "subject": "fix(web): goal line offers only the controls the server accepts (#48744)",
+          "status": "not_applicable",
+          "reason": "Thread goal controls (ThreadActivityBanners, useThreadLifecycle) are absent locally."
+        },
+        {
+          "sha": "b1f4a74ce7bb8d1ca746f906dd2e850bd9dd6227",
+          "subject": "fix(usage): a quota source shared by environments shows once (#49716)",
+          "status": "not_applicable",
+          "reason": "Usage limit sources and the shared usageLimits module are absent locally."
+        },
+        {
+          "sha": "b365b194540eee2273ddbba6c08e6de89cd92b44",
+          "subject": "perf(mobile): share in-flight network state reads on warm resume (#49725)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages or apps (mobile, client-runtime, other providers)."
+        },
+        {
+          "sha": "3e50482962b0aa2de42310a22411b485f63ef14d",
+          "subject": "perf(client-runtime,mobile): stop rebuilding thread list state as idle hosts reconnect (#49737)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages or apps (mobile, client-runtime, other providers)."
+        },
+        {
+          "sha": "73223b1c29486da1318f7cf68b0f993b274576c3",
+          "subject": "perf(server): busy hosts no longer reload all Home chats after a long gap (#49730)",
+          "status": "not_applicable",
+          "reason": "The Home shell stream (ShellStream, ShellChangeLog) is absent locally."
+        },
+        {
+          "sha": "a625014164896b6829b4af1d3e51a07dbabe5b26",
+          "subject": "feat(web): group Settings → Tools MCP servers in a compact table (#49729)",
+          "status": "not_applicable",
+          "reason": "Settings > Tools MCP servers and i18n translations are absent locally."
+        },
+        {
+          "sha": "408f2ec652c3d62954a6a15ad9d81e1a55086e56",
+          "subject": "perf(mobile): stop waking every LegendList row as hosts reconnect (#49766)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages or apps (mobile, client-runtime, other providers)."
+        },
+        {
+          "sha": "4b9f2a628cb393cf69e5a56b9135d0dfe49c5edc",
+          "subject": "fix(shell): advance cursor on filtered replay so Home does not reload (#49735)",
+          "status": "not_applicable",
+          "reason": "The filtered shell replay cursor belongs to the absent Home shell stream."
+        },
+        {
+          "sha": "be34aa792eb0c25269e88f2127642e9edd406f2a",
+          "subject": "perf(server): Home snapshots stop loading finished subagent branches (#49741)",
+          "status": "not_applicable",
+          "reason": "Home shell snapshots and subagent branches are absent locally."
+        },
+        {
+          "sha": "72d473b6e10d29d7fa96e45a23af687f78b4867d",
+          "subject": "fix(web): context token counts use the formatting locale's decimal separator (#49654)",
+          "status": "not_applicable",
+          "reason": "Localized number formatting belongs to the absent i18n framework; local token counts are not locale-formatted anywhere."
+        },
+        {
+          "sha": "53d5d58190112ff2f26cf63884bc883f7edf0cb2",
+          "subject": "fix(claude): background waits work after a start-up retry or /clear changes the session id (#47255)",
+          "status": "not_applicable",
+          "reason": "ClaudeAdapterV2 and background waits are absent locally."
+        },
+        {
+          "sha": "c6837d14f602cb36640a3d4db21aa25b4359caf2",
+          "subject": "fix(opencode): cold-start usage limits no longer time out at 10s (#49773)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages or apps (mobile, client-runtime, other providers)."
+        },
+        {
+          "sha": "4d0cab8041049f67b3719a1d758eb1588d73414b",
+          "subject": "perf(server): cut redundant SQLite projection reads and drop dead receipt index (#49433)",
+          "status": "adopted",
+          "reason": "Adopted in part as local migration 027, which drops idx_orch_command_receipts_sequence: nothing reads orchestration_command_receipts by result_sequence locally, so the index only cost writes. The projection read changes were not ported; the local ProjectionStore is a different, much smaller module.",
+          "localFiles": [
+            "apps/server/src/persistence/Migrations.ts",
+            "apps/server/src/persistence/Migrations/027_DropCommandReceiptSequenceIndex.ts",
+            "apps/server/src/persistence/Migrations/027_DropCommandReceiptSequenceIndex.test.ts"
+          ],
+          "verification": {
+            "status": "passed",
+            "tests": [
+              "apps/server/src/persistence/Migrations/027_DropCommandReceiptSequenceIndex.test.ts"
+            ]
+          }
+        },
+        {
+          "sha": "3416f1024835c0d13bd18db5d3b797703e916a8b",
+          "subject": "fix(cli): t3 doctor checks free disk space before pausing the service to reclaim (#49774)",
+          "status": "not_applicable",
+          "reason": "The doctor CLI and DatabaseMaintenance are absent locally."
+        },
+        {
+          "sha": "1d26e2e6fce891d6764a00788fc75087748c5cb9",
+          "subject": "test(server): remove flaky engine-restart workflow runtime test (#49779)",
+          "status": "not_applicable",
+          "reason": "Workflows are absent locally."
+        },
+        {
+          "sha": "f512f35ddf46c7ea2aa83a1177860609f17c534d",
+          "subject": "perf(server,client-runtime,ci): add RX+TX wire benchmarks and PR regression checks (#48543)",
+          "status": "not_applicable",
+          "reason": "Wire transfer benchmarks target the absent client-runtime and CI setup."
+        },
+        {
+          "sha": "56ac8dcc4add1559a49cb73f9fec65d4e37f7361",
+          "subject": "feat: stop waiting on machines that are often offline (#49772)",
+          "status": "not_applicable",
+          "reason": "Connect reachability and load-balanced environments are absent locally."
+        },
+        {
+          "sha": "dc133d53a7249bc28602ef3eef64db36fa461b47",
+          "subject": "perf(server): save a round trip when syncing threads and Home (#49712)",
+          "status": "not_applicable",
+          "reason": "The V2 thread subscription with completion markers and the subagent shell index are absent locally."
+        },
+        {
+          "sha": "412e22335cdf32d082a5acc826ccb790976e7985",
+          "subject": "fix(server): strip image bytes stored before the ingest fix (#49777)",
+          "status": "not_applicable",
+          "reason": "Stored tool-output image blocks are absent locally, as recorded for the ingest fix (#49136)."
+        },
+        {
+          "sha": "574f42d89a1e0d12621606bbdda900378be18dd3",
+          "subject": "fix(web): running a project action keeps a setup script's terminal and output (#49785)",
+          "status": "not_applicable",
+          "reason": "Project script terminals are absent locally."
+        },
+        {
+          "sha": "411a9fc00df336135e86d68ac65e0d6b8afcc08b",
+          "subject": "fix(server): Codex import keeps history whose base rollout was archived (#49795)",
+          "status": "not_applicable",
+          "reason": "Codex rollout history import is absent locally; the local scanner only lists session folders."
+        },
+        {
+          "sha": "1b9a7d73b98e4e95506904e3d893aac87656d148",
+          "subject": "feat(web): bind Ctrl+Enter to Send now and show inline keycaps (#49707)",
+          "status": "not_applicable",
+          "reason": "Queued messages and thread.steerQueuedMessage are absent locally."
+        },
+        {
+          "sha": "89c760023d9e94c4f96aade3a40fd683793fe8be",
+          "subject": "fix(web): copying an attached file shows an error when the clipboard refuses (#49792)",
+          "status": "not_applicable",
+          "reason": "Attachment file previews are absent locally."
+        },
+        {
+          "sha": "818ab05015c44a5aa2f4a5e39c30729d29926394",
+          "subject": "fix(web): command palette shows a grouped project's nested icon (#49793)",
+          "status": "not_applicable",
+          "reason": "Grouped projects in the command palette are absent locally."
+        },
+        {
+          "sha": "60ac9a61d62c901e05c3433635c549380e8961a8",
+          "subject": "fix(server): t3 doctor checks free disk space where a symlinked database really lives (#49800)",
+          "status": "not_applicable",
+          "reason": "The doctor CLI and DatabaseMaintenance are absent locally."
+        },
+        {
+          "sha": "90306f3fa48d7926a22ccdfc9bea0eb39afcbec1",
+          "subject": "feat(web): insert local file path when an attachment exceeds the limit in full access (#49745)",
+          "status": "not_applicable",
+          "reason": "The attachment intake hook and oversize-attachment path insertion are absent locally."
+        },
+        {
+          "sha": "9d4413a9267daaef5a5d0a3103bd91e93a9a2d71",
+          "subject": "fix(server): steering dismisses pending secret request cards (#49724)",
+          "status": "not_applicable",
+          "reason": "Secret request cards are absent locally."
+        },
+        {
+          "sha": "f31a0e4fb100d067d3725857b9cf3bf55636ef7c",
+          "subject": "fix(mobile): Home no longer reorders once per environment when the app returns (#49742)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages or apps (mobile, client-runtime, other providers)."
+        },
+        {
+          "sha": "b0bc7b53c0adce650f2f8c4065bd16420828a267",
+          "subject": "fix(web): a missing thread goes Home even when its environment has no threads (#49817)",
+          "status": "not_applicable",
+          "reason": "ThreadRouteView and environment-scoped drafts are absent locally."
+        },
+        {
+          "sha": "370da66dec8b59e5aae301a4031e1bfedd98e46d",
+          "subject": "feat(connect): approve headless hosts from a signed-in device (#49448)",
+          "status": "not_applicable",
+          "reason": "Connect, relay and headless host enrollment are absent locally."
+        }
+      ],
+      "completedAt": "2026-12-06T08:58:06Z",
+      "verification": {
+        "status": "passed",
+        "verifiedAt": "2026-12-06T08:58:06Z",
+        "server": "195 files, 4043 passed, 6 skipped; 1 failure in src/keybindings.test.ts (the watcher change-count test) that also fails without this change",
+        "persistence": "14 files, 57 passed, 1 skipped",
+        "typecheck": "passed across 7 workspaces",
+        "format": "passed",
+        "lint": {
+          "errors": 0,
+          "existingWarnings": 42
+        }
+      }
     }
   ],
   "baselineReview": {

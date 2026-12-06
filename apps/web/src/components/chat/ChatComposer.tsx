@@ -117,7 +117,7 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { ContextWindowMeter } from "./ContextWindowMeter";
 import { deriveComposerSendState } from "../ChatView.logic";
 import { renderProviderTraitsMenuContent } from "./composerProviderRegistry";
-import { readPromptUltrathink } from "./TraitsPicker";
+import { readPromptUltrathink, resolveTraitsSummary } from "./TraitsPicker";
 import {
   readComposerThreadPrompt,
   useComposerThreadPrompt,
@@ -548,6 +548,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onOpenChange: menuOpenChangeHandlers[menu],
   });
   const providerTraitsMenuContent = renderProviderTraitsMenuContent(traitsInput);
+  // The current effort is not on the composer row, so the model picker's tooltip names it.
+  const traitsSummary = resolveTraitsSummary({
+    provider: selectedProvider,
+    models: selectedProviderModels,
+    model: selectedModel,
+    promptUltrathink,
+    modelOptions: composerModelOptions?.[selectedProvider],
+  });
+  // A boolean rather than the prompt, so the "+" menu does not re-render on every keystroke.
+  const hasStashableContent =
+    prompt.trim().length > 0 || composerImages.length > 0 || composerTerminalContexts.length > 0;
   const composerSuggestionListId = `${useId()}-suggestions`;
   // The editor's aria-activedescendant must name a mounted option, so load the menu before it first opens.
   const [commandMenuLoaded, setCommandMenuLoaded] = useState(false);
@@ -906,11 +917,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onStashPrompt && onRestorePrompt && onStashError ? (
                           <ComposerStashMenuItems
                             provider={selectedProvider}
-                            hasContent={
-                              prompt.trim().length > 0 ||
-                              composerImages.length > 0 ||
-                              composerTerminalContexts.length > 0
-                            }
+                            hasContent={hasStashableContent}
                             disabled={
                               isConnecting ||
                               Boolean(isStashingPrompt) ||
@@ -1034,6 +1041,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               }
                             : {})}
                           iconOnly
+                          traitsSummary={traitsSummary}
                           {...menuOpenProps("model")}
                           shortcutLabel={modelShortcutLabel}
                           onProviderModelChange={onSingleModelSelect}

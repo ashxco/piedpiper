@@ -100,6 +100,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   triggerClassName?: string;
   /** Show the trigger as the provider icon alone; the model name moves to its label and tooltip. */
   iconOnly?: boolean;
+  /** The model's settings in a few words ("High · Fast"), named beside the model in an icon-only trigger. */
+  traitsSummary?: string | undefined;
   /** Controls the menu from outside (keyboard shortcut); local state is used when omitted. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -140,7 +142,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   // With no visible label, the tooltip is where the chosen model is named.
   const iconOnlyTitle = props.iconOnly
     ? [
-        multiModelLabels?.join(", ") ?? selectedModelLabel,
+        [multiModelLabels?.join(", ") ?? selectedModelLabel, props.traitsSummary]
+          .filter(Boolean)
+          .join(" · "),
         props.shortcutLabel ? `Change model (${props.shortcutLabel})` : undefined,
       ]
         .filter(Boolean)

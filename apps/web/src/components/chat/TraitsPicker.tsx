@@ -16,7 +16,7 @@ import {
 } from "@piedpiper/shared/model";
 import { type SVGProps, memo, useCallback, useState } from "react";
 import type { VariantProps } from "class-variance-authority";
-import { ChevronDownIcon, GaugeIcon, ZapIcon } from "lucide-react";
+import { ChevronDownIcon, ZapIcon } from "lucide-react";
 import { useComposerMenuFinalFocus } from "../ChatView.composerMenuFocus";
 import { Button, buttonVariants } from "../ui/button";
 import {
@@ -463,44 +463,22 @@ export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
 });
 
 /** Keeps a label measurable while an icon replaces it; leaves its button's flex flow. */
-const ICON_ONLY_LABEL_CLASS_NAME = "pointer-events-none invisible absolute w-max";
-
 /** Lets the composer open the menu from a keyboard shortcut; local state is used when omitted. */
 export interface TraitsPickerOpenControl {
   open?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;
-  triggerTitle?: string | undefined;
-  /** Replaces the label with an icon; the footer sets this when the label no longer fits. */
-  iconOnly?: boolean | undefined;
 }
 
-export const TraitsPicker = memo(function TraitsPicker({
-  provider,
-  models,
-  model,
-  prompt,
-  onPromptChange,
-  promptUltrathink,
-  onPromptEdit,
-  modelOptions,
-  allowPromptInjectedEffort = true,
-  allowUltracode = true,
-  triggerVariant,
-  triggerClassName,
-  open,
-  onOpenChange,
-  triggerTitle,
-  iconOnly = false,
-  ...persistence
-}: TraitsMenuContentProps & TraitsPickerOpenControl & TraitsPersistence) {
-  const [localMenuOpen, setLocalMenuOpen] = useState(false);
-  const isMenuOpen = open ?? localMenuOpen;
-  const setIsMenuOpen = (nextOpen: boolean) => {
-    setLocalMenuOpen(nextOpen);
-    onOpenChange?.(nextOpen);
-  };
-  const finalFocus = useComposerMenuFinalFocus();
-  const resolvedPromptUltrathink = promptUltrathink ?? readPromptUltrathink(prompt ?? "");
+/** A model's traits in a few words, such as "High · Fast"; empty when it has none to show. */
+export function resolveTraitsSummary(input: {
+  provider: ProviderKind;
+  models: ReadonlyArray<ServerProviderModel>;
+  model: string | null | undefined;
+  promptUltrathink: PromptUltrathink;
+  modelOptions: ProviderOptions | null | undefined;
+  allowPromptInjectedEffort?: boolean | undefined;
+  allowUltracode?: boolean | undefined;
+}): string {
   const {
     caps,
     effort,
@@ -515,15 +493,14 @@ export const TraitsPicker = memo(function TraitsPicker({
     defaultContextWindow,
     ultrathinkPromptControlled,
   } = getSelectedTraits(
-    provider,
-    models,
-    model,
-    resolvedPromptUltrathink,
-    modelOptions,
-    allowPromptInjectedEffort,
-    allowUltracode,
+    input.provider,
+    input.models,
+    input.model,
+    input.promptUltrathink,
+    input.modelOptions,
+    input.allowPromptInjectedEffort ?? true,
+    input.allowUltracode ?? true,
   );
-
   const effortLabel = effort
     ? (effortLevels.find((l) => l.value === effort)?.label ?? effort)
     : null;
@@ -557,29 +534,56 @@ export const TraitsPicker = memo(function TraitsPicker({
     (option) => option.value === COMPOSER_STANDARD_SERVICE_TIER,
   )?.label;
   const triggerLabel = traitLabels || (standardTierLabel ?? "");
+  return triggerLabel;
+}
+
+export const TraitsPicker = memo(function TraitsPicker({
+  provider,
+  models,
+  model,
+  prompt,
+  onPromptChange,
+  promptUltrathink,
+  onPromptEdit,
+  modelOptions,
+  allowPromptInjectedEffort = true,
+  allowUltracode = true,
+  triggerVariant,
+  triggerClassName,
+  open,
+  onOpenChange,
+  ...persistence
+}: TraitsMenuContentProps & TraitsPickerOpenControl & TraitsPersistence) {
+  const [localMenuOpen, setLocalMenuOpen] = useState(false);
+  const isMenuOpen = open ?? localMenuOpen;
+  const setIsMenuOpen = (nextOpen: boolean) => {
+    setLocalMenuOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
+  const finalFocus = useComposerMenuFinalFocus();
+  const resolvedPromptUltrathink = promptUltrathink ?? readPromptUltrathink(prompt ?? "");
+  const { selectedServiceTier } = getSelectedTraits(
+    provider,
+    models,
+    model,
+    resolvedPromptUltrathink,
+    modelOptions,
+    allowPromptInjectedEffort,
+    allowUltracode,
+  );
+  const triggerLabel = resolveTraitsSummary({
+    provider,
+    models,
+    model,
+    promptUltrathink: resolvedPromptUltrathink,
+    modelOptions,
+    allowPromptInjectedEffort,
+    allowUltracode,
+  });
 
   const isCodexStyle = provider === "codex";
-  // Stays mounted either way so the footer can measure both variants from one tree.
-  const compactSpeedIcon =
-    selectedServiceTier !== null
-      ? serviceTierSpeedIcon(selectedServiceTier)
-      : serviceTierOptions.length === 0 && caps.supportsFastMode && fastModeEnabled
-        ? "fast"
-        : null;
-  const compactIcon = (
-    <span
-      data-composer-control-compact-icon
-      className={cn("inline-flex shrink-0", !iconOnly && "pointer-events-none invisible absolute")}
-    >
-      {compactSpeedIcon ? (
-        <SpeedIcon icon={compactSpeedIcon} className="size-4" />
-      ) : (
-        <GaugeIcon aria-hidden="true" className="size-4" />
-      )}
-    </span>
-  );
   const label = (
-    <span data-composer-control-label className={cn(iconOnly && ICON_ONLY_LABEL_CLASS_NAME)}>
+    <span data-composer-control-label>
       <ServiceTierSpeedIcon
         value={selectedServiceTier}
         className="me-1 inline align-[-1px] opacity-80"
@@ -587,9 +591,6 @@ export const TraitsPicker = memo(function TraitsPicker({
       {triggerLabel}
     </span>
   );
-  const title = iconOnly
-    ? [triggerLabel, triggerTitle].filter(Boolean).join(" \u2014 ")
-    : triggerTitle;
 
   return (
     <Menu
@@ -603,10 +604,6 @@ export const TraitsPicker = memo(function TraitsPicker({
           <Button
             size="xs"
             variant={triggerVariant ?? "ghost"}
-            {...(title ? { title } : {})}
-            {...(iconOnly
-              ? { "aria-label": triggerLabel ? `Effort: ${triggerLabel}` : "Model options" }
-              : {})}
             className={cn(
               "text-[11px]",
               isCodexStyle
@@ -619,13 +616,11 @@ export const TraitsPicker = memo(function TraitsPicker({
       >
         {isCodexStyle ? (
           <span className="flex min-w-0 w-full items-center gap-2 overflow-hidden">
-            {compactIcon}
             {label}
             <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-70" />
           </span>
         ) : (
           <>
-            {compactIcon}
             {label}
             <ChevronDownIcon aria-hidden="true" className="size-3.5 opacity-70" />
           </>

@@ -9,11 +9,10 @@
 import { createHash } from "node:crypto";
 
 import { GitCommandError, type GitBranch } from "@piedpiper/contracts";
-import { foldRefSearchText, sanitizeBranchFragment } from "@piedpiper/shared/git";
+import { foldRefSearchText } from "@piedpiper/shared/git";
 import { Schema } from "effect";
 
 import { gitConfigEnv } from "../gitConfigEnv.ts";
-import { parseRemoteRefWithRemoteNames } from "../remoteRefs.ts";
 import { type ExecuteGitInput } from "../Services/GitCore";
 
 const GIT_CHECK_IGNORE_MAX_STDIN_BYTES = 256 * 1024;
@@ -369,69 +368,6 @@ export function parseRemoteFetchUrls(stdout: string): Map<string, string> {
     remotes.set(remoteName, remoteUrl);
   }
   return remotes;
-}
-
-export function parseUpstreamRefWithRemoteNames(
-  upstreamRef: string,
-  remoteNames: ReadonlyArray<string>,
-): { upstreamRef: string; remoteName: string; upstreamBranch: string } | null {
-  const parsed = parseRemoteRefWithRemoteNames(upstreamRef, remoteNames);
-  if (!parsed) {
-    return null;
-  }
-
-  return {
-    upstreamRef,
-    remoteName: parsed.remoteName,
-    upstreamBranch: parsed.branchName,
-  };
-}
-
-export function parseUpstreamRefByFirstSeparator(
-  upstreamRef: string,
-): { upstreamRef: string; remoteName: string; upstreamBranch: string } | null {
-  const separatorIndex = upstreamRef.indexOf("/");
-  if (separatorIndex <= 0 || separatorIndex === upstreamRef.length - 1) {
-    return null;
-  }
-
-  const remoteName = upstreamRef.slice(0, separatorIndex).trim();
-  const upstreamBranch = upstreamRef.slice(separatorIndex + 1).trim();
-  if (remoteName.length === 0 || upstreamBranch.length === 0) {
-    return null;
-  }
-
-  return {
-    upstreamRef,
-    remoteName,
-    upstreamBranch,
-  };
-}
-
-// Cross-repository PR checkouts (`piedpiper/pr-<n>/<head>`) deliberately track the PR head branch.
-const PULL_REQUEST_CHECKOUT_BRANCH_PATTERN = /^piedpiper\/pr-\d+\/(.+)$/;
-
-function isPullRequestCheckoutOf(branch: string, upstreamBranch: string): boolean {
-  const suffix = PULL_REQUEST_CHECKOUT_BRANCH_PATTERN.exec(branch)?.[1];
-  return suffix !== undefined && suffix === sanitizeBranchFragment(upstreamBranch);
-}
-
-/**
- * Whether pushing a branch should write to its tracked upstream. A differently named upstream is
- * the base the branch was cut from (`checkout -b feature origin/dev`), except for a git-mangled
- * alias (local `upstream/effect-atom` tracking `my-org/upstream/effect-atom`) or a PR checkout.
- */
-export function isUpstreamPushTarget(
-  branch: string,
-  upstream: { readonly upstreamRef: string; readonly upstreamBranch: string },
-): boolean {
-  return (
-    branch === upstream.upstreamBranch ||
-    // `gh pr checkout` of a fork's default branch names the local branch after its tracking ref (`alice/main`).
-    (branch.endsWith(`/${upstream.upstreamBranch}`) &&
-      (upstream.upstreamRef === branch || upstream.upstreamRef.endsWith(`/${branch}`))) ||
-    isPullRequestCheckoutOf(branch, upstream.upstreamBranch)
-  );
 }
 
 export function parseTrackingBranchByUpstreamRef(

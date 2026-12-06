@@ -57,56 +57,6 @@ export function sanitizeBranchFragment(raw: string): string {
   return branchFragment.length > 0 ? branchFragment : "update";
 }
 
-/**
- * Sanitize a string into a `feature/…` branch name.
- * Preserves an existing `feature/` prefix or slash-separated namespace.
- */
-export function sanitizeFeatureBranchName(raw: string): string {
-  const sanitized = sanitizeBranchFragment(raw);
-  if (sanitized.includes("/")) {
-    return sanitized.startsWith("feature/") ? sanitized : `feature/${sanitized}`;
-  }
-  return `feature/${sanitized}`;
-}
-
-const AUTO_FEATURE_BRANCH_FALLBACK = "feature/update";
-
-/**
- * Resolve a unique generated branch name, suffixing only the path component
- * blocked by an existing branch or, for the final component, its descendants
- * (git stores refs as paths, so `feature` blocks `feature/x` and vice versa).
- */
-export function resolveAutoFeatureBranchName(
-  existingBranchNames: readonly string[],
-  preferredBranch?: string,
-): string {
-  const preferred = preferredBranch?.trim();
-  const resolvedBase = sanitizeFeatureBranchName(
-    preferred && preferred.length > 0 ? preferred : AUTO_FEATURE_BRANCH_FALLBACK,
-  );
-  const existingNames = existingBranchNames.map((branch) => branch.toLowerCase());
-  const existingRefs = new Set(existingNames);
-  const parts = resolvedBase.split("/");
-  let resolved = "";
-
-  for (const [index, part] of parts.entries()) {
-    const base = resolved ? `${resolved}/${part}` : part;
-    let candidate = base;
-    let suffix = 2;
-    while (
-      existingRefs.has(candidate) ||
-      (index === parts.length - 1 &&
-        existingNames.some((branch) => branch.startsWith(`${candidate}/`)))
-    ) {
-      candidate = `${base}-${suffix}`;
-      suffix += 1;
-    }
-    resolved = candidate;
-  }
-
-  return resolved;
-}
-
 /** Namespace of the placeholder branch a new worktree thread starts on. */
 export const TEMPORARY_WORKTREE_BRANCH_PREFIX = "piedpiper";
 

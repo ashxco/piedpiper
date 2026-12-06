@@ -210,23 +210,6 @@ export const WorktreeSubmodules = Schema.Literals(["recursive", "top-level", "no
 export type WorktreeSubmodules = typeof WorktreeSubmodules.Type;
 const DEFAULT_WORKTREE_SUBMODULES: WorktreeSubmodules = "recursive";
 
-/** Style rules for generated commit messages. */
-export const CommitMessageStyleMode = Schema.Literals([
-  "repo_conventions",
-  "conventional_commits",
-  "custom",
-]);
-export type CommitMessageStyleMode = typeof CommitMessageStyleMode.Type;
-const DEFAULT_COMMIT_MESSAGE_STYLE_MODE: CommitMessageStyleMode = "repo_conventions";
-
-export const CommitMessageStyleSettings = Schema.Struct({
-  mode: CommitMessageStyleMode.pipe(
-    Schema.withDecodingDefault(() => DEFAULT_COMMIT_MESSAGE_STYLE_MODE),
-  ),
-  customInstructions: TrimmedString.pipe(Schema.withDecodingDefault(() => "")),
-});
-export type CommitMessageStyleSettings = typeof CommitMessageStyleSettings.Type;
-
 /**
  * How generated worktree branches are named: `static` is `<prefix>/<generated words>`
  * (today's behaviour), `semantic` is the generated name alone, `custom` follows
@@ -329,7 +312,6 @@ export const ServerSettings = Schema.Struct({
   ),
   // Extra user rules appended to the thread title prompt. Empty adds nothing.
   threadTitleInstructions: TrimmedString.pipe(Schema.withDecodingDefault(() => "")),
-  commitMessageStyle: CommitMessageStyleSettings.pipe(Schema.withDecodingDefault(() => ({}))),
   // Off by default: a plain quit counts as a restart too, so resuming must be opted into.
   continueThreadsAfterRestart: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
@@ -450,12 +432,6 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
   threadTitleInstructions: Schema.optionalKey(Schema.String),
-  commitMessageStyle: Schema.optionalKey(
-    Schema.Struct({
-      mode: Schema.optionalKey(CommitMessageStyleMode),
-      customInstructions: Schema.optionalKey(Schema.String),
-    }),
-  ),
   continueThreadsAfterRestart: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),

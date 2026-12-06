@@ -38,6 +38,15 @@ function Harness(props: { onSubmit: (value: string) => void; onCancel?: () => vo
   );
 }
 
+/** Applies several edits as React sees typing, with no await between them. */
+function typeInOneTask(input: HTMLInputElement, values: readonly string[]): void {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  for (const value of values) {
+    setValue.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
 async function mount(props: Parameters<typeof Harness>[0]) {
   const queryClient = new QueryClient();
   await render(
@@ -96,8 +105,8 @@ describe("SidebarProjectPathInput", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(browseDirectories).not.toHaveBeenCalled();
 
-    await userEvent.fill(input, "/cod");
-    await userEvent.fill(input, "/code/");
+    // Both edits land in one task, so a busy machine cannot stretch the gap past the debounce.
+    typeInOneTask(input, ["/cod", "/code/"]);
     await waitForOptions(["alpha", "alpine", "beta"]);
     expect(browseDirectories).toHaveBeenCalledExactlyOnceWith({ partialPath: "/code/" });
   });

@@ -6,14 +6,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  isGitRepository,
-  probeGitRepository,
-  limitSection,
-  sanitizeCommitSubject,
-  sanitizeThreadTitle,
-  truncateGraphemes,
-} from "./Utils.ts";
+import { isGitRepository, probeGitRepository, limitSection, sanitizeThreadTitle } from "./Utils.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
@@ -112,28 +105,6 @@ describe("isGitRepository", () => {
 
     expect(await Effect.runPromise(isGitRepository(path.join(root, "missing")))).toBe(false);
     expect(await Effect.runPromise(isGitRepository(path.join(root, "file.txt")))).toBe(false);
-  });
-});
-
-describe("sanitizeCommitSubject", () => {
-  it("cuts long subjects on grapheme boundaries within 72 UTF-16 units", () => {
-    const flag = "\u{1F1EF}\u{1F1F5}";
-    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
-    const accented = "e\u0301";
-    for (const tail of [flag, family, accented, "\u{1F600}"]) {
-      for (let prefix = 64; prefix <= 72; prefix += 1) {
-        const subject = sanitizeCommitSubject(`${"a".repeat(prefix)}${tail.repeat(4)}`);
-        expect(subject.length).toBeLessThanOrEqual(72);
-        const rest = subject.slice(prefix);
-        expect(rest).toBe(tail.repeat(rest.length / tail.length));
-      }
-    }
-  });
-
-  it("keeps short subjects and falls back when no grapheme fits", () => {
-    expect(sanitizeCommitSubject("Fix the bug.")).toBe("Fix the bug");
-    expect(sanitizeCommitSubject(`e${"\u0301".repeat(80)}`)).toBe("Update project files");
-    expect(truncateGraphemes("abc", 2)).toBe("ab");
   });
 });
 

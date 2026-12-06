@@ -34,15 +34,18 @@ describe("getChangedTopLevelSettingLabels", () => {
     expect(
       getChangedTopLevelSettingLabels({
         ...DEFAULT_UNIFIED_SETTINGS,
-        commitMessageStyle: { ...DEFAULT_UNIFIED_SETTINGS.commitMessageStyle },
+        observability: { ...DEFAULT_UNIFIED_SETTINGS.observability },
       }),
     ).toEqual([]);
     expect(
       getChangedTopLevelSettingLabels({
         ...DEFAULT_UNIFIED_SETTINGS,
-        commitMessageStyle: { mode: "custom", customInstructions: "" },
+        observability: {
+          ...DEFAULT_UNIFIED_SETTINGS.observability,
+          otlpLogsUrl: "http://localhost:4318/v1/logs",
+        },
       }),
-    ).toEqual(["Commit message style"]);
+    ).toEqual(["OTLP endpoints"]);
   });
 
   it("names the model picker lists that restoring clears", () => {

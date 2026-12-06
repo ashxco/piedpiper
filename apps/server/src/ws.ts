@@ -3,11 +3,9 @@ import { resolve as resolvePath } from "node:path";
 import { Cause, Effect, FileSystem, Layer, Option, Path, Queue, Ref, Schema, Stream } from "effect";
 import {
   AgentSessionScanError,
-  type GitActionProgressEvent,
   type GitCloneRepositoryEvent,
   GitCommandError,
   type GitCreateWorktreeProgressEvent,
-  type GitManagerServiceError,
   OrchestrationDispatchCommandError,
   type OrchestrationEvent,
   OrchestrationGetSnapshotError,
@@ -618,30 +616,6 @@ const WsRpcLayer = WsRpcGroup.toLayer(
           {
             "rpc.aggregate": "git",
           },
-        ),
-      [WS_METHODS.gitPull]: (input) =>
-        observeRpcEffect(WS_METHODS.gitPull, git.pullCurrentBranch(input.cwd), {
-          "rpc.aggregate": "git",
-        }),
-      [WS_METHODS.gitRunStackedAction]: (input) =>
-        observeRpcStream(
-          WS_METHODS.gitRunStackedAction,
-          Stream.callback<GitActionProgressEvent, GitManagerServiceError>((queue) =>
-            gitManager
-              .runStackedAction(input, {
-                actionId: input.actionId,
-                progressReporter: {
-                  publish: (event) => Queue.offer(queue, event).pipe(Effect.asVoid),
-                },
-              })
-              .pipe(
-                Effect.matchCauseEffect({
-                  onFailure: (cause) => Queue.failCause(queue, cause),
-                  onSuccess: () => Queue.end(queue).pipe(Effect.asVoid),
-                }),
-              ),
-          ),
-          { "rpc.aggregate": "git" },
         ),
       [WS_METHODS.gitResolvePullRequest]: (input) =>
         observeRpcEffect(WS_METHODS.gitResolvePullRequest, gitManager.resolvePullRequest(input), {

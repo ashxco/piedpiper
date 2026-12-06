@@ -87,7 +87,6 @@ export function createWsNativeApi(): NativeApi {
       },
     },
     git: {
-      pull: rpcClient.git.pull,
       status: rpcClient.git.status,
       listBranches: rpcClient.git.listBranches,
       createWorktree: rpcClient.git.createWorktree,

@@ -94,7 +94,27 @@ export function deriveLatestTaskStatus(
   return null;
 }
 
-export function formatContextWindowTokens(value: number | null): string {
+const fractionFormats = new Map<string, Intl.NumberFormat>();
+
+/** One decimal at most, with the locale's own decimal separator ("1.5" or "1,5"). */
+function formatFraction(value: number, locale: string | undefined): string {
+  const key = locale ?? "";
+  let format = fractionFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false });
+    fractionFormats.set(key, format);
+  }
+  return format.format(value);
+}
+
+/**
+ * Token counts in the compact form the composer shows: 950, 1.5k, 42k, 1.2m. `locale`
+ * defaults to the browser's, so a German browser reads "1,5k".
+ */
+export function formatContextWindowTokens(
+  value: number | null,
+  locale: string | undefined = undefined,
+): string {
   if (value === null || !Number.isFinite(value)) {
     return "0";
   }
@@ -102,11 +122,11 @@ export function formatContextWindowTokens(value: number | null): string {
     return `${Math.round(value)}`;
   }
   if (value < 10_000) {
-    return `${Math.round(value / 100) / 10}k`;
+    return `${formatFraction(Math.round(value / 100) / 10, locale)}k`;
   }
   // Anything from 999,500 rounds to 1000k, so it belongs to the next unit.
   if (value < 999_500) {
     return `${Math.round(value / 1_000)}k`;
   }
-  return `${Math.round(value / 100_000) / 10}m`;
+  return `${formatFraction(Math.round(value / 100_000) / 10, locale)}m`;
 }

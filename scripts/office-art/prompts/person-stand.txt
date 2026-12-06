@@ -1,0 +1,16 @@
+Use your built-in image generation tool to create ONE image and save it as stand.png in the current directory. Do not write code to draw it; generate it as an image. Landscape 3:2 (1536x1024). When it is saved, reply with only the file name, its pixel size, and whether the background is transparent.
+
+One image is attached: walk.png, the walk-cycle sprite sheet of ONE office character of our virtual-office game (a person with a large head and small body, in a soft 2.5D style with subtle depth and no outlines). Its rows show the character walking toward the viewer, down-right, right, up-right and away.
+
+Create a sprite sheet of THE SAME character STANDING STILL, in exactly the same art style, shading, proportions, clothes, colours and size as in walk.png, seen from the same five directions. This is the idle pose: standing upright and relaxed, both feet flat on the ground side by side, legs straight, weight even, arms resting at the sides (if the character holds an object in walk.png, it holds the same object calmly at its side or in front). NOT walking: no stride, no raised foot, no swinging arms, no forward lean.
+
+Strict grid of 5 columns by 1 row, in this order:
+1. Standing, facing the viewer (front view).
+2. Standing, turned toward the viewer's right (three-quarter front view).
+3. Standing, facing the viewer's right (side view, profile).
+4. Standing, turned away toward the viewer's right (three-quarter back view, we mostly see the back).
+5. Standing, facing directly away from the viewer (back view).
+
+Camera: the same in every cell and the same as walk.png: seen from slightly above, straight on. The figure is the same height in every cell, standing on the same baseline, centred in its cell with a clear margin, never touching a neighbouring cell.
+
+Fully transparent background. No cast shadows on the background, no ground shadow, no glow or halo around the figure, no grid lines, no labels. NO text, lettering, numbers, logos or brand names anywhere.

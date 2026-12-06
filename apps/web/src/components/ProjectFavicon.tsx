@@ -45,7 +45,7 @@ export function ProjectFavicon({
   return (
     <>
       {status !== "loaded" ? (
-        <FolderGlyph className={`size-3.5 shrink-0 text-white/50 ${className ?? ""}`} />
+        <FolderGlyph className={`size-3.5 shrink-0 text-muted-foreground/80 ${className ?? ""}`} />
       ) : null}
       <img
         key={src}

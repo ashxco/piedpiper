@@ -118,45 +118,6 @@ export function limitSection(value: string, maxChars: number): string {
   return `${truncated}\n\n[truncated]`;
 }
 
-const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/**
- * Longest prefix of whole graphemes within `maxLength` UTF-16 units, so a cut never leaves a
- * broken emoji, half a flag or a dangling combining accent.
- */
-export function truncateGraphemes(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-  let result = "";
-  for (const { segment } of graphemeSegmenter.segment(value)) {
-    if (result.length + segment.length > maxLength) break;
-    result += segment;
-  }
-  return result;
-}
-
-/** Normalise a raw commit subject to imperative-mood, ≤72 chars, no trailing period. */
-export function sanitizeCommitSubject(raw: string): string {
-  const singleLine = raw.trim().split(/\r?\n/g)[0]?.trim() ?? "";
-  const withoutTrailingPeriod = singleLine.replace(/[.]+$/g, "").trim();
-  if (withoutTrailingPeriod.length === 0) {
-    return "Update project files";
-  }
-
-  if (withoutTrailingPeriod.length <= 72) {
-    return withoutTrailingPeriod;
-  }
-  return truncateGraphemes(withoutTrailingPeriod, 72).trimEnd() || "Update project files";
-}
-
-/** Normalise a raw PR title to a single line with a sensible fallback. */
-export function sanitizePrTitle(raw: string): string {
-  const singleLine = raw.trim().split(/\r?\n/g)[0]?.trim() ?? "";
-  if (singleLine.length > 0) {
-    return singleLine;
-  }
-  return "Update project changes";
-}
-
 const decodeJsonThreadTitle = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ title: Schema.String })),
 );

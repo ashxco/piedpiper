@@ -12,25 +12,13 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
 
 import { type ChatAttachment, ClaudeModelSelection } from "@piedpiper/contracts";
 import { resolveApiModelId } from "@piedpiper/shared/model";
-import { sanitizeFeatureBranchName } from "@piedpiper/shared/git";
 import { resolveSpawnCommand } from "@piedpiper/shared/windowsCommand";
 
 import { TextGenerationError } from "@piedpiper/contracts";
 import { type TextGenerationShape, TextGeneration } from "../Services/TextGeneration.ts";
-import {
-  buildBranchNamePrompt,
-  buildCommitMessagePrompt,
-  buildPrContentPrompt,
-  buildThreadTitlePrompt,
-} from "../Prompts.ts";
+import { buildBranchNamePrompt, buildThreadTitlePrompt } from "../Prompts.ts";
 import { sanitizeGeneratedBranchName } from "../branchNaming.ts";
-import {
-  normalizeCliError,
-  sanitizeCommitSubject,
-  sanitizePrTitle,
-  generatedThreadTitle,
-  toJsonSchemaObject,
-} from "../Utils.ts";
+import { normalizeCliError, generatedThreadTitle, toJsonSchemaObject } from "../Utils.ts";
 import { normalizeClaudeModelOptionsWithCapabilities } from "@piedpiper/shared/model";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { getClaudeModelCapabilities } from "../../provider/Layers/ClaudeProvider.ts";
@@ -400,73 +388,6 @@ const makeClaudeTextGeneration = Effect.gen(function* () {
   // TextGenerationShape methods
   // ---------------------------------------------------------------------------
 
-  const generateCommitMessage: TextGenerationShape["generateCommitMessage"] = Effect.fn(
-    "ClaudeTextGeneration.generateCommitMessage",
-  )(function* (input) {
-    const { prompt, outputSchema } = buildCommitMessagePrompt({
-      branch: input.branch,
-      stagedSummary: input.stagedSummary,
-      stagedPatch: input.stagedPatch,
-      includeBranch: input.includeBranch === true,
-      additionalInstructions: input.additionalInstructions,
-    });
-
-    if (input.modelSelection.provider !== "claudeAgent") {
-      return yield* new TextGenerationError({
-        operation: "generateCommitMessage",
-        detail: "Invalid model selection.",
-      });
-    }
-
-    const generated = yield* runClaudeJson({
-      operation: "generateCommitMessage",
-      cwd: input.cwd,
-      prompt,
-      outputSchemaJson: outputSchema,
-      modelSelection: input.modelSelection,
-    });
-
-    return {
-      subject: sanitizeCommitSubject(generated.subject),
-      body: generated.body.trim(),
-      ...("branch" in generated && typeof generated.branch === "string"
-        ? { branch: sanitizeFeatureBranchName(generated.branch) }
-        : {}),
-    };
-  });
-
-  const generatePrContent: TextGenerationShape["generatePrContent"] = Effect.fn(
-    "ClaudeTextGeneration.generatePrContent",
-  )(function* (input) {
-    const { prompt, outputSchema } = buildPrContentPrompt({
-      baseBranch: input.baseBranch,
-      headBranch: input.headBranch,
-      commitSummary: input.commitSummary,
-      diffSummary: input.diffSummary,
-      diffPatch: input.diffPatch,
-    });
-
-    if (input.modelSelection.provider !== "claudeAgent") {
-      return yield* new TextGenerationError({
-        operation: "generatePrContent",
-        detail: "Invalid model selection.",
-      });
-    }
-
-    const generated = yield* runClaudeJson({
-      operation: "generatePrContent",
-      cwd: input.cwd,
-      prompt,
-      outputSchemaJson: outputSchema,
-      modelSelection: input.modelSelection,
-    });
-
-    return {
-      title: sanitizePrTitle(generated.title),
-      body: generated.body.trim(),
-    };
-  });
-
   const generateBranchName: TextGenerationShape["generateBranchName"] = Effect.fn(
     "ClaudeTextGeneration.generateBranchName",
   )(function* (input) {
@@ -531,8 +452,6 @@ const makeClaudeTextGeneration = Effect.gen(function* () {
   });
 
   return {
-    generateCommitMessage,
-    generatePrContent,
     generateBranchName,
     generateThreadTitle,
   } satisfies TextGenerationShape;

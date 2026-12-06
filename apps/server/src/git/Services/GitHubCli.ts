@@ -46,15 +46,6 @@ export interface GitHubCliShape {
   }) => Effect.Effect<ProcessRunResult, GitHubCliError>;
 
   /**
-   * List open pull requests for a head branch.
-   */
-  readonly listOpenPullRequests: (input: {
-    readonly cwd: string;
-    readonly headSelector: string;
-    readonly limit?: number;
-  }) => Effect.Effect<ReadonlyArray<GitHubPullRequestSummary>, GitHubCliError>;
-
-  /**
    * Resolve a pull request by URL, number, or branch-ish identifier.
    */
   readonly getPullRequest: (input: {
@@ -71,24 +62,6 @@ export interface GitHubCliShape {
     /** GitHub host (e.g. an Enterprise server) to resolve `repository` on; defaults to gh's own. */
     readonly host?: string | undefined;
   }) => Effect.Effect<GitHubRepositoryCloneUrls, GitHubCliError>;
-
-  /**
-   * Create a pull request from branch context and body file.
-   */
-  readonly createPullRequest: (input: {
-    readonly cwd: string;
-    readonly baseBranch: string;
-    readonly headSelector: string;
-    readonly title: string;
-    readonly bodyFile: string;
-  }) => Effect.Effect<void, GitHubCliError>;
-
-  /**
-   * Resolve repository default branch through GitHub metadata.
-   */
-  readonly getDefaultBranch: (input: {
-    readonly cwd: string;
-  }) => Effect.Effect<string | null, GitHubCliError>;
 
   /**
    * Checkout a pull request into the current repository worktree.

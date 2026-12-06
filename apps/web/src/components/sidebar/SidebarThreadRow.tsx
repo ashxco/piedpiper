@@ -9,6 +9,7 @@ import { sidebarProjectRowId } from "../../lib/sidebarTree";
 import { useOfficeHoverStore } from "../office-mode/officeHoverStore";
 import {
   isEventFromRowDom,
+  isWorkingStatus,
   resolveRunningTerminalToFocus,
   resolveSidebarRowAccessibility,
   resolveSidebarRowKeyAction,
@@ -361,7 +362,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             onMouseEnter={() => setDotHovered(true)}
             onMouseLeave={() => setDotHovered(false)}
           >
-            {threadStatus?.label === "Working" ? (
+            {isWorkingStatus(threadStatus) ? (
               <WorkingMark seedKey={thread.id} className="text-foreground" />
             ) : threadStatus?.pulse ? (
               <span className="relative flex size-3 items-center justify-center">

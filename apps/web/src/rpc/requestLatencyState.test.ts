@@ -52,7 +52,7 @@ describe("requestLatencyState", () => {
     expect(getSlowRpcRequests()).toEqual([]);
   });
 
-  it.each([WS_METHODS.gitPull, WS_METHODS.gitCreateWorktreeWithProgress])(
+  it.each([WS_METHODS.gitStatus, WS_METHODS.gitCreateWorktreeWithProgress])(
     "gives slow-by-design method %s a longer threshold",
     (tag) => {
       trackRpcRequestSent("1", tag);

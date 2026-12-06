@@ -94,7 +94,6 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
   row("sidebar-threads", "Sidebar threads", "Appearance", ["sort", "order", "list"]),
   row("diff-colours", "Diff colours", "Appearance", ["colors", "theme", "color blind"]),
 
-  row("commit-message-style", "Commit message style", "Git", ["conventional commits"]),
   row("background-fetch", "Background fetch", "Git", ["refresh", "remote", "interval"]),
   row("pull-default-branch", "Pull default branch", "Git", ["main", "master", "sync"]),
   row("start-worktrees-from-remote", "Start worktrees from remote", "Git", ["origin", "base"]),

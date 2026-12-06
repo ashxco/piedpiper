@@ -132,6 +132,9 @@ const SHADOW = { pool: 0.34, contact: 0.4, cast: 0.13, reach: 0.15, lean: 0.12, 
 const INK = "50, 30, 10";
 const FONT = "Allo, -apple-system, system-ui, sans-serif";
 const NO_OVERSCROLL: EdgeOverscroll = { left: 0, right: 0, top: 0, bottom: 0 };
+/** The gap between frames while nothing is being dragged or zoomed, and how long that lasts after. */
+const IDLE_FRAME_MS = 1000 / 30 - 2;
+const INTERACTION_GRACE_MS = 400;
 /** Dragging this far past an edge before the glow starts, in CSS pixels. */
 const OVERSCROLL_DEAD_ZONE = 10;
 
@@ -141,7 +144,7 @@ type Sprite = readonly [HTMLImageElement, Rect];
 type Dir = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 const SOUTH: Dir = 0;
 const NORTH: Dir = 4;
-/** NPC sheets hold the five directions from S round to N; the other three are those mirrored. */
+/** A five-row NPC sheet holds S round to N; the other three directions are those mirrored. */
 const NPC_ROWS: readonly (readonly [row: number, flip: boolean])[] = [
   [0, false],
   [1, false],
@@ -152,6 +155,14 @@ const NPC_ROWS: readonly (readonly [row: number, flip: boolean])[] = [
   [2, true],
   [1, true],
 ];
+
+/** How far a gliding robot leans, in radians. */
+const ROBOT_LEAN = 0.08;
+
+/** Which side a direction heads to on screen: 1 for the right, -1 for the left, 0 straight up or down. */
+function dirSide(dir: Dir): number {
+  return dir === SOUTH || dir === NORTH ? 0 : dir < NORTH ? 1 : -1;
+}
 
 /** The direction of a step on screen, where +y is toward the viewer. */
 function dirOf(dx: number, dy: number): Dir {
@@ -264,6 +275,7 @@ export class OfficeRenderer {
 
   private clock = 0;
   private lastFrame = 0;
+  private lastInteractionAt = 0;
   private gatherAt = nextIn(HUDDLE_EVERY);
   private strollAt = nextIn(STROLL_EVERY);
   private chatterAt = 3;
@@ -396,6 +408,7 @@ export class OfficeRenderer {
 
   /** Move the camera by CSS pixels. */
   panBy(dx: number, dy: number): void {
+    this.lastInteractionAt = performance.now();
     const scale = this.base * this.view.zoom;
     this.view.x += dx / scale;
     this.view.y += dy / scale;
@@ -439,6 +452,7 @@ export class OfficeRenderer {
   }
 
   private zoomAt(px: number, py: number, zoom: number, notify = true): void {
+    this.lastInteractionAt = performance.now();
     const next = Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom)) * 100) / 100;
     if (next === this.view.zoom) return;
     const before = this.base * this.view.zoom;
@@ -673,16 +687,20 @@ export class OfficeRenderer {
     return this.part(`/characters/sheets/${agent.character}.webp`, cellRect(AGENT_SHEET, cell));
   }
 
-  private npcSprite(npc: NpcSprite): Sprite | null {
+  /**
+   * An NPC's current frame and whether to mirror it. A sheet with all eight directions is
+   * read as is; an older five-row sheet mirrors its right-facing rows for the left.
+   */
+  private npcSprite(npc: NpcSprite): { sprite: Sprite; flip: boolean } | null {
+    const img = this.image(`/characters/sheets/${npc.data.characterFile}.webp`);
+    if (!img) return null;
     const frame =
       npc.path.length > 0
         ? Math.floor(npc.walked / NPC_STRIDE) % NPC_WALK_FRAMES
         : NPC_STANDING_FRAME;
-    const [row] = NPC_ROWS[npc.dir]!;
-    return this.part(
-      `/characters/sheets/${npc.data.characterFile}.webp`,
-      cellRect(NPC_SHEET, row * NPC_SHEET.cols + frame),
-    );
+    const allDirections = Math.round(img.naturalHeight / NPC_SHEET.h) >= 8;
+    const [row, flip] = allDirections ? [npc.dir, false] : NPC_ROWS[npc.dir]!;
+    return { sprite: [img, cellRect(NPC_SHEET, row * NPC_SHEET.cols + frame)], flip };
   }
 
   private desksOf(tile: number): DeskSpot[] {
@@ -719,8 +737,7 @@ export class OfficeRenderer {
     soft.width = w + pad * 2;
     soft.height = h + pad * 2;
     const g = soft.getContext("2d")!;
-    g.filter = `blur(${SHADOW.blur}px)`;
-    g.drawImage(flat, pad, pad);
+    blurInto(g, flat, pad, pad, SHADOW.blur);
     const made = { soft, grow: pad / q };
     this.shadows.set(key, made);
     return made;
@@ -1099,6 +1116,10 @@ export class OfficeRenderer {
 
   private readonly frame = (ms: number): void => {
     this.frameHandle = requestAnimationFrame(this.frame);
+    // Everything that moves on its own is slow, so 30 frames a second is plenty until the
+    // camera moves; then every frame is drawn so dragging and zooming stay smooth.
+    const interacting = this.drag !== null || ms - this.lastInteractionAt < INTERACTION_GRACE_MS;
+    if (!interacting && this.lastFrame !== 0 && ms - this.lastFrame < IDLE_FRAME_MS) return;
     const dt = Math.max(0, Math.min(0.05, (ms - (this.lastFrame || ms)) / 1000 || 0.016));
     this.lastFrame = ms;
     this.clock += dt;
@@ -1229,16 +1250,16 @@ export class OfficeRenderer {
             AGENT_CELL_H,
           );
       } else if (thing.kind === "npc") {
-        const sprite = this.npcSprite(thing.npc);
-        if (sprite)
+        const frame = this.npcSprite(thing.npc);
+        if (frame)
           this.castShadow(
             og,
-            sprite,
+            frame.sprite,
             thing.npc.x,
             thing.npc.y + NPC_PAD,
-            widthOf(sprite, NPC_CELL_H),
+            widthOf(frame.sprite, NPC_CELL_H),
             NPC_CELL_H,
-            NPC_ROWS[thing.npc.dir]![1],
+            frame.flip,
           );
       } else {
         const seat = thing.desk.seats[thing.seatIdx]!;
@@ -1302,6 +1323,8 @@ export class OfficeRenderer {
         const moving = actor.path.length > 0 && actor.wait <= 0;
         const bob = (moving ? 7 : 4) * Math.sin(clock * (moving ? 7 : 1.8) + actor.phase);
         const sprite = this.agentSprite(actor.data, actor.dir, false);
+        // Robots hover rather than step, so a glide leans them into its direction.
+        const tilt = moving ? ROBOT_LEAN * dirSide(actor.dir) : 0;
         if (sprite)
           drawSprite(
             og,
@@ -1310,18 +1333,20 @@ export class OfficeRenderer {
             actor.py - 6 + bob + AGENT_PAD,
             widthOf(sprite, AGENT_CELL_H),
             AGENT_CELL_H,
+            false,
+            tilt,
           );
       } else if (thing.kind === "npc") {
-        const sprite = this.npcSprite(thing.npc);
-        if (sprite)
+        const frame = this.npcSprite(thing.npc);
+        if (frame)
           drawSprite(
             og,
-            sprite,
+            frame.sprite,
             thing.npc.x,
             thing.npc.y + NPC_PAD,
-            widthOf(sprite, NPC_CELL_H),
+            widthOf(frame.sprite, NPC_CELL_H),
             NPC_CELL_H,
-            NPC_ROWS[thing.npc.dir]![1],
+            frame.flip,
           );
       } else {
         const seat = thing.desk.seats[thing.seatIdx]!;
@@ -1466,7 +1491,57 @@ function widthOf([, rect]: Sprite, height: number): number {
   return (height * rect[2]) / rect[3];
 }
 
-/** Draw a sprite with its bottom centre at (x, y). */
+let canvasFilterWorks: boolean | null = null;
+
+/** Whether this browser applies `filter` on a 2D canvas. Safari ignores it, so test it. */
+function supportsCanvasFilter(): boolean {
+  if (canvasFilterWorks !== null) return canvasFilterWorks;
+  const probe = document.createElement("canvas");
+  probe.width = 9;
+  probe.height = 9;
+  const g = probe.getContext("2d", { willReadFrequently: true });
+  if (!g) return (canvasFilterWorks = false);
+  g.filter = "blur(2px)";
+  g.fillStyle = "#000";
+  g.fillRect(4, 4, 1, 1);
+  // Only a blur spreads the dot onto its neighbour.
+  canvasFilterWorks = (g.getImageData(2, 4, 1, 1).data[3] ?? 0) > 0;
+  return canvasFilterWorks;
+}
+
+/**
+ * Draws `source` blurred by about `radius` pixels. Without canvas filters it shrinks the
+ * picture and smooths it back up, twice, which reads as the same soft edge.
+ */
+function blurInto(
+  g: CanvasRenderingContext2D,
+  source: HTMLCanvasElement,
+  x: number,
+  y: number,
+  radius: number,
+): void {
+  if (supportsCanvasFilter()) {
+    g.filter = `blur(${radius}px)`;
+    g.drawImage(source, x, y);
+    g.filter = "none";
+    return;
+  }
+  const shrink = Math.max(2, radius / 2);
+  const padded = document.createElement("canvas");
+  padded.width = g.canvas.width;
+  padded.height = g.canvas.height;
+  padded.getContext("2d")!.drawImage(source, x, y);
+  const small = document.createElement("canvas");
+  small.width = Math.max(1, Math.round(padded.width / shrink));
+  small.height = Math.max(1, Math.round(padded.height / shrink));
+  const s = small.getContext("2d")!;
+  s.imageSmoothingQuality = "high";
+  s.drawImage(padded, 0, 0, small.width, small.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(small, 0, 0, padded.width, padded.height);
+}
+
+/** Draw a sprite with its bottom centre at (x, y), leaning `tilt` radians from upright. */
 function drawSprite(
   g: CanvasRenderingContext2D,
   [img, [sx, sy, sw, sh]]: Sprite,
@@ -1475,9 +1550,11 @@ function drawSprite(
   width: number,
   height: number,
   flip = false,
+  tilt = 0,
 ): void {
   g.save();
   g.translate(x, y);
+  if (tilt !== 0) g.rotate(tilt);
   if (flip) g.scale(-1, 1);
   g.drawImage(img, sx, sy, sw, sh, -width / 2, -height, width, height);
   g.restore();

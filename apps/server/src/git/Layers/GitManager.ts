@@ -1,24 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { Cache, Duration, Effect, Exit, Layer, Option } from "effect";
 
-import { Cache, Duration, Effect, Exit, Layer, Option, Ref } from "effect";
-import {
-  GitActionProgressEvent,
-  GitActionProgressPhase,
-  GitRunStackedActionResult,
-  GitStackedAction,
-  ModelSelection,
-} from "@piedpiper/contracts";
-import { resolveAutoFeatureBranchName, sanitizeFeatureBranchName } from "@piedpiper/shared/git";
-
-import {
-  GitManager,
-  type GitActionProgressReporter,
-  type GitManagerShape,
-  type GitRunStackedActionOptions,
-} from "../Services/GitManager.ts";
+import { GitManager, type GitManagerShape } from "../Services/GitManager.ts";
 import { GitCore, GitStatusDetails } from "../Services/GitCore.ts";
 import { GitHubCli } from "../Services/GitHubCli.ts";
-import { TextGeneration } from "../Services/TextGeneration.ts";
 import { extractBranchNameFromRemoteRef } from "../remoteRefs.ts";
 import {
   fetchPullRequestHeadCommit,
@@ -27,46 +11,30 @@ import {
   resolveCommit,
   resolvePublishedHeadCommit,
 } from "./GitManagerPullRequestRefresh.ts";
-import { readAgentsInstructionsHiddenFromClaude } from "../commitRepositoryInstructions.ts";
-import { commitMessageStyleInstructions } from "../Prompts.ts";
-import { ServerSettingsService } from "../../serverSettings.ts";
 import { DefaultBranchAutoPull } from "../../defaultBranchAutoPull.ts";
 import {
   type BranchHeadContext,
-  type CommitAndBranchSuggestion,
   type PullRequestHeadRemoteInfo,
   type PullRequestInfo,
   type ResolvedPullRequest,
   appendUnique,
   canonicalizeExistingPath,
-  formatCommitMessage,
   gitManagerError,
-  isCommitAction,
   isNotGitRepositoryError,
-  limitContext,
   matchesBranchHeadContext,
   normalizePullRequestReference,
-  parseCustomCommitMessage,
   parseGitHubRemoteUrl,
   type GitHubRemote,
   parsePullRequestList,
   parseRepositoryOwnerLogin,
   resolveHeadRepositoryNameWithOwner,
   resolvePullRequestWorktreeLocalBranchName,
-  sanitizeCommitMessage,
-  sanitizeProgressText,
   shouldPreferSshRemote,
-  summarizeGitActionResult,
   toPullRequestHeadRemoteInfo,
-  toPullRequestInfo,
   toResolvedPullRequest,
   toStatusPr,
 } from "./PullRequestNormalizer.ts";
-import type { GitManagerServiceError } from "@piedpiper/contracts";
 
-const COMMIT_TIMEOUT_MS = 10 * 60_000;
-const COMMIT_INDEX_SYNC_FAILED_DESCRIPTION =
-  "Git could not update its index after the commit. Check git status before your next commit.";
 const STATUS_RESULT_CACHE_TTL = Duration.seconds(1);
 const STATUS_RESULT_CACHE_CAPACITY = 2_048;
 // Passive reads cache apart from normal ones: their ahead/behind counts may rest on an older fetch.
@@ -76,7 +44,6 @@ const PR_LOOKUP_FAILURE_BASE_TTL = Duration.seconds(20);
 const PR_LOOKUP_FAILURE_MAX_TTL = Duration.minutes(15);
 const PR_LOOKUP_CACHE_CAPACITY = 2_048;
 const GITHUB_HEAD_BRANCH_PROBE_LIMIT = 100;
-const RECENT_COMMIT_SUBJECT_LIMIT = 20;
 
 const isDefaultBranchName = (branch: string, defaultBranch: string | null) =>
   defaultBranch !== null ? branch === defaultBranch : branch === "main" || branch === "master";
@@ -161,9 +128,6 @@ function rememberBounded<V>(map: Map<string, V>, key: string, value: V): void {
   }
   map.set(key, value);
 }
-type StripProgressContext<T> = T extends any ? Omit<T, "actionId" | "cwd" | "action"> : never;
-type GitActionProgressPayload = StripProgressContext<GitActionProgressEvent>;
-
 // `gh pr list --head` matches the bare ref name, so `owner:branch` selectors only waste a call;
 // a full page lets matchesBranchHeadContext pick the right fork (first:100 costs the same as first:1).
 const probeableHeadSelectors = (headSelectors: ReadonlyArray<string>) =>
@@ -175,32 +139,7 @@ function isMissingPrLookup(result: { readonly latest: unknown }): boolean {
 export const makeGitManager = Effect.fn("makeGitManager")(function* () {
   const gitCore = yield* GitCore;
   const gitHubCli = yield* GitHubCli;
-  const textGeneration = yield* TextGeneration;
-  const serverSettingsService = yield* ServerSettingsService;
   const defaultBranchAutoPull = yield* DefaultBranchAutoPull;
-
-  const createProgressEmitter = (
-    input: { cwd: string; action: GitStackedAction },
-    options?: GitRunStackedActionOptions,
-  ) => {
-    const actionId = options?.actionId ?? randomUUID();
-    const reporter = options?.progressReporter;
-
-    const emit = (event: GitActionProgressPayload) =>
-      reporter
-        ? reporter.publish({
-            actionId,
-            cwd: input.cwd,
-            action: input.action,
-            ...event,
-          } as GitActionProgressEvent)
-        : Effect.void;
-
-    return {
-      actionId,
-      emit,
-    };
-  };
 
   // Git fetches from a remote's first URL; `config --get` returns the last of several, such as a
   // second push URL added with `git remote set-url --add`.
@@ -564,45 +503,6 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
     } satisfies BranchHeadContext;
   });
 
-  const findOpenPr = Effect.fn("findOpenPr")(function* (
-    cwd: string,
-    headContext: Pick<
-      BranchHeadContext,
-      | "headBranch"
-      | "headSelectors"
-      | "headRepositoryNameWithOwner"
-      | "headRepositoryOwnerLogin"
-      | "isCrossRepository"
-    >,
-  ) {
-    for (const headSelector of probeableHeadSelectors(headContext.headSelectors)) {
-      const pullRequests = yield* gitHubCli.listOpenPullRequests({
-        cwd,
-        headSelector,
-        limit: GITHUB_HEAD_BRANCH_PROBE_LIMIT,
-      });
-      const normalizedPullRequests = pullRequests.map(toPullRequestInfo);
-
-      const firstPullRequest = normalizedPullRequests.find((pullRequest) =>
-        matchesBranchHeadContext(pullRequest, headContext),
-      );
-      if (firstPullRequest) {
-        return {
-          number: firstPullRequest.number,
-          title: firstPullRequest.title,
-          url: firstPullRequest.url,
-          baseRefName: firstPullRequest.baseRefName,
-          headRefName: firstPullRequest.headRefName,
-          state: "open",
-          updatedAt: null,
-          ...(firstPullRequest.isDraft !== undefined ? { isDraft: firstPullRequest.isDraft } : {}),
-        } satisfies PullRequestInfo;
-      }
-    }
-
-    return null;
-  });
-
   const findLatestPrForHeadContext = Effect.fn("findLatestPrForHeadContext")(function* (
     cwd: string,
     headContext: BranchHeadContext,
@@ -691,7 +591,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
   });
 
   // PR lookups shell out to `gh` (GitHub API), so they refresh on a slower cadence than the
-  // 1s status cache. Keys are NUL-joined [cwd, branch, upstreamRef, defaultBranch, epoch]; git actions bump the epoch.
+  // 1s status cache. Keys are NUL-joined [cwd, branch, upstreamRef, defaultBranch, epoch]; status invalidation bumps the epoch.
   const prLookupEpochByCwd = new Map<string, number>();
   const prLookupEpoch = (cwd: string) => prLookupEpochByCwd.get(cwd) ?? 0;
   const bumpPrLookupEpoch = (cwd: string) => {
@@ -842,311 +742,6 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
         ),
       ),
     );
-  });
-
-  const buildCompletionToast = Effect.fn("buildCompletionToast")(function* (
-    cwd: string,
-    result: Pick<GitRunStackedActionResult, "action" | "branch" | "commit" | "push" | "pr">,
-  ) {
-    const summary = summarizeGitActionResult(result);
-    let latestOpenPr: PullRequestInfo | null = null;
-    let currentBranchIsDefault = false;
-    let finalBranchContext: {
-      branch: string;
-      upstreamRef: string | null;
-      hasUpstream: boolean;
-    } | null = null;
-
-    // Best-effort: the action already succeeded, so a failed status read only drops the PR CTA.
-    const finalStatus =
-      result.action === "commit"
-        ? null
-        : yield* gitCore.statusDetails(cwd).pipe(Effect.orElseSucceed(() => null));
-    if (finalStatus?.branch) {
-      finalBranchContext = {
-        branch: finalStatus.branch,
-        upstreamRef: finalStatus.upstreamRef,
-        hasUpstream: finalStatus.hasUpstream,
-      };
-      currentBranchIsDefault = finalStatus.isDefaultBranch;
-    }
-
-    const explicitResultPr =
-      (result.pr.status === "created" || result.pr.status === "opened_existing") && result.pr.url
-        ? {
-            url: result.pr.url,
-            state: "open" as const,
-          }
-        : null;
-    const shouldLookupExistingOpenPr =
-      (result.action === "commit_push" || result.action === "push") &&
-      result.push.status === "pushed" &&
-      result.branch.status !== "created" &&
-      !currentBranchIsDefault &&
-      explicitResultPr === null &&
-      finalBranchContext?.hasUpstream === true;
-
-    if (shouldLookupExistingOpenPr && finalBranchContext) {
-      latestOpenPr = yield* resolveBranchHeadContext(cwd, {
-        branch: finalBranchContext.branch,
-        upstreamRef: finalBranchContext.upstreamRef,
-      }).pipe(
-        Effect.flatMap((headContext) => findOpenPr(cwd, headContext)),
-        Effect.catch(() => Effect.succeed(null)),
-      );
-    }
-
-    const openPr = latestOpenPr ?? explicitResultPr;
-
-    // After a successful commit, offer a push CTA. After a successful push,
-    // surface a "View PR" CTA when an open PR already exists for the branch.
-    // We never offer a "Create PR" CTA — PR creation has been removed from
-    // the in-app workflow; users open PRs through the GitHub web UI.
-    const cta =
-      result.action === "commit" && result.commit.status === "created"
-        ? {
-            kind: "run_action" as const,
-            label: "Push",
-            action: { kind: "push" as const },
-          }
-        : (result.action === "push" || result.action === "commit_push") && openPr?.url
-          ? {
-              kind: "open_pr" as const,
-              label: latestOpenPr?.isDraft === true ? "View draft PR" : "View PR",
-              url: openPr.url,
-            }
-          : {
-              kind: "none" as const,
-            };
-
-    return {
-      ...summary,
-      cta,
-    };
-  });
-
-  // Fails open to no examples; --no-show-signature keeps `log.showSignature` output out of them.
-  const readRecentCommitSubjects = (cwd: string) =>
-    gitCore
-      .execute({
-        operation: "GitManager.readRecentCommitSubjects",
-        cwd,
-        args: [
-          "log",
-          "-n",
-          String(RECENT_COMMIT_SUBJECT_LIMIT),
-          "--no-merges",
-          "--no-show-signature",
-          "--no-color",
-          "--pretty=format:%s",
-        ],
-        timeoutMs: 5_000,
-      })
-      .pipe(
-        Effect.map((result) =>
-          result.stdout
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => line.length > 0),
-        ),
-        Effect.catch(() => Effect.succeed<ReadonlyArray<string>>([])),
-      );
-
-  const resolveCommitStyleInstructions = Effect.fn("resolveCommitStyleInstructions")(function* (
-    cwd: string,
-    modelSelection: ModelSelection,
-  ) {
-    const style = yield* serverSettingsService.getSettings.pipe(
-      Effect.map((settings) => settings.commitMessageStyle),
-      Effect.option,
-    );
-    if (Option.isNone(style)) {
-      return { instructions: undefined, conventionalCommits: false };
-    }
-    const subjects =
-      style.value.mode === "repo_conventions" ? yield* readRecentCommitSubjects(cwd) : [];
-    const repositoryInstructions =
-      style.value.mode === "repo_conventions" && modelSelection.provider === "claudeAgent"
-        ? yield* Effect.tryPromise(() => readAgentsInstructionsHiddenFromClaude(cwd)).pipe(
-            Effect.orElseSucceed(() => undefined),
-          )
-        : undefined;
-    return {
-      instructions: commitMessageStyleInstructions(style.value, subjects, repositoryInstructions),
-      conventionalCommits: style.value.mode === "conventional_commits",
-    };
-  });
-
-  const resolveCommitAndBranchSuggestion = Effect.fn("resolveCommitAndBranchSuggestion")(
-    function* (input: {
-      cwd: string;
-      branch: string | null;
-      commitMessage?: string;
-      /** When true, also produce a semantic feature branch name. */
-      includeBranch?: boolean;
-      filePaths?: readonly string[];
-      modelSelection: ModelSelection;
-    }) {
-      const customCommit = parseCustomCommitMessage(input.commitMessage ?? "");
-      const context = yield* gitCore.prepareCommitContext(input.cwd, input.filePaths, {
-        includePatch: customCommit === null,
-      });
-      if (!context) {
-        return null;
-      }
-
-      if (customCommit) {
-        return {
-          subject: customCommit.subject,
-          body: customCommit.body,
-          ...(input.includeBranch
-            ? { branch: sanitizeFeatureBranchName(customCommit.subject) }
-            : {}),
-          commitMessage: formatCommitMessage(customCommit.subject, customCommit.body),
-        };
-      }
-
-      const { instructions: additionalInstructions, conventionalCommits } =
-        yield* resolveCommitStyleInstructions(input.cwd, input.modelSelection);
-      const generated = yield* textGeneration
-        .generateCommitMessage({
-          cwd: input.cwd,
-          branch: input.branch,
-          stagedSummary: limitContext(context.stagedSummary, 8_000),
-          stagedPatch: limitContext(context.stagedPatch, 50_000),
-          ...(input.includeBranch ? { includeBranch: true } : {}),
-          ...(additionalInstructions ? { additionalInstructions } : {}),
-          modelSelection: input.modelSelection,
-        })
-        .pipe(Effect.map((result) => sanitizeCommitMessage(result, conventionalCommits)));
-
-      return {
-        subject: generated.subject,
-        body: generated.body,
-        ...(generated.branch !== undefined ? { branch: generated.branch } : {}),
-        commitMessage: formatCommitMessage(generated.subject, generated.body),
-      };
-    },
-  );
-
-  const runCommitStep = Effect.fn("runCommitStep")(function* (
-    modelSelection: ModelSelection,
-    cwd: string,
-    action: "commit" | "commit_push",
-    branch: string | null,
-    commitMessage?: string,
-    preResolvedSuggestion?: CommitAndBranchSuggestion,
-    filePaths?: readonly string[],
-    progressReporter?: GitActionProgressReporter,
-    actionId?: string,
-  ) {
-    const emit = (event: GitActionProgressPayload) =>
-      progressReporter && actionId
-        ? progressReporter.publish({
-            actionId,
-            cwd,
-            action,
-            ...event,
-          } as GitActionProgressEvent)
-        : Effect.void;
-
-    let suggestion: CommitAndBranchSuggestion | null | undefined = preResolvedSuggestion;
-    if (!suggestion) {
-      const needsGeneration = !commitMessage?.trim();
-      if (needsGeneration) {
-        yield* emit({
-          kind: "phase_started",
-          phase: "commit",
-          label: "Generating commit message...",
-        });
-      }
-      suggestion = yield* resolveCommitAndBranchSuggestion({
-        cwd,
-        branch,
-        ...(commitMessage ? { commitMessage } : {}),
-        ...(filePaths ? { filePaths } : {}),
-        modelSelection,
-      });
-    }
-    if (!suggestion) {
-      return { status: "skipped_no_changes" as const };
-    }
-
-    yield* emit({
-      kind: "phase_started",
-      phase: "commit",
-      label: "Committing...",
-    });
-
-    let currentHookName: string | null = null;
-    const commitProgress =
-      progressReporter && actionId
-        ? {
-            onOutputLine: ({ stream, text }: { stream: "stdout" | "stderr"; text: string }) => {
-              const sanitized = sanitizeProgressText(text);
-              if (!sanitized) {
-                return Effect.void;
-              }
-              return emit({
-                kind: "hook_output",
-                hookName: currentHookName,
-                stream,
-                text: sanitized,
-              });
-            },
-            onHookStarted: (hookName: string) => {
-              currentHookName = hookName;
-              return emit({
-                kind: "hook_started",
-                hookName,
-              });
-            },
-            onHookFinished: ({
-              hookName,
-              exitCode,
-              durationMs,
-            }: {
-              hookName: string;
-              exitCode: number | null;
-              durationMs: number | null;
-            }) => {
-              if (currentHookName === hookName) {
-                currentHookName = null;
-              }
-              return emit({
-                kind: "hook_finished",
-                hookName,
-                exitCode,
-                durationMs,
-              });
-            },
-          }
-        : null;
-    const { commitSha, indexSyncFailed = false } = yield* gitCore.commit(
-      cwd,
-      suggestion.subject,
-      suggestion.body,
-      {
-        timeoutMs: COMMIT_TIMEOUT_MS,
-        ...(commitProgress ? { progress: commitProgress } : {}),
-        stage: filePaths ? { filePaths } : {},
-      },
-    );
-    if (currentHookName !== null) {
-      yield* emit({
-        kind: "hook_finished",
-        hookName: currentHookName,
-        exitCode: 0,
-        durationMs: null,
-      });
-      currentHookName = null;
-    }
-    return {
-      status: "created" as const,
-      commitSha,
-      subject: suggestion.subject,
-      indexSyncFailed,
-    };
   });
 
   const status: GitManagerShape["status"] = Effect.fn("status")(function* (input) {
@@ -1535,344 +1130,11 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
     }).pipe(Effect.ensuring(invalidateStatusResultCache(input.cwd)));
   });
 
-  /**
-   * Returns true when HEAD does not yet point at a real commit. This happens
-   * in a freshly initialized repository before the first commit lands; the
-   * symbolic ref `HEAD` exists and points at e.g. `refs/heads/main`, but the
-   * branch ref itself is missing, so `git rev-parse --verify HEAD` fails.
-   */
-  const isUnbornHead = Effect.fn("isUnbornHead")(function* (cwd: string) {
-    const result = yield* gitCore
-      .execute({
-        operation: "GitManager.isUnbornHead",
-        cwd,
-        args: ["rev-parse", "--verify", "--quiet", "HEAD"],
-        allowNonZeroExit: true,
-      })
-      .pipe(Effect.catch(() => Effect.succeed(null)));
-    return result === null || result.code !== 0;
-  });
-
-  /**
-   * Rename the current (unborn) branch in place, used when the user is on a
-   * brand-new repo with no commits and wants to drop their first commit on a
-   * differently-named branch. `git branch -m <name>` works on an unborn HEAD
-   * because it just rewrites the symbolic ref.
-   */
-  const renameCurrentUnbornBranch = Effect.fn("renameCurrentUnbornBranch")(function* (
-    cwd: string,
-    newBranch: string,
-  ) {
-    const result = yield* gitCore.execute({
-      operation: "GitManager.renameCurrentUnbornBranch",
-      cwd,
-      args: ["branch", "-m", newBranch],
-    });
-    if (result.code !== 0) {
-      const detail = (result.stderr || result.stdout || "").trim();
-      return yield* gitManagerError(
-        "renameCurrentUnbornBranch",
-        `Failed to rename the current branch to "${newBranch}": ${detail || `exit code ${result.code}`}`,
-      );
-    }
-  });
-
-  const runFeatureBranchStep = Effect.fn("runFeatureBranchStep")(function* (
-    modelSelection: ModelSelection,
-    cwd: string,
-    branch: string | null,
-    commitMessage?: string,
-    filePaths?: readonly string[],
-  ) {
-    const readCommit = (revision: string) =>
-      gitCore
-        .execute({
-          operation: "GitManager.runFeatureBranchStep.readCommit",
-          cwd,
-          args: ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`],
-          allowNonZeroExit: true,
-          timeoutMs: 5_000,
-        })
-        .pipe(
-          Effect.map((result) => (result.code === 0 ? result.stdout.trim() || null : null)),
-          Effect.orElseSucceed(() => null),
-        );
-    // A detached checkout is identified by its commit; an unborn one has neither.
-    const readStartPoint = (checkedOutBranch: string | null) =>
-      checkedOutBranch !== null
-        ? Effect.succeed<string | null>(`refs/heads/${checkedOutBranch}`)
-        : readCommit("HEAD");
-    const startPoint = yield* readStartPoint(branch);
-    const suggestion = yield* resolveCommitAndBranchSuggestion({
-      cwd,
-      branch,
-      ...(commitMessage ? { commitMessage } : {}),
-      ...(filePaths ? { filePaths } : {}),
-      includeBranch: true,
-      modelSelection,
-    });
-    if (!suggestion) {
-      return yield* gitManagerError(
-        "runFeatureBranchStep",
-        "Cannot create a feature branch because there are no changes to commit.",
-      );
-    }
-
-    const preferredBranch = suggestion.branch ?? sanitizeFeatureBranchName(suggestion.subject);
-    const existingBranchNames = yield* gitCore.listLocalBranchNames(cwd);
-    const resolvedBranch = resolveAutoFeatureBranchName(existingBranchNames, preferredBranch);
-
-    // Another checkout (the agent, a terminal) can switch HEAD while the branch name is generated.
-    const checkedOutBranch = yield* gitCore
-      .execute({
-        operation: "GitManager.runFeatureBranchStep.currentBranch",
-        cwd,
-        args: ["symbolic-ref", "--quiet", "HEAD"],
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-      })
-      .pipe(
-        Effect.map((result) => {
-          const ref = result.stdout.trim();
-          return result.code === 0 && ref.startsWith("refs/heads/")
-            ? ref.slice("refs/heads/".length)
-            : null;
-        }),
-      );
-    if (checkedOutBranch !== branch || (yield* readStartPoint(checkedOutBranch)) !== startPoint) {
-      return yield* gitManagerError(
-        "runFeatureBranchStep",
-        `${branch ?? "The starting commit"} is no longer checked out at ${cwd}. Nothing was changed.`,
-      );
-    }
-
-    let renamedFromUnbornBranch: string | null = null;
-    if (yield* isUnbornHead(cwd)) {
-      // No commits yet → rename the unborn branch in place. The commit step
-      // that follows will land the first commit on the renamed branch. We
-      // remember the original branch name so the caller can recreate it
-      // (pointing at the new commit) after the commit lands — that way the
-      // user doesn't lose their default branch.
-      renamedFromUnbornBranch = branch;
-      yield* renameCurrentUnbornBranch(cwd, resolvedBranch);
-    } else {
-      // From the start point, so a switch after the check above cannot change the base.
-      yield* gitCore.createBranch({
-        cwd,
-        branch: resolvedBranch,
-        ...(startPoint !== null ? { startPoint } : {}),
-      });
-      yield* Effect.scoped(gitCore.checkoutBranch({ cwd, branch: resolvedBranch }));
-    }
-
-    return {
-      branchStep: { status: "created" as const, name: resolvedBranch },
-      resolvedCommitMessage: suggestion.commitMessage,
-      resolvedCommitSuggestion: suggestion,
-      renamedFromUnbornBranch,
-    };
-  });
-
-  const runStackedAction: GitManagerShape["runStackedAction"] = Effect.fn("runStackedAction")(
-    function* (input, options) {
-      const progress = createProgressEmitter(input, options);
-      const currentPhase = yield* Ref.make<Option.Option<GitActionProgressPhase>>(Option.none());
-
-      const runAction = Effect.fn("runStackedAction.runAction")(function* (): Effect.fn.Return<
-        GitRunStackedActionResult,
-        GitManagerServiceError
-      > {
-        const initialStatus = yield* gitCore.statusDetails(input.cwd);
-        const wantsCommit = isCommitAction(input.action);
-        const wantsPush = input.action === "push" || input.action === "commit_push";
-
-        const phases: GitActionProgressPhase[] = [
-          ...(input.featureBranch ? (["branch"] as const) : []),
-          ...(wantsCommit ? (["commit"] as const) : []),
-          ...(wantsPush ? (["push"] as const) : []),
-        ];
-
-        yield* progress.emit({
-          kind: "action_started",
-          phases,
-        });
-
-        if (!input.featureBranch && wantsPush && !initialStatus.branch) {
-          return yield* gitManagerError("runStackedAction", "Cannot push from detached HEAD.");
-        }
-
-        let branchStep: { status: "created" | "skipped_not_requested"; name?: string };
-        let commitMessageForStep = input.commitMessage;
-        let preResolvedCommitSuggestion: CommitAndBranchSuggestion | undefined = undefined;
-        let recreateOriginalBranchAfterCommit: string | null = null;
-
-        const modelSelection = yield* serverSettingsService.getSettings.pipe(
-          Effect.map((settings) => settings.textGenerationModelSelection),
-          Effect.mapError((cause) =>
-            gitManagerError("runStackedAction", "Failed to get server settings.", cause),
-          ),
-        );
-
-        if (input.featureBranch) {
-          // The frontend only sets featureBranch=true together with action
-          // "commit", so wantsCommit is guaranteed to be true here.
-          yield* Ref.set(currentPhase, Option.some("branch"));
-          yield* progress.emit({
-            kind: "phase_started",
-            phase: "branch",
-            label: "Preparing feature branch...",
-          });
-          const result = yield* runFeatureBranchStep(
-            modelSelection,
-            input.cwd,
-            initialStatus.branch,
-            input.commitMessage,
-            input.filePaths,
-          );
-          branchStep = result.branchStep;
-          commitMessageForStep = result.resolvedCommitMessage;
-          preResolvedCommitSuggestion = result.resolvedCommitSuggestion;
-          recreateOriginalBranchAfterCommit = result.renamedFromUnbornBranch;
-        } else {
-          branchStep = { status: "skipped_not_requested" as const };
-        }
-
-        const currentBranch = branchStep.name ?? initialStatus.branch;
-        const commitAction = isCommitAction(input.action) ? input.action : null;
-
-        const commitStep = commitAction
-          ? yield* Ref.set(currentPhase, Option.some("commit")).pipe(
-              Effect.flatMap(() =>
-                runCommitStep(
-                  modelSelection,
-                  input.cwd,
-                  commitAction,
-                  currentBranch,
-                  commitMessageForStep,
-                  preResolvedCommitSuggestion,
-                  input.filePaths,
-                  options?.progressReporter,
-                  progress.actionId,
-                ).pipe(
-                  // If the commit step fails after the unborn-HEAD rename
-                  // ran, rename the freshly-created feature branch back to
-                  // its original name so the user is left in their original
-                  // state instead of losing the default branch entirely.
-                  // The original error still propagates after the rollback.
-                  Effect.tapError(() =>
-                    recreateOriginalBranchAfterCommit && branchStep.name
-                      ? renameCurrentUnbornBranch(
-                          input.cwd,
-                          recreateOriginalBranchAfterCommit,
-                        ).pipe(
-                          Effect.catch((rollbackError) =>
-                            Effect.logWarning(
-                              "failed to roll back unborn feature-branch rename after commit failure",
-                              {
-                                originalBranch: recreateOriginalBranchAfterCommit,
-                                featureBranch: branchStep.name,
-                                rollbackError:
-                                  rollbackError instanceof Error
-                                    ? rollbackError.message
-                                    : String(rollbackError),
-                              },
-                            ),
-                          ),
-                        )
-                      : Effect.void,
-                  ),
-                ),
-              ),
-            )
-          : { status: "skipped_not_requested" as const };
-        const { indexSyncFailed, ...commit } = { indexSyncFailed: false, ...commitStep };
-
-        // If we renamed an unborn HEAD into the feature branch above, the
-        // original branch (e.g. `main`) no longer exists. Now that the commit
-        // has landed, recreate the original branch pointing at the same
-        // commit so the user doesn't lose their default branch.
-        if (
-          recreateOriginalBranchAfterCommit &&
-          recreateOriginalBranchAfterCommit !== branchStep.name &&
-          commit.status === "created"
-        ) {
-          yield* gitCore
-            .createBranch({ cwd: input.cwd, branch: recreateOriginalBranchAfterCommit })
-            .pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("failed to recreate original branch after unborn rename", {
-                  branch: recreateOriginalBranchAfterCommit,
-                  error: cause instanceof Error ? cause.message : String(cause),
-                }),
-              ),
-            );
-        }
-
-        const push = wantsPush
-          ? yield* progress
-              .emit({
-                kind: "phase_started",
-                phase: "push",
-                label: "Pushing...",
-              })
-              .pipe(
-                Effect.tap(() => Ref.set(currentPhase, Option.some("push"))),
-                Effect.flatMap(() => gitCore.pushCurrentBranch(input.cwd, currentBranch)),
-              )
-          : { status: "skipped_not_requested" as const };
-
-        // PR creation has been removed from the in-app workflow.
-        // The `pr` field on the result stays so the schema/toast code
-        // and downstream consumers don't need to special-case its absence.
-        const pr = { status: "skipped_not_requested" as const };
-
-        const completionToast = yield* buildCompletionToast(input.cwd, {
-          action: input.action,
-          branch: branchStep,
-          commit,
-          push,
-          pr,
-        });
-        const toast = indexSyncFailed
-          ? { ...completionToast, description: COMMIT_INDEX_SYNC_FAILED_DESCRIPTION }
-          : completionToast;
-
-        const result = {
-          action: input.action,
-          branch: branchStep,
-          commit,
-          push,
-          pr,
-          toast,
-        };
-        yield* progress.emit({
-          kind: "action_finished",
-          result,
-        });
-        return result;
-      });
-
-      return yield* runAction().pipe(
-        Effect.ensuring(invalidateStatusResultCache(input.cwd)),
-        Effect.tapError((error) =>
-          Effect.flatMap(Ref.get(currentPhase), (phase) =>
-            progress.emit({
-              kind: "action_failed",
-              phase: Option.getOrNull(phase),
-              message: error.message,
-            }),
-          ),
-        ),
-      );
-    },
-  );
-
   return {
     status,
     refreshMissingPullRequest,
     resolvePullRequest,
     preparePullRequestThread,
-    runStackedAction,
   } satisfies GitManagerShape;
 });
 

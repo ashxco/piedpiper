@@ -9,7 +9,6 @@ import {
   isConfigLockFailure,
   isRefLockFailure,
   isUnbornHeadStderr,
-  isUpstreamPushTarget,
   parsePorcelainRecordPath,
   isNotGitRepositoryStderr,
   parseRemoteFetchUrls,
@@ -45,59 +44,6 @@ describe("parsePorcelainRecordPath", () => {
     ).toBe("café\tb.txt");
     expect(parsePorcelainRecordPath("? ünïcode name.txt")).toBe("ünïcode name.txt");
     expect(parsePorcelainRecordPath("# branch.oid abc")).toBeNull();
-  });
-});
-
-describe("isUpstreamPushTarget", () => {
-  it("pushes to a same-named upstream, a git-mangled alias and a PR checkout", () => {
-    expect(
-      isUpstreamPushTarget("feature", { upstreamRef: "origin/feature", upstreamBranch: "feature" }),
-    ).toBe(true);
-    expect(
-      isUpstreamPushTarget("upstream/effect-atom", {
-        upstreamRef: "my-org/upstream/effect-atom",
-        upstreamBranch: "effect-atom",
-      }),
-    ).toBe(true);
-    expect(
-      isUpstreamPushTarget("piedpiper/pr-488/statemachine", {
-        upstreamRef: "fork/statemachine",
-        upstreamBranch: "statemachine",
-      }),
-    ).toBe(true);
-    expect(
-      isUpstreamPushTarget("piedpiper/pr-9/feature/new-ui", {
-        upstreamRef: "fork/Feature/New-UI",
-        upstreamBranch: "Feature/New-UI",
-      }),
-    ).toBe(true);
-  });
-
-  it("pushes a gh fork checkout named after its tracking ref", () => {
-    expect(
-      isUpstreamPushTarget("alice/main", { upstreamRef: "alice/main", upstreamBranch: "main" }),
-    ).toBe(true);
-  });
-
-  it("does not push onto the base branch a feature was cut from", () => {
-    expect(
-      isUpstreamPushTarget("feature/x", { upstreamRef: "origin/dev", upstreamBranch: "dev" }),
-    ).toBe(false);
-    expect(
-      isUpstreamPushTarget("piedpiper/3f2a", {
-        upstreamRef: "origin/main",
-        upstreamBranch: "main",
-      }),
-    ).toBe(false);
-    expect(
-      isUpstreamPushTarget("team/main", { upstreamRef: "origin/main", upstreamBranch: "main" }),
-    ).toBe(false);
-    expect(
-      isUpstreamPushTarget("piedpiper/pr-5/x", {
-        upstreamRef: "origin/main",
-        upstreamBranch: "main",
-      }),
-    ).toBe(false);
   });
 });
 

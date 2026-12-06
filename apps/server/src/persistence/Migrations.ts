@@ -38,6 +38,7 @@ import Migration0023 from "./Migrations/023_ClearAutomaticProjectModelDefaults.t
 import Migration0024 from "./Migrations/024_OrchestrationEventMaintenance.ts";
 import Migration0025 from "./Migrations/025_OrchestrationV2.ts";
 import Migration0026 from "./Migrations/026_OrchestrationV2RunIndexes.ts";
+import Migration0027 from "./Migrations/027_DropCommandReceiptSequenceIndex.ts";
 
 /**
  * Migration loader with all migrations defined inline.
@@ -76,6 +77,7 @@ export const migrationEntries = [
   [24, "OrchestrationEventMaintenance", Migration0024],
   [25, "OrchestrationV2", Migration0025],
   [26, "OrchestrationV2RunIndexes", Migration0026],
+  [27, "DropCommandReceiptSequenceIndex", Migration0027],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

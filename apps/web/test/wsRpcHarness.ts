@@ -23,7 +23,6 @@ interface BrowserWsRpcHarnessOptions {
 }
 
 const STREAM_METHODS = new Set<string>([
-  WS_METHODS.gitRunStackedAction,
   WS_METHODS.gitCreateWorktreeWithProgress,
   WS_METHODS.subscribeOrchestrationDomainEvents,
   WS_METHODS.subscribeTerminalEvents,

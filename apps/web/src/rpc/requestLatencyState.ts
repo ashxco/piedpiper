@@ -16,9 +16,7 @@ export interface SlowRpcRequest {
 
 // Network and worktree work that routinely takes longer than a local round trip.
 const LONG_RUNNING_RPC_METHODS: ReadonlySet<string> = new Set([
-  WS_METHODS.gitPull,
   WS_METHODS.gitStatus,
-  WS_METHODS.gitRunStackedAction,
   WS_METHODS.gitCreateWorktree,
   // Its first chunk can follow a remote fetch, and only a chunk stops the timer.
   WS_METHODS.gitCreateWorktreeWithProgress,

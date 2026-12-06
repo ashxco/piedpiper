@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sliceMarkSafe, sliceSurrogateSafe, surrogateSafeEnd, truncate } from "./String";
+import { sliceSurrogateSafe, surrogateSafeEnd, truncate } from "./String";
 
 describe("truncate", () => {
   it("trims surrounding whitespace", () => {
@@ -75,20 +75,5 @@ describe("sliceSurrogateSafe", () => {
 
   it("returns short strings unchanged", () => {
     expect(sliceSurrogateSafe("abc", 10)).toBe("abc");
-  });
-});
-
-describe("sliceMarkSafe", () => {
-  it("drops a letter whose combining mark would fall past the cut", () => {
-    expect(sliceMarkSafe(`${"a".repeat(4)}e\u0301bbbb`, 5)).toBe("aaaa");
-  });
-
-  it("keeps a marked letter that ends at the cut", () => {
-    expect(sliceMarkSafe("cafe\u0301!", 5)).toBe("cafe\u0301");
-  });
-
-  it("still never leaves half of an emoji", () => {
-    expect(sliceMarkSafe("ab\u{1F600}cd", 3)).toBe("ab");
-    expect(sliceMarkSafe("abc", 10)).toBe("abc");
   });
 });

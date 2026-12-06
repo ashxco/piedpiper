@@ -6,7 +6,6 @@ import { AgentSessionScanError, AgentSessionScanResult } from "./agentSessions";
 import { ProviderItemId, ThreadId } from "./baseSchemas";
 import { OpenError, OpenInEditorInput } from "./editor";
 import {
-  GitActionProgressEvent,
   GitAddRemoteInput,
   GitAddRemoteResult,
   GitCheckoutInput,
@@ -25,12 +24,9 @@ import {
   GitManagerServiceError,
   GitPreparePullRequestThreadInput,
   GitPreparePullRequestThreadResult,
-  GitPullInput,
   GitPullRequestRefInput,
-  GitPullResult,
   GitRemoveWorktreeInput,
   GitResolvePullRequestResult,
-  GitRunStackedActionInput,
   GitStatusInput,
   GitStatusResult,
 } from "./git";
@@ -122,9 +118,7 @@ export const WS_METHODS = {
   shellOpenInEditor: "shell.openInEditor",
 
   // Git methods
-  gitPull: "git.pull",
   gitStatus: "git.status",
-  gitRunStackedAction: "git.runStackedAction",
   gitListBranches: "git.listBranches",
   gitCreateWorktree: "git.createWorktree",
   gitCreateWorktreeWithProgress: "git.createWorktreeWithProgress",
@@ -310,19 +304,6 @@ const WsGitStatusRpc = Rpc.make(WS_METHODS.gitStatus, {
   payload: GitStatusInput,
   success: GitStatusResult,
   error: GitManagerServiceError,
-});
-
-const WsGitPullRpc = Rpc.make(WS_METHODS.gitPull, {
-  payload: GitPullInput,
-  success: GitPullResult,
-  error: GitCommandError,
-});
-
-const WsGitRunStackedActionRpc = Rpc.make(WS_METHODS.gitRunStackedAction, {
-  payload: GitRunStackedActionInput,
-  success: GitActionProgressEvent,
-  error: GitManagerServiceError,
-  stream: true,
 });
 
 const WsGitResolvePullRequestRpc = Rpc.make(WS_METHODS.gitResolvePullRequest, {
@@ -518,8 +499,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsScanAgentSessionsRpc,
   WsShellOpenInEditorRpc,
   WsGitStatusRpc,
-  WsGitPullRpc,
-  WsGitRunStackedActionRpc,
   WsGitResolvePullRequestRpc,
   WsGitPreparePullRequestThreadRpc,
   WsGitListBranchesRpc,

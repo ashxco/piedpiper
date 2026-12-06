@@ -4,7 +4,6 @@ import { Effect, FileSystem, Layer, Option, Path, Schema, Scope, Stream } from "
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process";
 
 import { CodexModelSelection, type ServerProviderModel } from "@piedpiper/contracts";
-import { sanitizeFeatureBranchName } from "@piedpiper/shared/git";
 import { resolveSpawnCommand } from "@piedpiper/shared/windowsCommand";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
@@ -18,20 +17,9 @@ import {
   type TextGenerationShape,
   TextGeneration,
 } from "../Services/TextGeneration.ts";
-import {
-  buildBranchNamePrompt,
-  buildCommitMessagePrompt,
-  buildPrContentPrompt,
-  buildThreadTitlePrompt,
-} from "../Prompts.ts";
+import { buildBranchNamePrompt, buildThreadTitlePrompt } from "../Prompts.ts";
 import { sanitizeGeneratedBranchName } from "../branchNaming.ts";
-import {
-  normalizeCliError,
-  sanitizeCommitSubject,
-  sanitizePrTitle,
-  generatedThreadTitle,
-  toJsonSchemaObject,
-} from "../Utils.ts";
+import { normalizeCliError, generatedThreadTitle, toJsonSchemaObject } from "../Utils.ts";
 import {
   getCodexModelCapabilities,
   makePendingCodexProvider,
@@ -563,73 +551,6 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     }).pipe(Effect.ensuring(cleanup));
   });
 
-  const generateCommitMessage: TextGenerationShape["generateCommitMessage"] = Effect.fn(
-    "CodexTextGeneration.generateCommitMessage",
-  )(function* (input) {
-    const { prompt, outputSchema } = buildCommitMessagePrompt({
-      branch: input.branch,
-      stagedSummary: input.stagedSummary,
-      stagedPatch: input.stagedPatch,
-      includeBranch: input.includeBranch === true,
-      additionalInstructions: input.additionalInstructions,
-    });
-
-    if (input.modelSelection.provider !== "codex") {
-      return yield* new TextGenerationError({
-        operation: "generateCommitMessage",
-        detail: "Invalid model selection.",
-      });
-    }
-
-    const generated = yield* runCodexJson({
-      operation: "generateCommitMessage",
-      cwd: input.cwd,
-      prompt,
-      outputSchemaJson: outputSchema,
-      modelSelection: input.modelSelection,
-    });
-
-    return {
-      subject: sanitizeCommitSubject(generated.subject),
-      body: generated.body.trim(),
-      ...("branch" in generated && typeof generated.branch === "string"
-        ? { branch: sanitizeFeatureBranchName(generated.branch) }
-        : {}),
-    };
-  });
-
-  const generatePrContent: TextGenerationShape["generatePrContent"] = Effect.fn(
-    "CodexTextGeneration.generatePrContent",
-  )(function* (input) {
-    const { prompt, outputSchema } = buildPrContentPrompt({
-      baseBranch: input.baseBranch,
-      headBranch: input.headBranch,
-      commitSummary: input.commitSummary,
-      diffSummary: input.diffSummary,
-      diffPatch: input.diffPatch,
-    });
-
-    if (input.modelSelection.provider !== "codex") {
-      return yield* new TextGenerationError({
-        operation: "generatePrContent",
-        detail: "Invalid model selection.",
-      });
-    }
-
-    const generated = yield* runCodexJson({
-      operation: "generatePrContent",
-      cwd: input.cwd,
-      prompt,
-      outputSchemaJson: outputSchema,
-      modelSelection: input.modelSelection,
-    });
-
-    return {
-      title: sanitizePrTitle(generated.title),
-      body: generated.body.trim(),
-    };
-  });
-
   const generateBranchName: TextGenerationShape["generateBranchName"] = Effect.fn(
     "CodexTextGeneration.generateBranchName",
   )(function* (input) {
@@ -702,8 +623,6 @@ const makeCodexTextGeneration = Effect.gen(function* () {
   });
 
   return {
-    generateCommitMessage,
-    generatePrContent,
     generateBranchName,
     generateThreadTitle,
   } satisfies TextGenerationShape;

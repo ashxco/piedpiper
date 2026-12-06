@@ -150,7 +150,6 @@ describe("server settings defaults", () => {
       enableAssistantStreaming: false,
       defaultRuntimeMode: DEFAULT_RUNTIME_MODE,
       threadTitleInstructions: "",
-      commitMessageStyle: { mode: "repo_conventions", customInstructions: "" },
       automaticGitFetchIntervalMs: 15_000,
       autoPullDefaultBranch: false,
       newWorktreesStartFromOrigin: false,
@@ -178,7 +177,6 @@ describe("server settings defaults", () => {
     const decoded = decodeServer({
       threadTitleInstructions: "  Use two to four words.  ",
       worktreesDirectory: "  ~/worktrees  ",
-      commitMessageStyle: { mode: "custom", customInstructions: "  Prefix with the area.  " },
       providers: {
         codex: { launchArgs: "  --enable foo  " },
         claudeAgent: { launchArgs: " --chrome ", autoCompactWindow: " 300000 " },
@@ -187,10 +185,6 @@ describe("server settings defaults", () => {
     });
     expect(decoded.threadTitleInstructions).toBe("Use two to four words.");
     expect(decoded.worktreesDirectory).toBe("~/worktrees");
-    expect(decoded.commitMessageStyle).toEqual({
-      mode: "custom",
-      customInstructions: "Prefix with the area.",
-    });
     expect(decoded.providers.codex.launchArgs).toBe("--enable foo");
     expect(decoded.providers.claudeAgent.launchArgs).toBe("--chrome");
     expect(decoded.providers.claudeAgent.autoCompactWindow).toBe("300000");
@@ -321,7 +315,6 @@ describe("server settings defaults", () => {
     const patch = {
       defaultRuntimeMode: "approval-required",
       threadTitleInstructions: "Name the subsystem first.",
-      commitMessageStyle: { mode: "conventional_commits" },
       automaticGitFetchIntervalMs: 0,
       autoPullDefaultBranch: true,
       newWorktreesStartFromOrigin: true,

@@ -59,9 +59,7 @@ const rpcClientMock = {
     openInEditor: vi.fn(),
   },
   git: {
-    pull: vi.fn(),
     status: vi.fn(),
-    runStackedAction: vi.fn(),
     listBranches: vi.fn(),
     createWorktree: vi.fn(),
     createWorktreeWithProgress: vi.fn(),

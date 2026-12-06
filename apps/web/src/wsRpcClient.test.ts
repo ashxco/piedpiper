@@ -62,43 +62,6 @@ describe("git.createWorktreeWithProgress", () => {
   });
 });
 
-describe("git.runStackedAction", () => {
-  const ACTION_INPUT = { actionId: "action-1", cwd: "/repo", action: "commit" } as never;
-  const ACTION_RESULT = { action: "commit" } as never;
-  const FINISHED = { kind: "action_finished", result: ACTION_RESULT } as never;
-  const STARTED = { kind: "action_started" } as never;
-
-  function clientWithActionStream(events: ReadonlyArray<never>, failure: Error) {
-    const requestStream = vi.fn(
-      async (
-        open: (client: Record<string, unknown>) => unknown,
-        listener: (event: never) => void,
-      ) => {
-        open({ [WS_METHODS.gitRunStackedAction]: vi.fn() });
-        events.forEach(listener);
-        throw failure;
-      },
-    );
-    return createWsRpcClient({ requestStream } as unknown as WsTransport);
-  }
-
-  it("keeps a finished action's result when the connection then drops", async () => {
-    const client = clientWithActionStream([STARTED, FINISHED], new Error("socket closed"));
-    const onProgress = vi.fn();
-
-    await expect(client.git.runStackedAction(ACTION_INPUT, { onProgress })).resolves.toBe(
-      ACTION_RESULT,
-    );
-    expect(onProgress.mock.calls).toEqual([[STARTED], [FINISHED]]);
-  });
-
-  it("fails when the connection drops before the action finished", async () => {
-    const client = clientWithActionStream([STARTED], new Error("socket closed"));
-
-    await expect(client.git.runStackedAction(ACTION_INPUT)).rejects.toThrow("socket closed");
-  });
-});
-
 const CLONE_INPUT = { url: "https://github.com/acme/repo.git", destinationPath: "/code/repo" };
 const CLONE_PROGRESS = {
   kind: "progress",

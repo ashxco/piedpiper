@@ -1,0 +1,27 @@
+Use your built-in image generation tool to create ONE image and save it as sheet.png in the current directory. Do not write code to draw it; generate it as an image. Landscape 3:2 (1536x1024). When it is saved, reply with only the file name, its pixel size, and whether the background is transparent.
+
+Four images are attached. front.png, back.png and sleeping.png show ONE agent robot of our virtual-office game, drawn as a flat cartoon with thick dark outlines: from the front, from behind, and from the front asleep (eyes off). style.png shows other robots of the same game already redrawn in the new art style; use it ONLY as the style reference, do not copy those robots.
+
+Create a turnaround sprite sheet of THE SAME robot as in front.png, redrawn in the new style, seen from 8 directions as it glides across the floor, plus one sleeping pose. Keep its design exactly: the same body shape and colour, the same visor, goggles and eye colour, the same outfit, pockets and badges (as abstract shapes, no lettering), consistent from every angle. It has no legs: it hovers, with a rounded base. In the gliding views it leans very slightly forward in the direction of travel, arms relaxed and a little back.
+
+Strict grid of 5 columns by 2 rows, 10 cells, filled in reading order:
+1. Front view: facing the viewer.
+2. Three-quarter front view, turned toward the viewer's right (travelling down-right).
+3. Side view (profile), facing the viewer's right.
+4. Three-quarter back view, turned toward the viewer's right (travelling up-right, we mostly see its back).
+5. Back view: facing directly away from the viewer.
+6. Three-quarter back view, turned toward the viewer's left (travelling up-left).
+7. Side view (profile), facing the viewer's left.
+8. Three-quarter front view, turned toward the viewer's left (travelling down-left).
+9. Front view, asleep: upright, eyes switched off as in sleeping.png, head tipped slightly forward, arms hanging.
+10. Leave this cell completely empty.
+
+Target style: a refined 2.5D illustration with SUBTLE depth, halfway between flat vector art and a 3D render, exactly like style.png.
+- NO thick dark outlines and no cartoon ink lines. Shapes are defined by colour, light and shadow; where an edge needs definition use at most a hairline in a slightly darker tone of the same colour.
+- Soft, smooth shading: gentle gradients across surfaces, a consistent soft light from the upper left, light ambient occlusion where things meet. Enough to give every form gentle volume, but NOT a full glossy 3D render: no strong specular highlights, no depth of field, no photorealism, no plastic-toy look.
+- Matte, clean materials with very subtle fabric texture and gentle folds in clothing.
+- A modern, premium, calm look; keep the existing colours of the character.
+
+Camera: the same in every cell, as for a top-down oblique office game: seen from slightly above, straight on. The figure is the same height in every cell, standing on the same baseline, centred in its cell with a clear margin, never touching or crossing into a neighbouring cell.
+
+Fully transparent background. No cast shadows on the background, no ground shadow, no glow or halo around the figure, no grid lines, no labels. NO text, lettering, numbers, logos or brand names anywhere, including on clothing (replace any print with a plain abstract shape).

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "../lib/imageOnlyBootstrapPrompt";
 
 import {
+  isWorkingStatus,
   resolveSidebarThreadPr,
   selectSidebarVisibleProjects,
   archiveThreadsSequentially,
@@ -2635,5 +2636,15 @@ describe("buildProjectContextMenuItems", () => {
       "reset-icon",
       "delete",
     ]);
+  });
+});
+
+describe("isWorkingStatus", () => {
+  it("counts a running or connecting agent as at work, whether or not its status pulses", () => {
+    expect(isWorkingStatus({ label: "Working" })).toBe(true);
+    expect(isWorkingStatus({ label: "Connecting" })).toBe(true);
+    expect(isWorkingStatus({ label: "Awaiting Input" })).toBe(false);
+    expect(isWorkingStatus({ label: "Completed" })).toBe(false);
+    expect(isWorkingStatus(null)).toBe(false);
   });
 });

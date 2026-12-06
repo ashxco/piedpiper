@@ -1,9 +1,4 @@
-import {
-  type GitActionProgressEvent,
-  type GitCreateWorktreeProgressEvent,
-  type GitStackedAction,
-  type GitStatusResult,
-} from "@piedpiper/contracts";
+import { type GitCreateWorktreeProgressEvent, type GitStatusResult } from "@piedpiper/contracts";
 import {
   infiniteQueryOptions,
   mutationOptions,
@@ -11,13 +6,12 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { ensureNativeApi } from "../nativeApi";
-import { getWsRpcClient } from "../wsRpcClient";
 
 const GIT_STATUS_STALE_TIME_MS = 5_000;
 const GIT_STATUS_REFETCH_INTERVAL_MS = 15_000;
 const GIT_BRANCHES_STALE_TIME_MS = 15_000;
 const GIT_BRANCHES_REFETCH_INTERVAL_MS = 60_000;
-export const GIT_BRANCHES_PAGE_SIZE = 100;
+const GIT_BRANCHES_PAGE_SIZE = 100;
 
 /** The chat does not render file counts or the working-tree file list. */
 export function selectChatGitStatus(status: GitStatusResult) {
@@ -36,10 +30,6 @@ export const gitQueryKeys = {
 };
 
 export const gitMutationKeys = {
-  init: (cwd: string | null) => ["git", "mutation", "init", cwd] as const,
-  checkout: (cwd: string | null) => ["git", "mutation", "checkout", cwd] as const,
-  runStackedAction: (cwd: string | null) => ["git", "mutation", "run-stacked-action", cwd] as const,
-  pull: (cwd: string | null) => ["git", "mutation", "pull", cwd] as const,
   preparePullRequestThread: (cwd: string | null) =>
     ["git", "mutation", "prepare-pull-request-thread", cwd] as const,
 };
@@ -161,91 +151,6 @@ export function gitResolvePullRequestQueryOptions(input: {
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-  });
-}
-
-export function gitInitMutationOptions(input: { cwd: string | null; queryClient: QueryClient }) {
-  return mutationOptions({
-    mutationKey: gitMutationKeys.init(input.cwd),
-    mutationFn: async () => {
-      const api = ensureNativeApi();
-      if (!input.cwd) throw new Error("Git init is unavailable.");
-      return api.git.init({ cwd: input.cwd });
-    },
-    onSuccess: async () => {
-      await invalidateGitAfterMutation(input.queryClient, { cwds: [input.cwd] });
-    },
-  });
-}
-
-export function gitCheckoutMutationOptions(input: {
-  cwd: string | null;
-  queryClient: QueryClient;
-}) {
-  return mutationOptions({
-    mutationKey: gitMutationKeys.checkout(input.cwd),
-    mutationFn: async (branch: string) => {
-      const api = ensureNativeApi();
-      if (!input.cwd) throw new Error("Git checkout is unavailable.");
-      return api.git.checkout({ cwd: input.cwd, branch });
-    },
-    onSuccess: async () => {
-      await invalidateGitAfterMutation(input.queryClient, { cwds: [input.cwd] });
-    },
-  });
-}
-
-export function gitRunStackedActionMutationOptions(input: {
-  cwd: string | null;
-  queryClient: QueryClient;
-}) {
-  return mutationOptions({
-    mutationKey: gitMutationKeys.runStackedAction(input.cwd),
-    mutationFn: async ({
-      actionId,
-      action,
-      commitMessage,
-      featureBranch,
-      filePaths,
-      onProgress,
-    }: {
-      actionId: string;
-      action: GitStackedAction;
-      commitMessage?: string;
-      featureBranch?: boolean;
-      filePaths?: string[];
-      onProgress?: (event: GitActionProgressEvent) => void;
-    }) => {
-      if (!input.cwd) throw new Error("Git action is unavailable.");
-      return getWsRpcClient().git.runStackedAction(
-        {
-          actionId,
-          cwd: input.cwd,
-          action,
-          ...(commitMessage ? { commitMessage } : {}),
-          ...(featureBranch ? { featureBranch } : {}),
-          ...(filePaths ? { filePaths } : {}),
-        },
-        ...(onProgress ? [{ onProgress }] : []),
-      );
-    },
-    onSettled: async () => {
-      await invalidateGitAfterMutation(input.queryClient, { cwds: [input.cwd] });
-    },
-  });
-}
-
-export function gitPullMutationOptions(input: { cwd: string | null; queryClient: QueryClient }) {
-  return mutationOptions({
-    mutationKey: gitMutationKeys.pull(input.cwd),
-    mutationFn: async () => {
-      const api = ensureNativeApi();
-      if (!input.cwd) throw new Error("Git pull is unavailable.");
-      return api.git.pull({ cwd: input.cwd });
-    },
-    onSettled: async () => {
-      await invalidateGitAfterMutation(input.queryClient, { cwds: [input.cwd] });
-    },
   });
 }
 

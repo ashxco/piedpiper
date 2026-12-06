@@ -61,10 +61,16 @@ describe("contextWindow", () => {
   });
 
   it("formats compact token counts", () => {
-    expect(formatContextWindowTokens(999)).toBe("999");
-    expect(formatContextWindowTokens(1400)).toBe("1.4k");
-    expect(formatContextWindowTokens(14_000)).toBe("14k");
-    expect(formatContextWindowTokens(258_000)).toBe("258k");
+    expect(formatContextWindowTokens(999, "en-US")).toBe("999");
+    expect(formatContextWindowTokens(1400, "en-US")).toBe("1.4k");
+    expect(formatContextWindowTokens(14_000, "en-US")).toBe("14k");
+    expect(formatContextWindowTokens(258_000, "en-US")).toBe("258k");
+  });
+
+  it("uses the locale's decimal separator", () => {
+    expect(formatContextWindowTokens(1400, "de-DE")).toBe("1,4k");
+    expect(formatContextWindowTokens(1_100_000, "de-DE")).toBe("1,1m");
+    expect(formatContextWindowTokens(14_000, "de-DE")).toBe("14k");
   });
 
   it.each([
@@ -74,12 +80,14 @@ describe("contextWindow", () => {
     [1_000_000, "1m"],
     [1_100_000, "1.1m"],
   ])("formats %d tokens as %s at the million boundary", (tokens, expected) => {
-    expect(formatContextWindowTokens(tokens)).toBe(expected);
+    expect(formatContextWindowTokens(tokens, "en-US")).toBe(expected);
   });
 
   it("rounds exact half-step token counts up in both units", () => {
     expect(
-      [1_149, 1_150, 1_151, 9_950, 999_499, 999_500, 9_950_000].map(formatContextWindowTokens),
+      [1_149, 1_150, 1_151, 9_950, 999_499, 999_500, 9_950_000].map((tokens) =>
+        formatContextWindowTokens(tokens, "en-US"),
+      ),
     ).toEqual(["1.1k", "1.2k", "1.2k", "10k", "999k", "1m", "10m"]);
   });
 

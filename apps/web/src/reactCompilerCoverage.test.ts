@@ -12,8 +12,6 @@ const KNOWN_BAILOUTS = new Set<string>([
   "src/components/chat/ChatPlanPanel.tsx",
   // Deliberate: isolates TanStack's useVirtualizer, which the compiler flags as incompatible.
   "src/components/chat/MessagesTimeline.virtualizer.ts",
-  "src/components/office-mode/Joystick.tsx",
-  "src/components/office-mode/OfficeMode.tsx",
   "src/hooks/useThreadActions.ts",
   "src/hooks/useThreadPlanCatalog.ts",
 ]);

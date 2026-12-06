@@ -13,6 +13,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   SquarePenIcon,
+  TerminalSquareIcon,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type KeyboardEvent } from "react";
 
@@ -282,6 +283,28 @@ function CommandPaletteContents() {
         await navigate({ to: "/virtual-office" });
       },
     },
+    // The terminal has no button of its own; the desktop app also lists it under View.
+    // Every thread belongs to a project, so an open thread always has a folder to run in.
+    ...(routeThreadId
+      ? [
+          {
+            kind: "action" as const,
+            value: "action:toggle-terminal",
+            searchTerms: ["Toggle terminal", "shell", "console", "command line"],
+            title: "Toggle terminal",
+            icon: <TerminalSquareIcon className={ITEM_ICON_CLASS} />,
+            shortcutCommand: "terminal.toggle" as const,
+            run: async () => {
+              const threadId = ThreadId.makeUnsafe(routeThreadId);
+              const { terminalStateByThreadId, setTerminalOpen } = useTerminalStateStore.getState();
+              setTerminalOpen(
+                threadId,
+                !selectThreadTerminalState(terminalStateByThreadId, threadId).terminalOpen,
+              );
+            },
+          },
+        ]
+      : []),
     ...(restartableThreadId
       ? [
           {
