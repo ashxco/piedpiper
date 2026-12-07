@@ -1,3 +1,4 @@
+import { trimMessageText } from "@piedpiper/shared/model";
 import { type ThreadId } from "@piedpiper/contracts";
 import { sliceSurrogateSafe } from "@piedpiper/shared/String";
 import { stripTrailingReviewComments } from "../reviewCommentContext";
@@ -251,7 +252,7 @@ export function appendTerminalContextsToPrompt(
   prompt: string,
   contexts: ReadonlyArray<TerminalContextSelection>,
 ): string {
-  const trimmedPrompt = materializeInlineTerminalContextPrompt(prompt, contexts).trim();
+  const trimmedPrompt = trimMessageText(materializeInlineTerminalContextPrompt(prompt, contexts));
   const contextBlock = buildTerminalContextBlock(contexts);
   if (contextBlock.length === 0) {
     return trimmedPrompt;

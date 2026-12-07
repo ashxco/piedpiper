@@ -42,6 +42,7 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
   let droppedCount = 0;
   let writeFailing = false;
   let failureReported = false;
+  const wakeRequests = yield* Queue.sliding<void>(1);
   const flushRequests = yield* Queue.sliding<void>(1);
   const flushSemaphore = yield* Semaphore.make(1);
 
@@ -112,13 +113,24 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
     );
 
   yield* Effect.addFinalizer(() => flush.pipe(Effect.ignore));
+  // Push and flush change these from other fibers. Nothing waits to be written unless a
+  // dropped-records warning is waiting to report that writes recovered.
+  const hasNothingToFlush = () => buffer.length === 0 && (!failureReported || writeFailing);
+  const waitForBatchWindow = Effect.gen(function* () {
+    while (buffer.length < FLUSH_BUFFER_THRESHOLD) {
+      yield* Queue.take(flushRequests);
+    }
+  }).pipe(Effect.timeoutOption(`${options.batchWindowMs} millis`));
   yield* Effect.forkScoped(
-    // A single flush fiber: woken when push fills a batch, or after the batch window.
-    Queue.take(flushRequests).pipe(
-      Effect.timeoutOption(`${options.batchWindowMs} millis`),
-      Effect.andThen(flush),
-      Effect.forever,
-    ),
+    // A single flush fiber: it sleeps while the buffer is empty, then flushes when push fills a
+    // batch or after the batch window.
+    Effect.gen(function* () {
+      while (hasNothingToFlush()) {
+        yield* Queue.take(wakeRequests);
+      }
+      if (buffer.length < FLUSH_BUFFER_THRESHOLD) yield* waitForBatchWindow;
+      yield* flush;
+    }).pipe(Effect.forever),
   );
 
   return {
@@ -133,6 +145,9 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
         }
         buffer.push({ text, bytes });
         bufferBytes += bytes;
+        if (buffer.length === 1) {
+          Queue.offerUnsafe(wakeRequests, undefined);
+        }
         if (buffer.length >= FLUSH_BUFFER_THRESHOLD) {
           Queue.offerUnsafe(flushRequests, undefined);
         }

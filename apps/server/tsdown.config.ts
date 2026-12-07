@@ -8,6 +8,10 @@ export default defineConfig({
   },
   outDir: "dist",
   sourcemap: true,
+  // V8 keeps every loaded module's source resident, so a smaller bundle uses less idle memory.
+  minify: true,
+  // Keeps function names for Effect spans and stack traces.
+  outputOptions: { keepNames: true },
   clean: true,
   noExternal: (id) => id.startsWith("@piedpiper/"),
   inlineOnly: false,

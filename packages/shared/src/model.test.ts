@@ -18,6 +18,7 @@ import {
   resolveModelSlug,
   resolveModelSlugForProvider,
   resolveSelectableModel,
+  trimMessageText,
   trimOrNull,
 } from "./model";
 
@@ -148,6 +149,16 @@ describe("misc helpers", () => {
     );
     expect(applyClaudePromptEffortPrefix("Ultrathink:\nInvestigate", "ultrathink")).toBe(
       "Ultrathink:\nInvestigate",
+    );
+  });
+
+  it("keeps the first line's indentation of a multi-line message", () => {
+    const fragment = '    if ready:\n        print("go")';
+    expect(trimMessageText(`\n  \n${fragment}\n\n`)).toBe(fragment);
+    expect(trimMessageText("  one line  ")).toBe("one line");
+    expect(trimMessageText("  /review\nthe diff")).toBe("/review\nthe diff");
+    expect(applyClaudePromptEffortPrefix(`\n${fragment}\n`, "ultrathink")).toBe(
+      `Ultrathink:\n${fragment}`,
     );
   });
 

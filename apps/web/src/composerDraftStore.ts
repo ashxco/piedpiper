@@ -872,6 +872,10 @@ export const useComposerDraftStore = create<ComposerDraftStoreState>()(
           return;
         }
         set((state) => {
+          // An unchanged prompt keeps the store as is, so subscribers don't re-render.
+          if ((state.draftsByThreadId[threadId]?.prompt ?? "") === prompt) {
+            return state;
+          }
           const existing = state.draftsByThreadId[threadId] ?? createEmptyThreadDraft();
           const nextDraft: ComposerThreadDraftState = {
             ...existing,

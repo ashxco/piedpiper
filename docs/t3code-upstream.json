@@ -3,9 +3,9 @@
   "repository": "https://github.com/pingdotgg/t3code",
   "branch": "main",
   "reviewedThrough": {
-    "sha": "370da66dec8b59e5aae301a4031e1bfedd98e46d",
-    "committedAt": "2026-12-06T08:31:21Z",
-    "reviewedAt": "2026-12-06T08:58:06Z"
+    "sha": "2e15cf77ad438c9f2e5d61e1185bbf51860108f5",
+    "committedAt": "2026-12-07T02:27:20Z",
+    "reviewedAt": "2026-12-07T02:55:04Z"
   },
   "outOfScope": [
     {
@@ -45252,6 +45252,1230 @@
           "existingWarnings": 42
         }
       }
+    },
+    {
+      "fromExclusive": "370da66dec8b59e5aae301a4031e1bfedd98e46d",
+      "toInclusive": "2e15cf77ad438c9f2e5d61e1185bbf51860108f5",
+      "toCommittedAt": "2026-12-07T02:27:20Z",
+      "startedAt": "2026-12-07T02:34:42Z",
+      "status": "completed",
+      "comparison": {
+        "status": "ahead",
+        "commitCount": 197,
+        "uniqueCommitCount": 197,
+        "allPagesFetched": true
+      },
+      "note": "197 commits triaged on 2026-12-06: 140 touch only upstream-only code; 57 compared by hand. 7 adopted (the user approved them), 2 deferred, 5 already present, 183 not applicable.",
+      "commits": [
+        {
+          "sha": "ea9da4fe291e403077d60c3774ae370e27e9181f",
+          "subject": "chore: commits no longer wait on knip (#49847)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2f3d2946f5e6ef97f1908fe8cf00612f668ffd2b",
+          "subject": "perf(server,client,desktop): cut streaming, cache encoding, typing, and launch overhead (#49791)",
+          "status": "adopted",
+          "reason": "Ported the two parts that fit: setPrompt skips an unchanged prompt, and the assistant text scan returns early for identical text and compares prefixes by slice.",
+          "localFiles": [
+            "apps/web/src/composerDraftStore.ts",
+            "apps/server/src/orchestration/Layers/ProviderRuntimeIngestionHelpers.ts"
+          ],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment. Typed and deleted in the dev app composer."
+        },
+        {
+          "sha": "6ae7dc6141fb77a7bb8ea2ca3c2d075ddc1e6718",
+          "subject": "feat(connect): connect to every machine on your account by default (#49797)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "6d7c23e409f0f5090904ced2fa8a6811d5404a11",
+          "subject": "feat(mobile): add boring sidebar project folders (#49717)",
+          "status": "not_applicable",
+          "reason": "Mobile app is absent locally."
+        },
+        {
+          "sha": "d3379fe8eea5a36b0f6ec0a5d3e07b05b573c11d",
+          "subject": "fix(web): a sent message keeps the indentation of its first line (#49803)",
+          "status": "adopted",
+          "reason": "Added trimMessageText to the shared model and used it on the send, follow-up and terminal-context paths, so a multi-line message keeps its first line's indentation.",
+          "localFiles": [
+            "packages/shared/src/model.ts",
+            "packages/shared/src/model.test.ts",
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/lib/terminalContext.ts"
+          ],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment. New model tests pass."
+        },
+        {
+          "sha": "1a63cea3d7bbcae07d11bda56af31f600d2a63da",
+          "subject": "fix(shared): thread link chips keep square brackets in titles (#49854)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8623a6c9c60fe6c6014081c29e14f27992c40fdc",
+          "subject": "feat: rename an environment once, from Settings or the CLI, and every device shows it (#49799)",
+          "status": "not_applicable",
+          "reason": "Environment naming is absent locally."
+        },
+        {
+          "sha": "31eda1ce8a25b5457791472826125c329c15fc8d",
+          "subject": "feat: pin favorite environments so they stay at the top (#49354)",
+          "status": "not_applicable",
+          "reason": "Environment pinning is absent locally."
+        },
+        {
+          "sha": "db11a56cfaaa56e7029443f0fc148aa5fca8f771",
+          "subject": "feat: prefetch earlier thread history on scroll across clients (#49827)",
+          "status": "not_applicable",
+          "reason": "Paged earlier-history loading and LegendList are absent locally."
+        },
+        {
+          "sha": "82a879acd9746678e979eefca93ff05c9e2fe674",
+          "subject": "feat(server): prefer PATH agy CLI with unified updates and managed fallback (#47244)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "f418582c7f85caf191345d4e1181b0cdd9f61b4f",
+          "subject": "fix(web): keep GitHub PR commits newest first when timestamps match (#49862)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a9fb0506a02f07a0164c1fa5d2c38f23476b8b27",
+          "subject": "perf(web,mobile,client-runtime): [NBR] scope KeepAlive to local envs and stop duplicate lifecycle and eager device/preview streams (#48443)",
+          "status": "not_applicable",
+          "reason": "client-runtime KeepAlive, device state and preview streams are absent locally."
+        },
+        {
+          "sha": "005e265698370ae0a1294cb175efa2776bd1ee2e",
+          "subject": "perf(server,client-runtime): [NBR] cut shell snapshot decoded bytes by 80% and live shell WS wire by 60% (#48467)",
+          "status": "not_applicable",
+          "reason": "The fork serves the legacy snapshot and domain-event wire and has no v2 shell streams."
+        },
+        {
+          "sha": "f1f5c2b4ee03609161d8b402b5de26a6f1762d4c",
+          "subject": "perf(ws): [NBR] batch WebSocket Ack frames and suppress active-traffic pings (#48440)",
+          "status": "not_applicable",
+          "reason": "Needs the client-runtime RPC session, negotiated ack windows and socket heartbeat, absent locally."
+        },
+        {
+          "sha": "d7cdf038b012f3534a5fdb8c4f010c368a5f0a01",
+          "subject": "perf(server,client-runtime): [NBR] stream wire-only text deltas to cut active turn bytes by 80%+ (#48441)",
+          "status": "not_applicable",
+          "reason": "Changes the v2 wire stream; locally WireProjection is only a shadow recorder and the UI uses v1 events."
+        },
+        {
+          "sha": "40c1c3c85daeb3910444d0a22a26257a4047eb84",
+          "subject": "fix(provider-acp): cancelled ACP turns no longer leave tools running forever (#49863)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "6be57a8730bed93a296cedf5b70ddfb691e578b3",
+          "subject": "perf(server): [NBR] add HTTP zstd compression, GET ETag/304 caching, and compact peer/guest reads (#48474)",
+          "status": "not_applicable",
+          "reason": "Targets HTTP routes the fork lacks; local http.ts serves only attachments, favicons, OTLP and static files."
+        },
+        {
+          "sha": "31b54575f6b3c40f5d238c96422e6b416add4413",
+          "subject": "perf(server,client-runtime,web,mobile): [NBR] cut ServerConfig and settings wire bytes by 70%+ with keybinding overrides, hoisted model profiles, and sparse settings (#48486)",
+          "status": "not_applicable",
+          "reason": "Builds on upstream's sparse-settings delta protocol and client-runtime projection, absent locally."
+        },
+        {
+          "sha": "21149166c6062f458e972f06c9733e6407a1552d",
+          "subject": "fix(server): listing projects no longer starts every folder scan at once (#49867)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "fc22f5ffedb9b21afd491fdeb9d650fd74cc76ec",
+          "subject": "fix(web): clicking a pin in the environment picker no longer selects that environment (#49884)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "f2da69d4fd0025326694ebbf71fd8115d67f8844",
+          "subject": "perf(server,client-runtime,web,mobile): [NBR] preview-compact settled reasoning, subagent, and checkpoint turn-item bodies with on-demand fetch (#48506)",
+          "status": "not_applicable",
+          "reason": "Needs v2 turn-item wire projections and on-demand fetch; the fork renders from v1 events."
+        },
+        {
+          "sha": "4fcbd5596a2c53c69d57f09ed92e836446a1493c",
+          "subject": "perf(server,web,client-runtime): [NBR] cut provider config wire bytes by 70-90% and stop redundant broadcasts (#48446)",
+          "status": "not_applicable",
+          "reason": "Extends the provider-delta protocol and usage limit sources, absent locally."
+        },
+        {
+          "sha": "eb1265b8e58db14dbb8f050bb71321eb1da1382e",
+          "subject": "perf(server,client-runtime,web,mobile): [NBR] scope PR refreshes, gate mobile widget polling, and add incremental diagnostics/usage queries (#48507)",
+          "status": "not_applicable",
+          "reason": "Covers PR panels, mobile widgets, resource telemetry and usage, absent locally."
+        },
+        {
+          "sha": "4416e00420fcc009316fed0bb101b80bb552e46c",
+          "subject": "fix(server): feedback about t3 environment name or t3 connect request keeps its command as the subject (#49883)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8ec98d15867ab35540c27631a3f77c4760f2ebd6",
+          "subject": "fix(mobile-nitro): Usage cache savings ratio uses the app language's decimal separator (#49878)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "9865bccaa41b259891e157c61a8db330455a8320",
+          "subject": "perf(server): status reads save Git's index refresh instead of re-hashing every poll (#49875)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "fc9af1f9480bfb686db2e368b2547a92b1e025f7",
+          "subject": "perf(client,server): stop idle polling and duplicate status and config requests (#49750)",
+          "status": "not_applicable",
+          "reason": "Changes direct-endpoint discovery and client-runtime query state, absent locally; the branch query is already gated."
+        },
+        {
+          "sha": "5ece1a92cb442221dff19ced5192b1c3c65e3398",
+          "subject": "fix(cli): project rename and remove find a project added through a symlink (#49889)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "282678e9c4e5403407612a73dab541629057047e",
+          "subject": "perf(server,client-runtime): [NBR] prune off-window messages on bounded thread snapshots (#48472)",
+          "status": "not_applicable",
+          "reason": "Needs bounded v2 thread snapshots; the fork serves a v1 snapshot."
+        },
+        {
+          "sha": "b3903dc49ab84940de6713b0646affc2019d84a5",
+          "subject": "fix(web): the agent feedback popover shows its readable labels (#49891)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0c22301e27ce42dc73df32d9c550d8bfde1511d8",
+          "subject": "perf(server,client-runtime,web): [NBR] add incremental terminal attach, output coalescing, and preview frame dedupe (#48490)",
+          "status": "not_applicable",
+          "reason": "Builds on the terminalObserve attach protocol and preview browser, absent locally."
+        },
+        {
+          "sha": "b375db6849ac29e0cf159295cc918a902656fe22",
+          "subject": "feat: install and sign in to Claude Code, Codex, and Antigravity from the Welcome page (#49783)",
+          "status": "deferred",
+          "reason": "A large onboarding feature for a Welcome page the fork lacks; adopting it is a product decision, and the Antigravity parts are out of scope."
+        },
+        {
+          "sha": "840467d1e61d7736806bfcff16b2e595f571877b",
+          "subject": "fix(web): an unsent reply to a PR review conversation survives a refresh (#49890)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c8e77f7b5663a52ed42d872218465469bba56e4d",
+          "subject": "fix(web): restore parent links for older workflow runs (#49903)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e06fbd9589de5edd5d4a1bef674a7f71bfd53fe9",
+          "subject": "fix(antigravity): Default means one model in the picker, requests, mobile and quota fallback (#48754)",
+          "status": "not_applicable",
+          "reason": "Antigravity provider is absent locally."
+        },
+        {
+          "sha": "889e11f5f0ac482ae3bb6dc66705f77b5c53ac2d",
+          "subject": "perf(web,shared): speed up thread opening, cached thread switches, and composer typing (#49874)",
+          "status": "not_applicable",
+          "reason": "Optimizes upstream-only structures (ThreadTimeline, incremental timeline entries, Tiptap composer, split environment routes)."
+        },
+        {
+          "sha": "caf7f0a60d4e7832fe166a61efc53e49c39048a4",
+          "subject": "fix(web): a file comment draft on a line a reload removed no longer blocks commenting (#49907)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "3e81f8a7ad1b00967bdedc7b49ae31b64034e0a4",
+          "subject": "feat(web): show total storage and per-disk breakdown in thread details (#49104)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8e5ae19e078e35380a39bc52ef964065c606ae8d",
+          "subject": "fix(effect-acp): a failed write no longer hides the agent's exit (#40426)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "62d8a305ae0e1bded18d1f421351fbacb4e6abd9",
+          "subject": "fix(web): round exact half-step diff line counts up (#49915)",
+          "status": "already_present",
+          "reason": "diffCount.ts prints full numbers with Intl grouping, so there is no k/m rounding to get wrong."
+        },
+        {
+          "sha": "06dfdea052a8058701241e8c5c90f5cf80fc271c",
+          "subject": "fix(web): a screenshot set aside by an option stays out of a replacement answer (#49906)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0c03f4f37a3f227c7639b5e0a54fd8e7d0793658",
+          "subject": "fix(server): discover Antigravity effort levels when the default has none (#48039)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "dd0f472a53c1e3e9c27969c36eb410631e723338",
+          "subject": "perf(server,client-runtime,web,mobile): [NBR] defer completed folded turns behind Worked-for anchors (-72.5% gzip cold open) (#48522)",
+          "status": "not_applicable",
+          "reason": "Needs v2 snapshots with deferred folded turns and LegendList timeline logic, absent locally."
+        },
+        {
+          "sha": "4fd81eb94c7251b721e9ade4964d5e5251bd9e3d",
+          "subject": "fix(orchestration): allow editing the first prompt after a failed provider handoff (#49762)",
+          "status": "not_applicable",
+          "reason": "Depends on orchestration-v2 rollback and context handoff services absent locally."
+        },
+        {
+          "sha": "6d1d29caf46f863d41a53a893686ad462f105859",
+          "subject": "test(server): restore safety tests target a real thread-start baseline (#49931)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2325ccf6ae4b3805acef14e39ae08f49dabce943",
+          "subject": "fix(server): Antigravity resumes its session after a runtime restart (#39930)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "3e9e9803a02d5749e573d934a131a844422829ec",
+          "subject": "fix(mobile-nitro): restore composer draft records before rebuilding chips after a failed send (#49913)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4515d96078cc0a8506fba010758d03a899a9a594",
+          "subject": "fix(web): changing a project setting keeps a cleanup choice another client restored (#49923)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a279138b98a790113b93ed34b22ad9aca090b023",
+          "subject": "fix(server): Antigravity no longer probes usage limits when access is denied (#48546)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "63e3dfc951255b89d3d308d46e4cf764d6c2f4fd",
+          "subject": "perf(server,client-runtime,web,mobile): [NBR] cut full-projection prefetches, thread-find skills TX, and visit/activity churn (#48483)",
+          "status": "not_applicable",
+          "reason": "Covers v2 projection prefetch and client-runtime visit tracking, absent locally."
+        },
+        {
+          "sha": "9fbc9883a8b959e09c3dcc1379917df20838b527",
+          "subject": "fix(mobile): new chats keep the first line's indentation (#49927)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a4398040038280e7509868549b9d42fe6f167108",
+          "subject": "perf(server,client-runtime,web,mobile): [NBR] gate hidden diff fetches, fix patch cache-bust, and trim VCS status payloads (#48480)",
+          "status": "not_applicable",
+          "reason": "Covers the diff and review panels, VCS status broadcaster and removed git actions UI."
+        },
+        {
+          "sha": "48db2550fc94f128862aef6b710ee977550f9138",
+          "subject": "fix(server): Codex rechecks an installed CLI after a failed local check (#49920)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "34a866885009105ea750529c708cb599588aaf23",
+          "subject": "fix(cli): cancelling triage stops the agent it launched (#49940)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "3196692ac3e013700a550c4a2895115859d6ecc3",
+          "subject": "fix(server): Antigravity limits refresh no longer skips the quota read (#48745)",
+          "status": "not_applicable",
+          "reason": "Antigravity quota refresh is absent locally."
+        },
+        {
+          "sha": "630d8c159b3da9a153a375995546f22553776dc3",
+          "subject": "fix(server): storage cleanup no longer probes WSL shares on Windows (#49928)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c0aa10612f04b294259501199f96f95c8180dc33",
+          "subject": "fix(web): older thread links show a load failure instead of a blank pane (#49924)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e970d685347be2ea6cf8ab5715f292b8d9cbd909",
+          "subject": "fix(server): storage cleanup keeps a task folder another thread uses (#49939)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "60199474f8390671c98f4cec8cf7224e9da7c31b",
+          "subject": "fix(mobile): Android date times stay right after a time zone change (#49938)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2c12ca52c17c178ae4a67106d0713058b8a7f3b5",
+          "subject": "fix(server): return Git status before background repacking finishes (#49955)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4dc45618b09731254879e12f19f1788fd10c71d4",
+          "subject": "perf(server): Reuse saved child previews in workflow run details (#49953)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a679d0135a07fbda48e26e860d3c95b6c7a27916",
+          "subject": "fix(web): Diff panel line counts use the app language's decimal separator (#49960)",
+          "status": "already_present",
+          "reason": "formatDiffCount already formats with the viewer's locale and shows no compact decimals."
+        },
+        {
+          "sha": "66ff3db82ebf19d0d278935b043fb972953dc070",
+          "subject": "feat(read-aloud): add optional speech playback across clients (#35910)",
+          "status": "not_applicable",
+          "reason": "Read-aloud is absent locally."
+        },
+        {
+          "sha": "3001ddd865a1dee345878bf370acd51d81b39278",
+          "subject": "perf(server): reflink probe before updates no longer clones the whole database on Linux (#49966)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "6aca7cde904faa82edbb4dda0da6a5182e10286a",
+          "subject": "fix(server): handoff leaves out history the branch's upstream remote has, whatever it is named (#49968)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "3d470695163bf8cdbb2539ea1eb22aae18debe31",
+          "subject": "fix: replace the Aurora example name with Rosewood (#49947)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "b2bf169f989857a56914391de8f9115f812915ec",
+          "subject": "fix(server): workflows collect a linked turn after fifty newer turns (#49962)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a471ac123ad56749b3c3c5d408fce48ec4072257",
+          "subject": "fix(server): Edit from here retires the discarded turn's tasks and plan (#49964)",
+          "status": "already_present",
+          "reason": "The v1 thread.reverted projector already drops plans and activities of discarded turns."
+        },
+        {
+          "sha": "93fe0b6f6c4544437916a8a9c025bf601ca6a4d4",
+          "subject": "fix(web): Cmd/Ctrl+Shift+Enter and Cmd/Ctrl+Alt+Enter no longer submit diff and review comments (#49976)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c8a037d46576fc1ab11380a05af1016878e20adf",
+          "subject": "fix(server): a refused retry of a thread move fails it instead of retrying forever (#49982)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "9dbc6e9341f80e4a8310d74f03e81257c0a05a3c",
+          "subject": "fix(server): a retried thread move no longer fails on the ref an interrupted try left (#49970)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "03b9305d5a4b2bfe746c006bb2449a4fdb150546",
+          "subject": "fix(server): threads a renamed environment delegates show its current name (#49988)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "16b7ca4428f4d288734391b227a8751754de6883",
+          "subject": "fix(mobile-nitro): hiding test files no longer loads every PR diff page (#49941)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8d3f3225fa78324fe8041304422a43facdcc7ad6",
+          "subject": "fix(server): check only blobs under 1 KiB for Git LFS pointers when moving a thread (#49963)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "bc3d093280be6a2eb4d301d59f0541c23a052021",
+          "subject": "perf(desktop,server,web): cut launch overhead, idle wakes, and layout shifts (#49935)",
+          "status": "adopted",
+          "reason": "Ported the two idle wakes: the terminal subprocess poll waits on a latch while no shell runs (then polls one interval after a shell starts, keeping the existing pacing), and the trace sink's flush fiber sleeps while its buffer is empty.",
+          "localFiles": [
+            "apps/server/src/terminal/Layers/Manager.ts",
+            "apps/server/src/observability/TraceSink.ts"
+          ],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment. Terminal manager (123) and trace sink tests pass."
+        },
+        {
+          "sha": "92b5cd9e248fe4408b042269a3b4d5eceeaf69ea",
+          "subject": "fix(server): stop Git status from waking its own index watcher (#49958)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4d32577cae918e6253ada2c004a427f4ec6260d9",
+          "subject": "fix(mobile-nitro): translate usage errors and update them on language switch (#49932)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c55652074d6cf6daa58a57242b000478696b0f09",
+          "subject": "fix(web): delegated thread's From badge shows the source environment's current name (#49993)",
+          "status": "not_applicable",
+          "reason": "Delegated threads and environment naming are absent locally."
+        },
+        {
+          "sha": "28592454d77029a7edee49b07323d962c5605df7",
+          "subject": "fix(server): migration 133 no longer stalls startup on large databases (#49990)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8df76b8f0c68e846e10a95a1ebc15058f05f2316",
+          "subject": "fix(server): workflow runs cut off before they start resume after a restart (#49972)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "b0fadf85979e32040a013a607e62492443270fa4",
+          "subject": "perf(server): skip Effect/CLI and outboundHttp imports for bare t3 --version/-v (#49989)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "9488ce846b0643160dd9524b10f27f6be5479b28",
+          "subject": "fix(web): adding a project works in Safari again (#49987)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "734ca3feeb356a3525439d52c8890bd5cee7f3b7",
+          "subject": "fix(server): pull-request triggers no longer miss new work behind a quiet repository (#49973)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "9ee0d8b80eb7eac04da5f5155f76a373f28f742a",
+          "subject": "fix(desktop): manage Windows Tailscale HTTPS for WSL-only backends (#49995)",
+          "status": "not_applicable",
+          "reason": "Tailscale Serve integration and the WSL backend pool are absent locally."
+        },
+        {
+          "sha": "7e868f3029e508b9a32fcce5a67ccfcd07bdb708",
+          "subject": "fix(web): editing a PR review comment survives a refresh (#50011)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "60db4c8420fb55db445bd7d6a6f9dd4c570a2d62",
+          "subject": "fix(web): prompt links keep the first line's indentation (#50019)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "80526ebf1c3539bb0d8fc80a23be769b01622aef",
+          "subject": "fix(web): Cmd/Ctrl+Alt+Enter no longer posts issue comments (#50027)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4cc0a4121dc5bed8654d06003b62ab4dca8dff7e",
+          "subject": "fix(web): Usage token counts use the app language's decimal separator (#50031)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a39040bc13e53cfb642d81cadf1d3e5c19b74e18",
+          "subject": "fix(web): an open comment group in the Activity tab survives a new comment (#50036)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "645ab08c53204f41c628ccfcb7339aef2de80fa7",
+          "subject": "fix(server): idle session release no longer kills running agent dev servers (#50037)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "ae09a88a5f37e7822f396652dbb8b988db13a739",
+          "subject": "fix(web): read-aloud speeds use the app language's decimal separator (#50025)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "5425f1197df5fcb63d76c9e93b9bc97093e3c2d5",
+          "subject": "fix(mobile): Android add menu stays next to + when the keyboard moves (#50043)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "59b5f58107b99e21811c008d1add5dafee677fb4",
+          "subject": "fix(server): refreshing pull requests rereads their state from the host (#50052)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c64c08e0285d702288b8c0a6827f824990455a42",
+          "subject": "fix(shared): keep first-line indentation after /side (#50059)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a368e4d82b5f42186766b52d3a4395565f65d379",
+          "subject": "fix(shared): read aloud highlights the right word after a key symbol or emoji (#50042)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "af3aa4fb8ab22c9dce60d5f268cc310a2af5e13c",
+          "subject": "perf(web): plain keystrokes skip the global shortcut resolver's full scan (#50074)",
+          "status": "deferred",
+          "reason": "Indexing bindings by key would fit resolveShortcutCommand, but the upstream code relies on a shared shortcut matcher and dispatcher the fork lacks; a rewrite for an unmeasured gain."
+        },
+        {
+          "sha": "400ee5fe05dc9073db236082dce93917669631a6",
+          "subject": "fix(repos): remove dangling alchemy-effect submodule gitlinks (#50084)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "d1807e3d2471b12e0ad562edddf255b5da3ed163",
+          "subject": "fix(server): scrolling a streamed page closes an open select menu (#50091)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "02373d69578fe91eb024ba2db5825c95d36c0558",
+          "subject": "perf(web): plain typing no longer scans all keybindings or queries the DOM on keydown (#50077)",
+          "status": "not_applicable",
+          "reason": "Built on upstream-only shortcut dispatcher and composer shortcut infrastructure."
+        },
+        {
+          "sha": "eca0d67fa790dd1d2133d5032e7705630701d266",
+          "subject": "fix(mobile): Usage token counts use the app language's decimal separator (#50076)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "dc6ce6543004adf5522f0647d0fbf1158cf610f5",
+          "subject": "fix(web): keep comment draft through reload of a lone CR file (#50102)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "dc0e58edd97d366f33c194d7726ba6ba0cbc5977",
+          "subject": "fix(mobile-nitro): Usage token counts use the app language's decimal separator (#50087)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "dc6505f092eb4247b327450822b54ba70fa7e3f8",
+          "subject": "fix(server): a workflow run cancelled while its start is in flight never runs (#50075)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "76d4e9ca4b6112aedb211f22a0172289166e7a2c",
+          "subject": "fix(mobile-nitro): reactivate run-fold controller after effect cleanup (#50104)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "d94c478329fa86ee6cfa1b2c92303c32e1416b43",
+          "subject": "fix(gitlab): merge requests from a fork checked out as origin use the fork as source (#50115)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2634ad9b6e6dd7d0f4d5d2e8cac51110608828a4",
+          "subject": "fix(web): refresh read-aloud cloud API key status after closing key dialog (#50116)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "ae7d5072a0ce936d8efd345546195b9d2316f951",
+          "subject": "fix(server): check per-PID listener ownership before port deduplication and refresh on lifecycle probes (#50088)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "91a5c326b2327dfb54ce3d2e26bfa88a1ee20aaa",
+          "subject": "fix(web): the project action Delete confirmation names the saved action (#50118)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "021d1fc79bd2138a26d06586b1569feb83400f16",
+          "subject": "fix(server): Antigravity reports a missing Node.js instead of asking for the API key (#50130)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a2c4bc52431b96768406afb08d528aa9fa917be6",
+          "subject": "fix(web): custom snooze durations read a decimal comma in the app language (#50122)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "d8e049f9ed80700dbe21eb33a4f3f4922148c6e0",
+          "subject": "fix(server): moving a thread refuses when a tracked repository has uncommitted edits (#50112)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "ca82379a01713f5bb6c845a17f0616734ae77152",
+          "subject": "perf(server): minify the server bundle with ASCII output to cut idle RAM (#50119)",
+          "status": "adopted",
+          "reason": "The server bundle is minified with keepNames, cutting bin.mjs from 2.1 MB to 1.2 MB. The fork's tsdown/rolldown does not accept charset: ascii yet, so that part is left out.",
+          "localFiles": ["apps/server/tsdown.config.ts"],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment. Built both outputs and ran --version and --help on each."
+        },
+        {
+          "sha": "1c8b5ec4d5f443d1ab72b109e086420c9e9f22c3",
+          "subject": "fix(mobile): scrolling up the conversation dismisses the keyboard (#50133)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "41e55be6302914cdc1693a05b873964222e6cd1a",
+          "subject": "test(mobile): mock the keyboard controller in the file preview test (#50154)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "ef18c80d5dbca1c6634a98d17f01990c343bca2d",
+          "subject": "fix(web): the too-long prompt link error uses the app language's thousands separator (#50123)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "1debf99501c56d2038497a602f8e324a3f10c6a5",
+          "subject": "fix(server): moving a thread keeps what is staged in Git's index (#50135)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "111c9bdb7a88f26e0504813b428263f68f69002f",
+          "subject": "fix(claude): follow-ups sent during automatic compaction steer into the turn (#50129)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c4f8d1ef4e8a18e13bb06e0142be1ce2c46b258d",
+          "subject": "fix(mobile): production mobile app no longer displays a Beta badge (#49804)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "347b9d6b998c338f7c182b676709dc9cf6494437",
+          "subject": "fix(server): name node processes t3 on linux (#49813)",
+          "status": "adopted",
+          "reason": "On Linux the server writes piedpiper to /proc/self/comm, so ps and top show it by name while the command line stays intact.",
+          "localFiles": ["apps/server/src/bin.ts"],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment."
+        },
+        {
+          "sha": "dacfa5dd0ea4a5dfb8c58b43c4a4378231acb4e1",
+          "subject": "fix(desktop,web): align the sidebar toggle button on Linux (#49748)",
+          "status": "not_applicable",
+          "reason": "The fork's title bar and sidebar trigger layout differ and have none of the upstream workspace-controls variables."
+        },
+        {
+          "sha": "902b771fa10a7ca8b8254e914be6f601f9d54b1e",
+          "subject": "fix(web): show suggested prompts on touch-only iPad and mobile web (#49796)",
+          "status": "not_applicable",
+          "reason": "Prompt suggestions are absent locally."
+        },
+        {
+          "sha": "a6e1515eac642546686e4a9b5c7034685000f42c",
+          "subject": "fix(usage): group Antigravity usage limit rows by model family (#49811)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "d7bd0f3d045e9d0eba00602abcd937fa42c43821",
+          "subject": "perf(web): skip no-op writes in reconcileBrowserSurfaces (#50149)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "928b0f6ed2c2fd4e7237746c3f46be8e32fcd99b",
+          "subject": "fix(shared): thread link chips keep backslashes and markup characters in titles (#49897)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "dfc4ecc9d220a39b5bd11c617d80a964a2f36aea",
+          "subject": "fix(mobile): fit Android usage widget bars and fill vertical space (#49828)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0c623088b19529267a749f20da7dd79469ebb886",
+          "subject": "fix(mobile): apply model selection immediately without Done button (#49794)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8ca12d08137e301bad6b6b367312ad399d8180e3",
+          "subject": "fix(chat): keep math as source in user prompts (#49822)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "df9b1ab6c86ef5520c9a6f94e3411ec602be048c",
+          "subject": "fix(web): reuse a preview tab while browsing files (#49834)",
+          "status": "not_applicable",
+          "reason": "Right-panel tabs and file preview are absent locally."
+        },
+        {
+          "sha": "fa3fbdb009e7fa094c1964438986a06ea9b26081",
+          "subject": "fix(mobile): Android no longer reopens old threads from stale launch intents (#49814)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0c4fc544884824c53ed50abfd4e6fb59d2e73317",
+          "subject": "fix(web): allow Labs search targets in All environments settings scope (#50152)",
+          "status": "not_applicable",
+          "reason": "The fork's settingsSearch.ts is a flat list of entries with no scope or environment model, and it has no Labs tab."
+        },
+        {
+          "sha": "21410f0e4a4b994ed4135158b1f77f44eea6abfa",
+          "subject": "fix(mobile-nitro): hide other environments' scratch folders in Choose project (#50151)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e26ff10a3de299c3d8ed4e87b533a2b487e25260",
+          "subject": "fix(web): keep inline Markdown literal in copied Windows drive paths (#50160)",
+          "status": "not_applicable",
+          "reason": "The fork's markdown-clipboard.ts copies prose text nodes without escaping, so it has no escapeProse or drive-path logic."
+        },
+        {
+          "sha": "f6613f4f853a5991f8046ef7c0dd622bce360746",
+          "subject": "fix(web): composer chips show a Windows path's folder name (#50146)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "801f81d7223dd021724a6dc91607a030dab7ee08",
+          "subject": "fix(web): accept suggested prompts with right arrow (#49818)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "af50f7b2932607ff76c2f2b7459250cc73091791",
+          "subject": "fix(shared): speak IPv6 autolink hosts instead of a truncated path (#50158)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "dfda51a8bd0252f53283afdfa34e18061f53557e",
+          "subject": "fix(web): preserve soft line breaks after inline br elements (#50165)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e1fa95c71f819b87b557901fa1d52dd4466837ea",
+          "subject": "fix(server): Kubernetes service and Calico tunnel addresses are no longer advertised as LAN routes (#50174)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "5d958eea244eb2d41c7db7192735f10c93610528",
+          "subject": "fix(web): right arrow no longer accepts a prompt suggestion while the composer menu is open (#50192)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a9de8331bc3981572938dc54a6129c2b69ea23a3",
+          "subject": "fix(server): storage cleanup removes merged task folders whose repo records a nested checkout as a gitlink (#50153)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2a722b2446eeb0b48c63c4efd9fb2462385fdf85",
+          "subject": "fix(web): allow source control writing search targets in project scope (#50172)",
+          "status": "not_applicable",
+          "reason": "Touches only commit and PR writing-style settings entries, which are out of scope, and the fork's settings search has no scopes."
+        },
+        {
+          "sha": "ea391565b00af800863f97d5ff8feb7e79215aff",
+          "subject": "fix(server): slide number fields in attached ODP and PPTX decks reach the agent as numbers (#50184)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "d210e9c3c418dba5b8431a841b4df7c6433aada0",
+          "subject": "fix(web): failed compaction rows keep their title on one line and show the whole reason (#50191)",
+          "status": "not_applicable",
+          "reason": "The fork has no ContextCompactionTimelineRow with a separate failure reason; compaction entries render as ordinary work rows."
+        },
+        {
+          "sha": "b320438d9f1d9bd701b1fecc95284417efbfeafa",
+          "subject": "fix(server): running Claude subagents show their reasoning effort (#50194)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0b43080e62bfb44a3ea71b147c0a548c5a440dfd",
+          "subject": "fix(shared): index inline skill chip labels inside Markdown table cells in thread find (#50187)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "de3b9ce57883d91cc53e3e9952f8bdad8263287c",
+          "subject": "fix(web): compact agent timers use the app language's decimal separator (#50182)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e40539ce13382d2cb26914ed3d10f9713a72348c",
+          "subject": "fix(web): desktop notifications close when the thread is read on another client (#50205)",
+          "status": "not_applicable",
+          "reason": "Thread visits are recorded only on the client, so there is no server-synced lastVisitedAt to detect a read on another client."
+        },
+        {
+          "sha": "e8d0842577f513e33dbc2d3c5a139f6a077214fe",
+          "subject": "fix(web): Jump to current scrolls back to the spoken reply with a side chat open (#50168)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "b139b004b4426ccaa9cee1bb544eb5d74b4f2bc1",
+          "subject": "fix(web): terminal path links no longer pair closing quotes, escaped quotes or apostrophes (#50210)",
+          "status": "adopted",
+          "reason": "Quoted terminal paths are paired by the quotedPathCandidates generator, so closing quotes, escaped quotes and apostrophes no longer start a link.",
+          "localFiles": ["apps/web/src/terminal-links.ts", "apps/web/src/terminal-links.test.ts"],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment. 181 terminal-link tests pass, including the 10 upstream cases."
+        },
+        {
+          "sha": "cf7ede64a564c02d67611946129d31c8c439508d",
+          "subject": "fix(client-runtime): an older read-aloud request no longer interrupts the reply selected afterward (#50163)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "bd0e8e09c51bc625fd1a1438705b9cfb63e80b84",
+          "subject": "fix(shared): navigation-layer arrows on letter keys no longer trigger letter shortcuts (#50216)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e9682b9f34445b6ccbace77b1faaed4c94391eab",
+          "subject": "fix(web): offer worktree cleanup when deleting threads with subagents (#50209)",
+          "status": "not_applicable",
+          "reason": "The fork's thread model has no subagent child threads or thread-family lookup."
+        },
+        {
+          "sha": "f07f6bc789a311ef2c6eb441f0f966399f146c82",
+          "subject": "fix(web): Alt+Enter and Cmd/Ctrl+Alt+Enter no longer submit citation comments (#50206)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "6f893b22fcd9f467099e4e88c759b5e6d84bc773",
+          "subject": "fix(client-runtime): read-aloud keeps a changed speed into the next speech chunk (#50159)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "cd8743eb5afc0c1ed25e993188cab2b38f7d5be7",
+          "subject": "fix(web): keep math offsets aligned in messages with insight blocks (#50217)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "1009c3294c3c90d68da9552c77d05f052d855687",
+          "subject": "fix(web): digit shortcuts answer a waiting question instead of typing into the composer (#50222)",
+          "status": "already_present",
+          "reason": "ChatView.tsx already turns type-to-focus off while a pending user input or approval is shown."
+        },
+        {
+          "sha": "c436ae52c5bc1377816028a29c203a3bc9b81e2f",
+          "subject": "fix(server): preview_open warns when a connected desktop leaves a tab without the user's profile (#50155)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "79af0414ba9667643d17d347be631ac5d591fa24",
+          "subject": "fix(web): Alt+Enter no longer sends guest messages (#50219)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "de0bc69004a98d8dfcfb06dfd80c8cda415dac0a",
+          "subject": "fix(server): Claude threads recover from a missing conversation after the session idles out (#50227)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "8961b8b6543befa90b78ef50ced77787cb0acc92",
+          "subject": "fix(shared): match NFD decomposed accents in unquoted palette search (#50190)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2456f68ea92d81dd4a865d25b158d62f3840a3df",
+          "subject": "fix(desktop): AppImage t3 CLI no longer leaks --appimage-mount processes on exit (#50208)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "5fa8a12c0fc163a68a68f1664a6ba7fa6dbef058",
+          "subject": "fix(web): ignore high stream-size bits in version 3 encrypted Office containers (#50228)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "5ff8b08f4c9f9607e4dd664f52568726f3d73c0f",
+          "subject": "fix(mobile-nitro): Current checkout no longer starts a PR chat in its worktree (#50232)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0e82795b8dca96ca277e55c88303253da5225fa8",
+          "subject": "fix(web): read aloud highlights the right word after a file path (#50245)",
+          "status": "not_applicable",
+          "reason": "Read-aloud is absent locally."
+        },
+        {
+          "sha": "d9c87368dadc8da30fae434000736f5b28c09011",
+          "subject": "fix(web): keep read aloud speed after a seek reopens audio (#50240)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "def874ed0c5a99567a25e41d31ca9860dada26b2",
+          "subject": "fix(client-runtime): changing read-aloud speed while paused keeps playback paused (#50213)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "9001fe92f1905380244a6adcdcfa51a9b57f1a79",
+          "subject": "fix(server): remote follow-ups queue as pending and end with their own run (#50237)",
+          "status": "not_applicable",
+          "reason": "Linked-environment remote delegation is absent locally."
+        },
+        {
+          "sha": "1432414a5d5d3803fc011facb6fbf4186efb5e6b",
+          "subject": "fix(server): indexed whole-word search finds hits past the line preview (#50252)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "d8d010e494866175abeb1ff2eec5d9c28bf1c300",
+          "subject": "fix(web): ODP preview leaves out objects on a hidden layer (#50214)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "c4b83aeaa4b40c83a0cf8f55305e96e37465288f",
+          "subject": "fix(mobile-nitro): open tapped inline markdown images instead of the first gallery item (#50248)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2c30f0448b43994db9c4864783158edcc4095c6b",
+          "subject": "fix(web): let reload and URL shortcuts through on non-browser panel tabs (#50258)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "17fc05cd9b4038d7de9efcb9771e1a6fe1977e2b",
+          "subject": "fix(search): rank exact message phrases above partial palette matches (#50269)",
+          "status": "not_applicable",
+          "reason": "The command palette has no server message search or shared paletteSearch.ts."
+        },
+        {
+          "sha": "2cbe7624324f4a5dfa8d32c1fb5163d101b06c55",
+          "subject": "fix(web): show total content search matches per file (#50256)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "277cf1932a825abc277850e41168c55707594905",
+          "subject": "fix(web): timeline minimap keeps single tildes in user messages (#50260)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "f778e0ee62587f076745f110a2cd9880072b6fb1",
+          "subject": "fix(server): Codex merges with an apostrophe in the message no longer misread the PR number (#50255)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "40a363ad7c14d6fd8d50c49d8c07a8d4420a8153",
+          "subject": "fix(web): thread drags land where you drop them, and Active reorders with Working on (#50259)",
+          "status": "not_applicable",
+          "reason": "The sidebar only drag-reorders projects; there is no thread drag or Active/Working sections."
+        },
+        {
+          "sha": "150252a8758e30331a791c2b7b9c9ef351bca845",
+          "subject": "fix(shared): unquoted @file mentions drop trailing sentence punctuation (#50265)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "fa0deb4b71b444316dacbae3fc2bf07052d9c1ef",
+          "subject": "fix(server): HandoffGit tests keep their exit-1 hooks inside the temp repos (#50276)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "49a0f095d9cc41b79821d171d8230fd4d5701cb8",
+          "subject": "fix(server): omit Claude Desktop scratch workspace reminders from imported messages (#50262)",
+          "status": "not_applicable",
+          "reason": "AgentSessionScanner.ts only suggests project folders; it does not import transcript messages."
+        },
+        {
+          "sha": "69cff07beb7f80633a260c07ee71d69f088806c2",
+          "subject": "fix(web): review comment chips keep the typed indentation (#50273)",
+          "status": "already_present",
+          "reason": "Review comment text renders as plain text with whitespace-pre-wrap, so indentation is kept."
+        },
+        {
+          "sha": "c0ab571f1755526af3a14e19992b2ef049bcdd01",
+          "subject": "fix(client-runtime): collapse multi-paragraph workflow replies with CRLF line endings (#50270)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4b634063d24f36f417474c6a187a2ba7cc65c31b",
+          "subject": "fix(web): keep backslash-asterisk globs intact in live thought previews (#50266)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4d5c84d5c8a629555f06e54329a244c4a8b5e9e4",
+          "subject": "fix(web): find in thread starts from the visible match while a side chat is open (#50277)",
+          "status": "not_applicable",
+          "reason": "Side chats are absent locally, so only one timeline attaches to threadFindStore."
+        },
+        {
+          "sha": "a7ed469c9ae5f81968036f5c56e0db4b30febd75",
+          "subject": "fix(server): derive imported Claude project titles from the actual request (#50285)",
+          "status": "not_applicable",
+          "reason": "AgentSessionScanner has no transcript import or title derivation."
+        },
+        {
+          "sha": "8ba60a41bb390b02cd606f2aa70bc6e78a567d65",
+          "subject": "fix(client-runtime): do not consume the executable after empty quoted redirections in command labels (#50282)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "5e2cbe22b146fad231ab897e7f98acb3365ff779",
+          "subject": "fix(server): Claude status check no longer crashes on a non-string argument hint (#50299)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a76ce545ba109d8ff69aa5e2e44f23b29fce1e21",
+          "subject": "perf(web): opening a thread no longer loads the scheduled tasks settings page (#48575)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "4f65e636e0cd59c272663424b9640c41fefc2d7d",
+          "subject": "fix(client-runtime): opening a thread no longer rebuilds its timeline structure (#48552)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "2726184e4044b37399bf18d173947e6dfd7b43d4",
+          "subject": "fix(mobile): list terminal sessions before project scripts in the thread terminal menu (#49836)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "fc35459970cf3b596e947a77b08eeee57b8a759f",
+          "subject": "feat(mobile): make streaming haptics opt-in (off by default) (#49810)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "a626ea625a2623dc88bb76616ba4cccdf3f356d2",
+          "subject": "fix(mobile): show goal tokens and objective details, and fix double Liquid Glass layer (#49824)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "ccaf1300741dd2eb4031fe5272f43e5983b2e69f",
+          "subject": "fix(mobile): keep compose available across workspace tabs (#49806)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "25efb05263ec310ba28e87e0cdf647bbb80adcdd",
+          "subject": "fix(server): thread message search finds Turkish dotted capital I in short query words (#50292)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "f37678d9ff0a60ee28116f098a9977b264dd68c4",
+          "subject": "fix(web): keep multiple bare anchor placeholders literal in one paragraph (#50297)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "ab2576aa8d601dcd6e7e17c3be6e9d328a5541c8",
+          "subject": "fix(server): plain whole-word phrase search finds hits past the line preview (#50293)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "0a6a7250bcb32aa91981322c5674f0eb263f7434",
+          "subject": "fix(server): adopt layout worktrees with relative gitdir backlinks (#50289)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        },
+        {
+          "sha": "e7e0c3ae675059d38110e525eb09f22e9cbf4e1c",
+          "subject": "fix(web): file chips inside italic text no longer clip the last letter (#50309)",
+          "status": "adopted",
+          "reason": "File chips inside italic text pad their label's truncate span so the last letter is not clipped. The fork clips on the inner span, so the rule targets that span.",
+          "localFiles": ["apps/web/src/index.css"],
+          "verification": "bun fmt, lint (0 warnings), typecheck and bun run test pass except the two file-watcher tests that cannot run in this environment. Checked in the dev app that the padding applies only inside em/i."
+        },
+        {
+          "sha": "2e15cf77ad438c9f2e5d61e1185bbf51860108f5",
+          "subject": "perf(web): benchmark page loads in report:client (#48562)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories, or tests and translations for them, that Pied Piper does not ship."
+        }
+      ],
+      "completedAt": "2026-12-07T02:55:04Z"
     }
   ],
   "baselineReview": {

@@ -33,7 +33,7 @@ import {
   TerminalOpenInput,
   type TerminalSessionSnapshot,
 } from "@piedpiper/contracts";
-import { normalizeModelSlug } from "@piedpiper/shared/model";
+import { normalizeModelSlug, trimMessageText } from "@piedpiper/shared/model";
 import { isProviderSendTurnSupportedImageMimeType } from "@piedpiper/shared/attachments";
 import { truncate } from "@piedpiper/shared/String";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -3384,7 +3384,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
         return false;
       }
 
-      const outgoingMessageText = text.trim();
+      const outgoingMessageText = trimMessageText(text);
       if (!outgoingMessageText) {
         return false;
       }
@@ -3849,7 +3849,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
         model: selectedModel,
         models: selectedProviderModels,
         effort: selectedPromptEffort,
-        text: followUp.text.trim(),
+        text: trimMessageText(followUp.text),
       });
       // An empty draft implements the plan, whose text the user did not type.
       const followUpLengthError =

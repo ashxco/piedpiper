@@ -700,3 +700,10 @@ label:has(> select#reasoning-effort) select {
   -webkit-background-clip: text;
   animation: ultrathink-rainbow 10s linear infinite;
 }
+
+/* Italic ink overhangs the content box and the label's truncate clip stops at the padding edge,
+   so padding makes room and the negative margin keeps the layout. */
+:is(em, i) .chat-markdown-file-link > .truncate {
+  padding-inline-end: 0.15em;
+  margin-inline-end: -0.15em;
+}

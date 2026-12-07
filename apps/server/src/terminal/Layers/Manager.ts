@@ -20,6 +20,7 @@ import {
   Exit,
   Fiber,
   FileSystem,
+  Latch,
   Layer,
   Option,
   Scope,
@@ -579,6 +580,8 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
     });
     const threadLocks = yield* KeyedLock.make<string>();
     const terminalEventListeners = new Set<(event: TerminalEvent) => Effect.Effect<void>>();
+    // Wakes the subprocess poll loop, which waits on it while no shell is running.
+    const sessionStarted = yield* Latch.make();
     const workerScope = yield* Scope.make("sequential");
     yield* Effect.addFinalizer(() => Scope.close(workerScope, Exit.void));
 
@@ -1475,6 +1478,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
                 session.unsubscribeExit = unsubscribeExit;
                 return [undefined, state] as const;
               });
+              sessionStarted.openUnsafe();
 
               yield* publishEvent({
                 type: eventType,
@@ -1605,9 +1609,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           mark: session.activityCount,
         }));
 
-      if (runningSessions.length === 0) {
-        return { snapshotSucceeded: true, queryElapsedMs: 0 };
-      }
+      if (runningSessions.length === 0) return undefined;
       const snapshotEveryTicks = Math.min(
         ...runningSessions.map(({ session }) => quietSnapshotEveryTicks(session)),
       );
@@ -1764,36 +1766,29 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       return { snapshotSucceeded: true, queryElapsedMs };
     });
 
-    const hasRunningSessions = readManagerState.pipe(
-      Effect.map((state) =>
-        [...state.sessions.values()].some((session) => session.status === "running"),
-      ),
-    );
-
     let subprocessSnapshotFailureCount = 0;
     yield* Effect.forever(
-      hasRunningSessions.pipe(
-        Effect.flatMap((active) => {
-          if (!active) {
-            subprocessSnapshotFailureCount = 0;
-            return Effect.sleep(subprocessPollIntervalMs);
-          }
-          return pollSubprocessActivity().pipe(
-            Effect.flatMap(({ snapshotSucceeded, queryElapsedMs }) => {
-              subprocessSnapshotFailureCount = snapshotSucceeded
-                ? 0
-                : Math.min(subprocessSnapshotFailureCount + 1, 30);
-              return Effect.sleep(
-                subprocessSnapshotPollDelayMs(
-                  subprocessPollIntervalMs,
-                  subprocessSnapshotFailureCount,
-                  queryElapsedMs,
-                ),
-              );
-            }),
-          );
-        }),
-      ),
+      Effect.gen(function* () {
+        // Close before reading sessions so a shell starting concurrently cannot be missed.
+        sessionStarted.closeUnsafe();
+        const result = yield* pollSubprocessActivity();
+        if (result === undefined) {
+          subprocessSnapshotFailureCount = 0;
+          // Polls one interval after a shell starts, as it did when idle polling ran.
+          yield* sessionStarted.await;
+          return yield* Effect.sleep(subprocessPollIntervalMs);
+        }
+        subprocessSnapshotFailureCount = result.snapshotSucceeded
+          ? 0
+          : Math.min(subprocessSnapshotFailureCount + 1, 30);
+        return yield* Effect.sleep(
+          subprocessSnapshotPollDelayMs(
+            subprocessPollIntervalMs,
+            subprocessSnapshotFailureCount,
+            result.queryElapsedMs,
+          ),
+        );
+      }),
     ).pipe(Effect.forkIn(workerScope));
 
     yield* Effect.addFinalizer(() =>
