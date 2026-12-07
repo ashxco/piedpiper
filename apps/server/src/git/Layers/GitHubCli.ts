@@ -12,6 +12,9 @@ import {
 } from "../Services/GitHubCli.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+// `gh pr checkout` fetches (possibly a fork) and then checks out; killing it midway leaves a
+// half-updated working tree, so it gets the same long bound as a worktree add.
+export const PR_CHECKOUT_TIMEOUT_MS = 30 * 60_000;
 
 function normalizeGitHubCliError(operation: "execute" | "stdout", error: unknown): GitHubCliError {
   if (error instanceof Error) {
@@ -228,6 +231,7 @@ const makeGitHubCli = Effect.sync(() => {
       execute({
         cwd: input.cwd,
         args: ["pr", "checkout", input.reference],
+        timeoutMs: PR_CHECKOUT_TIMEOUT_MS,
       }).pipe(Effect.asVoid),
   } satisfies GitHubCliShape;
 

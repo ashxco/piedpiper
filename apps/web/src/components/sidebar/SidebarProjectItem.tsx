@@ -155,7 +155,10 @@ export interface SidebarProjectItemProps {
   // Thread actions
   deleteThread: (
     threadId: ThreadId,
-    options?: { deletedThreadIds?: Set<ThreadId> },
+    options?: {
+      deletedThreadIds?: ReadonlySet<ThreadId>;
+      pendingDeletionThreadIds?: ReadonlySet<ThreadId>;
+    },
   ) => Promise<void>;
   clearComposerDraftForThread: (threadId: ThreadId) => void;
   clearProjectDraftThreadId: (projectId: ProjectId) => void;
@@ -491,8 +494,16 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
                 const threadIds = threadIdsByProjectId[project.id] ?? [];
                 const isViewingProjectThread =
                   routeThreadId !== null && threadIds.includes(routeThreadId);
-                const { firstError } = await deleteThreadsSequentially(threadIds, (tid) =>
-                  deleteThread(tid),
+                // Batch mates are never a navigation fallback, and deleted ones no longer
+                // keep a shared worktree alive.
+                const pendingDeletionThreadIds = new Set<ThreadId>(threadIds);
+                const { firstError } = await deleteThreadsSequentially(
+                  threadIds,
+                  (tid, deletedSoFar) =>
+                    deleteThread(tid, {
+                      deletedThreadIds: deletedSoFar,
+                      pendingDeletionThreadIds,
+                    }),
                 );
                 // The project delete would take the surviving threads' data with it.
                 if (firstError !== null) {

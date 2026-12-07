@@ -641,6 +641,44 @@ lifecycleLayer("CodexAdapterLive lifecycle", (it) => {
     }),
   );
 
+  it.effect("survives an event it cannot map and keeps handling later ones", () =>
+    Effect.gen(function* () {
+      const adapter = yield* CodexAdapter;
+      const firstEventFiber = yield* Stream.runHead(adapter.streamEvents).pipe(Effect.forkChild);
+      const [listener] = lifecycleManager.listeners("event");
+      assert.ok(listener);
+
+      // A whitespace task id passes the emptiness check but fails the trimmed RuntimeTaskId brand.
+      const handled = listener({
+        id: asEventId("evt-bad-task"),
+        kind: "notification",
+        provider: "codex",
+        createdAt: new Date().toISOString(),
+        method: "codex/event/task_started",
+        threadId: asThreadId("thread-bad-task"),
+        payload: { id: "   " },
+      }) as unknown as Promise<void>;
+      // A rejection here would reach Node as an unhandled rejection and end the process.
+      yield* Effect.promise(() => handled);
+
+      lifecycleManager.emit("event", {
+        id: asEventId("evt-after-bad-task"),
+        kind: "notification",
+        provider: "codex",
+        createdAt: new Date().toISOString(),
+        method: "item/completed",
+        threadId: asThreadId("thread-bad-task"),
+        turnId: asTurnId("turn-after-bad-task"),
+        itemId: asItemId("msg_after_bad_task"),
+        payload: { item: { type: "agentMessage", id: "msg_after_bad_task" } },
+      } satisfies ProviderEvent);
+      const firstEvent = yield* Fiber.join(firstEventFiber);
+      assert.equal(firstEvent._tag, "Some");
+      if (firstEvent._tag !== "Some") return;
+      assert.equal(firstEvent.value.type, "item.completed");
+    }),
+  );
+
   it.effect("stores a generated image and carries it on the completed item", () =>
     Effect.gen(function* () {
       const adapter = yield* CodexAdapter;

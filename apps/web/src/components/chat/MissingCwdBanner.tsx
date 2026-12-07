@@ -8,7 +8,9 @@ import { AlertTriangleIcon, FolderPlusIcon, FolderSearchIcon, Trash2Icon } from 
 import { useCallback, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { dispatchProjectArchived, isProjectArchived } from "../../lib/projectArchive";
+import { deleteProjectWithThreads } from "../../lib/projectDeletion";
 import { newCommandId } from "../../lib/utils";
 import { readNativeApi } from "../../nativeApi";
 import { useStore } from "../../store";
@@ -38,6 +40,32 @@ async function unarchiveProject(api: NativeApi, projectId: ProjectId): Promise<b
     toastManager.add({
       type: "error",
       title: "Failed to unarchive project",
+      description: error instanceof Error ? error.message : "An error occurred.",
+    });
+    return false;
+  }
+}
+
+/** Deletes the project and its threads; a failure is shown, since the banner stays up after it. */
+async function deleteMissingProject(api: NativeApi, projectId: ProjectId): Promise<boolean> {
+  try {
+    await deleteProjectWithThreads(api, {
+      projectId,
+      threadIds: useStore.getState().threadIdsByProjectId[projectId] ?? [],
+      beforeProjectDelete: () => {
+        const drafts = useComposerDraftStore.getState();
+        const projectDraftThread = drafts.getDraftThreadByProjectId(projectId, {
+          includePromoting: true,
+        });
+        if (projectDraftThread) drafts.clearDraftThread(projectDraftThread.threadId);
+        drafts.clearProjectDraftThreadId(projectId);
+      },
+    });
+    return true;
+  } catch (error) {
+    toastManager.add({
+      type: "error",
+      title: "Failed to delete project",
       description: error instanceof Error ? error.message : "An error occurred.",
     });
     return false;
@@ -90,7 +118,7 @@ export function MissingCwdBanner({
 
       if (existing && existing.id !== projectId) {
         const confirmed = await api.dialogs.confirm(
-          `"${existing.name}" already uses this folder. Delete the old project and switch to it?`,
+          `"${existing.name}" already uses this folder. Delete the old project and its threads and switch to it?`,
         );
         if (!confirmed) return;
         // Otherwise this deletes a project and switches to one that stays hidden.
@@ -104,12 +132,7 @@ export function MissingCwdBanner({
             createdAt: new Date().toISOString(),
           })
           .catch(() => undefined);
-        await api.orchestration.dispatchCommand({
-          type: "project.delete",
-          commandId: crypto.randomUUID() as CommandId,
-          projectId,
-        });
-        void navigate({ to: "/" });
+        if (await deleteMissingProject(api, projectId)) void navigate({ to: "/" });
         return;
       }
 
@@ -135,29 +158,27 @@ export function MissingCwdBanner({
     });
   }, [navigate, onResolved, projectId, threadId]);
 
-  const handleDelete = useCallback(
-    () =>
-      runWithPendingFlag(setBusy, async () => {
-        const api = readNativeApi();
-        if (!api) return;
-        await api.orchestration
-          .dispatchCommand({
-            type: "thread.session.stop",
-            commandId: crypto.randomUUID() as CommandId,
-            threadId,
-            keepUsageLimitResume: true,
-            createdAt: new Date().toISOString(),
-          })
-          .catch(() => undefined);
-        await api.orchestration.dispatchCommand({
-          type: "project.delete",
+  const handleDelete = useCallback(async () => {
+    const api = readNativeApi();
+    if (!api) return;
+    const project = useStore.getState().projects.find((entry) => entry.id === projectId);
+    const confirmed = await api.dialogs.confirm(
+      `Delete project "${project?.name ?? missingCwd}" and all its threads?`,
+    );
+    if (!confirmed) return;
+    await runWithPendingFlag(setBusy, async () => {
+      await api.orchestration
+        .dispatchCommand({
+          type: "thread.session.stop",
           commandId: crypto.randomUUID() as CommandId,
-          projectId,
-        });
-        void navigate({ to: "/" });
-      }),
-    [navigate, projectId, threadId],
-  );
+          threadId,
+          keepUsageLimitResume: true,
+          createdAt: new Date().toISOString(),
+        })
+        .catch(() => undefined);
+      if (await deleteMissingProject(api, projectId)) void navigate({ to: "/" });
+    });
+  }, [missingCwd, navigate, projectId, threadId]);
 
   return (
     <div className="shrink-0 border-t border-border/50 bg-secondary/50 px-4 py-4 sm:px-6">

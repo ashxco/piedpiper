@@ -1,44 +1,12 @@
 import { ThreadId } from "@piedpiper/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Component, type ReactNode, useEffect } from "react";
+import { useEffect } from "react";
 
 import ChatView from "../components/ChatView";
+import { ThreadErrorBoundary } from "../components/ThreadErrorBoundary";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useStore } from "../store";
 import { SidebarInset } from "~/components/ui/sidebar";
-
-class ChatViewErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  constructor(props: { children: ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  override render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-          <p className="text-lg font-medium text-foreground">Something went wrong</p>
-          <p className="text-sm text-muted-foreground">
-            An error occurred while rendering this thread.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              this.setState({ hasError: false });
-              window.location.reload();
-            }}
-            className="rounded-full border border-border px-5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-          >
-            Reload
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 function ChatThreadRouteView() {
   const bootstrapComplete = useStore((store) => store.bootstrapComplete);
@@ -69,9 +37,9 @@ function ChatThreadRouteView() {
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none bg-background text-foreground">
-      <ChatViewErrorBoundary>
+      <ThreadErrorBoundary threadId={threadId}>
         <ChatView threadId={threadId} />
-      </ChatViewErrorBoundary>
+      </ThreadErrorBoundary>
     </SidebarInset>
   );
 }

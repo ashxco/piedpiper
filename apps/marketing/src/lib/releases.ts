@@ -1,4 +1,7 @@
-export const RELEASES_URL = "/download";
+const REPOSITORY = "ashxco/piedpiper";
+
+/** Where visitors land when release info can't be loaded: the repository's releases page. */
+export const RELEASES_URL = `https://github.com/${REPOSITORY}/releases`;
 
 export interface ReleaseAsset {
   name: string;
@@ -12,5 +15,11 @@ export interface Release {
 }
 
 export async function fetchLatestRelease(): Promise<Release> {
-  throw new Error("No remote release source configured");
+  const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, {
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!response.ok) {
+    throw new Error(`GitHub releases request failed with status ${response.status}`);
+  }
+  return (await response.json()) as Release;
 }

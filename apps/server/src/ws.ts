@@ -798,14 +798,17 @@ const WsRpcLayer = WsRpcGroup.toLayer(
         observeRpcStreamEffect(
           WS_METHODS.subscribeServerLifecycle,
           Effect.gen(function* () {
+            // Subscribe before reading the snapshot: a `welcome` published in between would
+            // otherwise be in neither, and the client would never load its first snapshot.
+            const liveEvents = yield* subscribeEagerly(lifecycleEvents.stream);
             const snapshot = yield* lifecycleEvents.snapshot;
             const snapshotEvents = Array.from(snapshot.events).toSorted(
               (left, right) => left.sequence - right.sequence,
             );
-            const liveEvents = lifecycleEvents.stream.pipe(
-              Stream.filter((event) => event.sequence > snapshot.sequence),
+            return Stream.concat(
+              Stream.fromIterable(snapshotEvents),
+              liveEvents.pipe(Stream.filter((event) => event.sequence > snapshot.sequence)),
             );
-            return Stream.concat(Stream.fromIterable(snapshotEvents), liveEvents);
           }),
           { "rpc.aggregate": "server" },
         ),

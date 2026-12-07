@@ -4299,43 +4299,10 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     };
 
     const updatedAt = yield* nowIso;
-    // Settings and provider control calls above can outlive the query. Claim the turn only
-    // while this context is still registered, before yielding to any further work.
-    if (context.stopped || sessions.get(input.threadId) !== context) {
-      return yield* new ProviderAdapterRequestError({
-        provider: PROVIDER,
-        method: "turn/start",
-        detail: "Claude provider query ended before the turn could start.",
-      });
-    }
-    context.turnState = turnState;
-    context.interruptAckTimedOut = false;
-    // The prompt itself is a request; the CLI's first frame for it disarms the watch.
-    yield* armUnansweredRequestWatch(context, turnState);
-    context.session = {
-      ...context.session,
-      status: "running",
-      activeTurnId: turnId,
-      updatedAt,
-    };
-
-    const turnStartedStamp = yield* makeEventStamp();
-    yield* offerRuntimeEvent({
-      type: "turn.started",
-      eventId: turnStartedStamp.eventId,
-      provider: PROVIDER,
-      createdAt: turnStartedStamp.createdAt,
-      threadId: context.session.threadId,
-      turnId,
-      payload: modelSelection?.model ? { model: modelSelection.model } : {},
-      providerRefs: {},
-    });
-    // After turn.started so the notice lands in this turn's work log.
-    if (permissionNotice) yield* emitRuntimeWarning(context, permissionNotice);
-
-    // Uninterruptible so a PDF reservation always settles; these are local reads and an unbounded queue.
+    // Uninterruptible so a PDF reservation always settles; these are local reads and unbounded queues.
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
+        // Built before the turn is claimed, so a failed attachment read leaves no running turn behind.
         const { message: builtMessage, reservation } = yield* buildUserMessageWithPdfBudgetEffect(
           input,
           {
@@ -4350,6 +4317,41 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           uuid: turnId as unknown as NonNullable<SDKUserMessage["uuid"]>,
         };
 
+        // Settings and provider control calls above can outlive the query. Claim the turn only
+        // while this context is still registered, before yielding to any further work.
+        if (context.stopped || sessions.get(input.threadId) !== context) {
+          reservation.rollback();
+          return yield* new ProviderAdapterRequestError({
+            provider: PROVIDER,
+            method: "turn/start",
+            detail: "Claude provider query ended before the turn could start.",
+          });
+        }
+        context.turnState = turnState;
+        context.interruptAckTimedOut = false;
+        // The prompt itself is a request; the CLI's first frame for it disarms the watch.
+        yield* armUnansweredRequestWatch(context, turnState);
+        context.session = {
+          ...context.session,
+          status: "running",
+          activeTurnId: turnId,
+          updatedAt,
+        };
+
+        const turnStartedStamp = yield* makeEventStamp();
+        yield* offerRuntimeEvent({
+          type: "turn.started",
+          eventId: turnStartedStamp.eventId,
+          provider: PROVIDER,
+          createdAt: turnStartedStamp.createdAt,
+          threadId: context.session.threadId,
+          turnId,
+          payload: modelSelection?.model ? { model: modelSelection.model } : {},
+          providerRefs: {},
+        });
+        // After turn.started so the notice lands in this turn's work log.
+        if (permissionNotice) yield* emitRuntimeWarning(context, permissionNotice);
+
         const queued = yield* Queue.offer(context.promptQueue, {
           type: "message",
           message,
@@ -4357,10 +4359,13 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         if (queued) reservation.commit();
         else {
           reservation.rollback();
+          const detail = "Claude provider query ended before it accepted the message.";
+          // The CLI never got this turn, so nothing else would end it.
+          if (context.turnState === turnState) yield* completeTurn(context, "failed", detail);
           return yield* new ProviderAdapterRequestError({
             provider: PROVIDER,
             method: "turn/start",
-            detail: "Claude provider query ended before it accepted the message.",
+            detail,
           });
         }
       }),

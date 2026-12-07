@@ -114,7 +114,9 @@ export function inferImageExtension(input: { mimeType: string; fileName?: string
     return fromMime;
   }
 
-  const fromMimeExtension = Mime.getExtension(input.mimeType);
+  // Mime returns the extension without its dot.
+  const mimeExtension = Mime.getExtension(input.mimeType);
+  const fromMimeExtension = mimeExtension ? `.${mimeExtension.toLowerCase()}` : undefined;
   if (fromMimeExtension && SAFE_IMAGE_FILE_EXTENSIONS.has(fromMimeExtension)) {
     return fromMimeExtension;
   }

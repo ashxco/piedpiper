@@ -14,7 +14,7 @@ import {
   type ThreadId,
 } from "@piedpiper/contracts";
 import { redactProviderRuntimeEvent } from "../providerErrorRedaction.ts";
-import { Effect, FileSystem, Layer, Queue, ServiceMap, Stream } from "effect";
+import { Cause, Effect, FileSystem, Layer, Queue, ServiceMap, Stream } from "effect";
 
 import {
   type ProviderAdapterError,
@@ -399,7 +399,18 @@ const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     const inFlightByThread = new Map<string, Promise<void>>();
     const listener = (event: ProviderEvent) => {
       const threadKey = String(event.threadId);
-      const run = () => listenerEffect(event).pipe(Effect.runPromiseWith(services));
+      // Never rejects: nothing awaits this promise, so a rejection would be unhandled and end the process.
+      const run = () =>
+        listenerEffect(event).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logError("failed to handle Codex provider event", {
+              method: event.method,
+              threadId: event.threadId,
+              cause: Cause.pretty(cause),
+            }),
+          ),
+          Effect.runPromiseWith(services),
+        );
       const previous = inFlightByThread.get(threadKey);
       const current: Promise<void> = (previous ? previous.then(run, run) : run()).finally(() => {
         if (inFlightByThread.get(threadKey) === current) inFlightByThread.delete(threadKey);

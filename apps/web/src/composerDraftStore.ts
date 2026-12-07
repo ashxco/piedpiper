@@ -579,7 +579,9 @@ export const useComposerDraftStore = create<ComposerDraftStoreState>()(
             !Object.values(nextProjectDraftThreadIdByProjectId).includes(previousThreadIdForProject)
           ) {
             delete nextDraftThreadsByThreadId[previousThreadIdForProject];
-            if (state.draftsByThreadId[previousThreadIdForProject] !== undefined) {
+            const replacedDraft = state.draftsByThreadId[previousThreadIdForProject];
+            if (replacedDraft !== undefined) {
+              for (const image of replacedDraft.images) revokeObjectPreviewUrl(image.previewUrl);
               nextDraftsByThreadId = { ...state.draftsByThreadId };
               delete nextDraftsByThreadId[previousThreadIdForProject];
             }
@@ -673,7 +675,9 @@ export const useComposerDraftStore = create<ComposerDraftStoreState>()(
             !Object.values(restProjectMappings).includes(threadId)
           ) {
             delete nextDraftThreadsByThreadId[threadId];
-            if (state.draftsByThreadId[threadId] !== undefined) {
+            const removedDraft = state.draftsByThreadId[threadId];
+            if (removedDraft !== undefined) {
+              for (const image of removedDraft.images) revokeObjectPreviewUrl(image.previewUrl);
               nextDraftsByThreadId = { ...state.draftsByThreadId };
               delete nextDraftsByThreadId[threadId];
             }
@@ -706,7 +710,9 @@ export const useComposerDraftStore = create<ComposerDraftStoreState>()(
             !Object.values(restProjectMappings).includes(threadId)
           ) {
             delete nextDraftThreadsByThreadId[threadId];
-            if (state.draftsByThreadId[threadId] !== undefined) {
+            const removedDraft = state.draftsByThreadId[threadId];
+            if (removedDraft !== undefined) {
+              for (const image of removedDraft.images) revokeObjectPreviewUrl(image.previewUrl);
               nextDraftsByThreadId = { ...state.draftsByThreadId };
               delete nextDraftsByThreadId[threadId];
             }

@@ -483,6 +483,56 @@ it.layer(TestLayer)("gitGitHubCreateRepoEffect", (it) => {
     }),
   );
 
+  it.effect("looks up an owner/name repo by its full name, not the logged-in user's", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("piedpiper-gh-create-owner-");
+      yield* initRepo(repoDir);
+      const remoteDir = yield* createBareRemote();
+      const git = yield* GitCore;
+      const fakeGh = makeFakeGitHubCli({ remoteUrl: remoteDir, probeFirstReturnsNotFound: true });
+
+      yield* gitGitHubCreateRepoEffect(
+        { ...defaultInput(repoDir), name: "acme-org/test-repo" },
+        { git, gitHubCli: fakeGh.service },
+        GitCommandError,
+      );
+
+      expect(fakeGh.calls).toEqual([
+        "repo view acme-org/test-repo --json url,sshUrl",
+        "repo create acme-org/test-repo --private",
+        "repo view acme-org/test-repo --json url,sshUrl",
+      ]);
+    }),
+  );
+
+  it.effect("fails with a command error when gh repo view prints invalid JSON", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("piedpiper-gh-create-bad-json-");
+      yield* initRepo(repoDir);
+      const git = yield* GitCore;
+      const fakeGh = makeFakeGitHubCli({ remoteUrl: "unused" });
+      const service: GitHubCliShape = {
+        ...fakeGh.service,
+        execute: () =>
+          Effect.succeed({
+            stdout: "not json",
+            stderr: "",
+            code: 0,
+            signal: null,
+            timedOut: false,
+          }),
+      };
+
+      const error = yield* gitGitHubCreateRepoEffect(
+        defaultInput(repoDir),
+        { git, gitHubCli: service },
+        GitCommandError,
+      ).pipe(Effect.flip);
+
+      expect(error.detail).toContain("invalid repository JSON");
+    }),
+  );
+
   // -----------------------------------------------------------------------
   // R1 — HTTPS-first URL preference
   // -----------------------------------------------------------------------

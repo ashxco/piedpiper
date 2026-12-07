@@ -134,6 +134,9 @@ export async function probeCodexAccount(input: {
       stdio: ["pipe", "pipe", "pipe"],
       shell: spawnCommand.shell,
     });
+    // Without a listener an EPIPE (the child died mid-write) is an uncaught error that ends the
+    // server. Kept through cleanup, since the write can fail after the child is killed.
+    child.stdin.on("error", (error) => fail(error));
     // Attached first so it counts each chunk before readline buffers it.
     child.stdout.on(
       "data",

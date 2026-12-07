@@ -1009,6 +1009,51 @@ describe("ClaudeAdapterLive", () => {
     );
   });
 
+  it.effect("leaves no running turn behind when a turn's attachment cannot be read", () => {
+    const baseDir = mkdtempSync(path.join(os.tmpdir(), "claude-attachments-missing-"));
+    const harness = makeHarness({
+      cwd: "/tmp/project-claude-attachments-missing",
+      baseDir,
+    });
+    return Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => rmSync(baseDir, { recursive: true, force: true })),
+      );
+      const adapter = yield* ClaudeAdapter;
+      const session = yield* adapter.startSession({
+        threadId: THREAD_ID,
+        provider: "claudeAgent",
+        runtimeMode: "full-access",
+      });
+      const eventTypes: Array<string> = [];
+      yield* Stream.runForEach(adapter.streamEvents, (event) =>
+        Effect.sync(() => eventTypes.push(event.type)),
+      ).pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+
+      // Never written to disk, so the read fails after the session is ready.
+      const missing = {
+        type: "image" as const,
+        id: "thread-claude-attachment-42345678-1234-1234-1234-123456789abc",
+        name: "photo",
+        mimeType: "image/png",
+        sizeBytes: 4,
+      };
+      yield* adapter
+        .sendTurn({ threadId: session.threadId, input: "look", attachments: [missing] })
+        .pipe(Effect.flip);
+      yield* Effect.yieldNow;
+
+      const [live] = yield* adapter.listSessions();
+      assert.notEqual(live?.status, "running");
+      assert.equal(live?.activeTurnId, undefined);
+      assert.notInclude(eventTypes, "turn.started");
+    }).pipe(
+      Effect.provideService(Random.Random, makeDeterministicRandomService()),
+      Effect.provide(harness.layer),
+    );
+  });
+
   it.effect("maps Claude stream/runtime messages to canonical provider runtime events", () => {
     const harness = makeHarness();
     return Effect.gen(function* () {

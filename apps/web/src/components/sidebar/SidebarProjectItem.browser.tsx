@@ -299,7 +299,15 @@ describe("SidebarProjectItem", () => {
     const dispatchCommand = vi.fn(async (_command: { type: string }) => ({ sequence: 1 }));
     const confirm = vi.fn(async () => true);
     const navigate = vi.fn(async () => {});
-    const deleteThread = vi.fn(async () => {});
+    const deleteThread = vi.fn(
+      async (
+        _threadId: ThreadId,
+        _options?: {
+          deletedThreadIds?: ReadonlySet<ThreadId>;
+          pendingDeletionThreadIds?: ReadonlySet<ThreadId>;
+        },
+      ) => {},
+    );
     const clearComposerDraftForThread = vi.fn();
     const clearProjectDraftThreadId = vi.fn();
     const itemProps = (overrides: Partial<SidebarProjectItemProps> = {}) =>
@@ -424,6 +432,39 @@ describe("SidebarProjectItem", () => {
         }),
       );
       expect(deleteThread).toHaveBeenCalledTimes(2);
+    });
+
+    it("tells each thread delete about the rest of the project's threads", async () => {
+      const seen: Array<{ deleted: ThreadId[]; pending: ThreadId[] }> = [];
+      deleteThread.mockImplementation(
+        async (
+          _threadId: ThreadId,
+          options?: {
+            deletedThreadIds?: ReadonlySet<ThreadId>;
+            pendingDeletionThreadIds?: ReadonlySet<ThreadId>;
+          },
+        ) => {
+          seen.push({
+            deleted: [...(options?.deletedThreadIds ?? [])],
+            pending: [...(options?.pendingDeletionThreadIds ?? [])],
+          });
+        },
+      );
+      const screen = await render(
+        <Harness
+          renderedProject={rendered({})}
+          itemProps={itemProps({ routeThreadId: VISIBLE_THREAD })}
+        />,
+      );
+      await clickMenuItem(screen.container, "Delete");
+
+      // Without these, deleting the open thread navigated to a project thread about to go too.
+      await vi.waitFor(() => expect(seen).toHaveLength(2));
+      expect(seen).toEqual([
+        { deleted: [], pending: [VISIBLE_THREAD, HIDDEN_THREAD] },
+        { deleted: [VISIBLE_THREAD], pending: [VISIBLE_THREAD, HIDDEN_THREAD] },
+      ]);
+      deleteThread.mockImplementation(async () => {});
     });
 
     it("keeps the project and reports the error when a thread fails to delete", async () => {

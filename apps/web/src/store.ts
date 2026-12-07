@@ -238,7 +238,13 @@ export function syncServerReadModel(state: AppState, readModel: OrchestrationRea
   const projects = readModel.projects
     .filter((project) => project.deletedAt === null)
     .map(mapProject);
-  const threads = readModel.threads.filter((thread) => thread.deletedAt === null).map(mapThread);
+  // The server keeps a deleted project's threads; drop them as the live project.deleted event does.
+  const deletedProjectIds = new Set(
+    readModel.projects.filter((project) => project.deletedAt !== null).map((project) => project.id),
+  );
+  const threads = readModel.threads
+    .filter((thread) => thread.deletedAt === null && !deletedProjectIds.has(thread.projectId))
+    .map(mapThread);
   const sidebarThreadsById = buildSidebarThreadsById(threads);
   const threadIdsByProjectId = buildThreadIdsByProjectId(threads);
   return {

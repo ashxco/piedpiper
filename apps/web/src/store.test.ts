@@ -235,6 +235,20 @@ describe("store read model sync", () => {
     expect(next.threads[0]?.modelSelection.model).toBe("claude-sonnet-5-5");
   });
 
+  it("drops threads of a deleted project, as the live project.deleted event does", () => {
+    const readModel: OrchestrationReadModel = {
+      ...makeReadModel(makeReadModelThread({})),
+      projects: [makeReadModelProject({ deletedAt: "2026-02-28T00:00:00.000Z" })],
+    };
+
+    const next = syncServerReadModel(makeState(makeThread()), readModel);
+
+    expect(next.projects).toEqual([]);
+    expect(next.threads).toEqual([]);
+    expect(next.sidebarThreadsById).toEqual({});
+    expect(next.threadIdsByProjectId).toEqual({});
+  });
+
   it("preserves project and thread updatedAt timestamps from the read model", () => {
     const initialState = makeState(makeThread());
     const readModel = makeReadModel(

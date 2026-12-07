@@ -91,6 +91,13 @@ describe("imageMime", () => {
     expect(result?.base64.length).toBe(14_000_000);
   });
 
+  it("falls back to the mime library's extension for image aliases", () => {
+    expect(inferImageExtension({ mimeType: "image/x-icon" })).toBe(".ico");
+    expect(inferImageExtension({ mimeType: "image/vnd.microsoft.icon" })).toBe(".ico");
+    expect(inferImageExtension({ mimeType: "image/x-ms-bmp" })).toBe(".bmp");
+    expect(inferImageExtension({ mimeType: "text/html" })).toBe(".bin");
+  });
+
   it("does not read inherited keys from mime extension map", () => {
     expect(inferImageExtension({ mimeType: "constructor" })).toBe(".bin");
   });

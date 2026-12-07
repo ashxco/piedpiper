@@ -56,10 +56,14 @@ export const OfficeQuoteCard = memo(function OfficeQuoteCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const npc = quote?.kind === "npc" ? parseNpcCharacter(quote.characterFile) : null;
   const swapping = mode === "swap" && quote?.kind === "npc";
-  // Opening the card moves focus to it, so Escape and Tab work from there.
+  // Opening the card moves focus to it, so Escape and Tab work from there. Switching to or from
+  // the picker removes the focused button, so focus comes back to the card instead of the page.
   useEffect(() => {
-    if (open) cardRef.current?.focus({ preventScroll: true });
-  }, [open]);
+    const card = cardRef.current;
+    if (open && card && !card.contains(document.activeElement)) {
+      card.focus({ preventScroll: true });
+    }
+  }, [open, swapping]);
   return (
     <div
       ref={cardRef}

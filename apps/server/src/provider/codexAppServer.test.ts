@@ -161,6 +161,19 @@ describe("probeCodexAccount", () => {
     await expect(probe).rejects.toBeInstanceOf(CodexAppServerEarlyExitError);
   });
 
+  it("fails the probe instead of crashing when a write to app-server stdin errors", async () => {
+    const child = spawnProbeChild({ stallAfterPages: 0 });
+    child.stdin = new PassThrough();
+    spawnMock.mockReturnValueOnce(child);
+
+    const probe = probeCodexAccount({ binaryPath: "codex" });
+    // Without a listener, emitting "error" on the stream throws.
+    child.stdin.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+
+    await expect(probe).rejects.toThrow("write EPIPE");
+    expect(child.killed).toBe(true);
+  });
+
   it("reports the configured service tier from config/read", async () => {
     const child = spawnProbeChild({ stallAfterPages: 0, serviceTier: "fast" });
     spawnMock.mockReturnValueOnce(child);

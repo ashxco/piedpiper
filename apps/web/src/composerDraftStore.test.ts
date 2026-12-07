@@ -135,6 +135,19 @@ describe("composerDraftStore addImages", () => {
     URL.revokeObjectURL = originalRevokeObjectUrl;
   });
 
+  it("frees image previews when a project's draft thread is cleared", () => {
+    const projectId = ProjectId.makeUnsafe("project-preview-cleanup");
+    const draftThreadId = ThreadId.makeUnsafe("thread-preview-cleanup");
+    const store = useComposerDraftStore.getState();
+    store.setProjectDraftThreadId(projectId, draftThreadId);
+    store.addImages(draftThreadId, [makeImage({ id: "img-cleanup", previewUrl: "blob:cleanup" })]);
+
+    useComposerDraftStore.getState().clearProjectDraftThreadId(projectId);
+
+    expect(useComposerDraftStore.getState().draftsByThreadId[draftThreadId]).toBeUndefined();
+    expect(revokeSpy).toHaveBeenCalledWith("blob:cleanup");
+  });
+
   it("deduplicates identical images in one batch by file signature", () => {
     const first = makeImage({
       id: "img-1",

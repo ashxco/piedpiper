@@ -53,6 +53,20 @@ function makeFailGitCommand(
     new GitCommandErrorClass({ operation, command, cwd, detail });
 }
 
+function parseRepoView(stdout: string): { url?: string; sshUrl?: string } | null {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const { url, sshUrl } = parsed as Record<string, unknown>;
+    return {
+      ...(typeof url === "string" && url.length > 0 ? { url } : {}),
+      ...(typeof sshUrl === "string" && sshUrl.length > 0 ? { sshUrl } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const gitGitHubCreateRepoEffect = (
   input: GitGitHubCreateRepoInput,
   deps: GitGitHubCreateRepoDeps,
@@ -111,9 +125,9 @@ export const gitGitHubCreateRepoEffect = (
         .execute({ operation, cwd: input.cwd, args })
         .pipe(Effect.catch(() => Effect.succeed(null)));
 
-    // R2: validate the repo name. `gh repo create owner/name` is a valid
-    // form, but `gh repo view <name>` only finds by basename, so allow at
-    // most one slash and split it for the view step.
+    // R2: validate the repo name: either "name" or "owner/name". The full
+    // name is used for every gh call: `gh repo view <name>` fills in the
+    // logged-in user as owner, which names a different repo for an org.
     const trimmedName = input.name.trim();
     if (!trimmedName) {
       return yield* Effect.fail(
@@ -130,8 +144,7 @@ export const gitGitHubCreateRepoEffect = (
         ),
       );
     }
-    const ghCreateName = trimmedName;
-    const repoBasename = trimmedName.includes("/") ? trimmedName.split("/")[1]! : trimmedName;
+    const ghRepoName = trimmedName;
 
     // R3: refuse on detached HEAD before doing anything destructive.
     const headRefResult = yield* runGitNullable("gitGitHubCreateRepo.headRef", [
@@ -175,7 +188,7 @@ export const gitGitHubCreateRepoEffect = (
     const probeResult = yield* gitHubCli
       .execute({
         cwd: input.cwd,
-        args: ["repo", "view", repoBasename, "--json", "url,sshUrl"],
+        args: ["repo", "view", ghRepoName, "--json", "url,sshUrl"],
       })
       .pipe(Effect.catch(() => Effect.succeed(null)));
     const repoAlreadyExists = probeResult !== null && probeResult.code === 0;
@@ -188,7 +201,7 @@ export const gitGitHubCreateRepoEffect = (
       const createResult = yield* gitHubCli
         .execute({
           cwd: input.cwd,
-          args: ["repo", "create", ghCreateName, visibilityFlag],
+          args: ["repo", "create", ghRepoName, visibilityFlag],
         })
         .pipe(
           Effect.mapError((cause) =>
@@ -222,7 +235,7 @@ export const gitGitHubCreateRepoEffect = (
       : yield* gitHubCli
           .execute({
             cwd: input.cwd,
-            args: ["repo", "view", repoBasename, "--json", "url,sshUrl"],
+            args: ["repo", "view", ghRepoName, "--json", "url,sshUrl"],
           })
           .pipe(
             Effect.mapError((cause) =>
@@ -242,10 +255,16 @@ export const gitGitHubCreateRepoEffect = (
         ),
       );
     }
-    const parsedView = JSON.parse(viewResult.stdout) as {
-      url?: string;
-      sshUrl?: string;
-    };
+    const parsedView = parseRepoView(viewResult.stdout);
+    if (parsedView === null) {
+      return yield* Effect.fail(
+        failGitCommand(
+          "gitGitHubCreateRepo",
+          "gh repo view",
+          "GitHub CLI returned invalid repository JSON.",
+        ),
+      );
+    }
     const htmlUrl = parsedView.url ?? "";
     // R1: prefer HTTPS — gh CLI authenticates over HTTPS by default, so
     // this works without SSH key configuration. Fall back to SSH only if

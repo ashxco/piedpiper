@@ -13,6 +13,7 @@ import {
   OpenError,
   TerminalNotRunningError,
   type OrchestrationEvent,
+  type ServerLifecycleStreamEvent,
   type TerminalEvent,
   ORCHESTRATION_WS_METHODS,
   ProjectId,
@@ -1970,6 +1971,48 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
         assert.equal(first?.sequence, 1);
         assert.equal(second?.type, "ready");
         assert.equal(second?.sequence, 2);
+      }).pipe(Effect.provide(NodeHttpServer.layerTest)),
+  );
+
+  it.effect(
+    "routes websocket rpc subscribeServerLifecycle keeps a welcome published right after the snapshot",
+    () =>
+      Effect.gen(function* () {
+        const pubsub = yield* PubSub.unbounded<ServerLifecycleStreamEvent>();
+        const welcome = {
+          version: 1 as const,
+          sequence: 1,
+          type: "welcome" as const,
+          payload: { cwd: "/tmp/project", projectName: "project" },
+        };
+
+        yield* buildAppUnderTest({
+          layers: {
+            serverLifecycleEvents: {
+              // Startup publishes `welcome` just after the snapshot was read.
+              snapshot: PubSub.publish(pubsub, welcome).pipe(
+                Effect.as({ sequence: 0, events: [] }),
+              ),
+              stream: Stream.fromPubSub(pubsub),
+            },
+          },
+        });
+
+        const wsUrl = yield* getWsServerUrl("/ws");
+        const events = yield* Effect.scoped(
+          withWsRpcClient(wsUrl, (client) =>
+            client[WS_METHODS.subscribeServerLifecycle]({}).pipe(
+              Stream.take(1),
+              Stream.runCollect,
+              Effect.timeout("2 seconds"),
+            ),
+          ),
+        );
+
+        assert.deepEqual(
+          Array.from(events).map((event) => event.type),
+          ["welcome"],
+        );
       }).pipe(Effect.provide(NodeHttpServer.layerTest)),
   );
 

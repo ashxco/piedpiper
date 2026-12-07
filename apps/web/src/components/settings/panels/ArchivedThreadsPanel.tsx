@@ -26,7 +26,9 @@ export function useArchivedThreadIds(): readonly ThreadId[] {
 
 export function ArchivedThreadsPanel() {
   const projects = useUserProjects();
-  const archivedThreads = useStore((store) => store.threads.filter((t) => t.archivedAt !== null));
+  const archivedThreads = useStore(
+    useShallow((store) => store.threads.filter((t) => t.archivedAt !== null)),
+  );
   const { unarchiveThread, confirmAndDeleteThread } = useThreadActions();
   const pendingThreadIds = useArchivedThreadActionStore((store) => store.pendingThreadIds);
   const archivedGroups = useMemo(() => {

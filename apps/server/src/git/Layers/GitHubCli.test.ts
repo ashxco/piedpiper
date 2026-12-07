@@ -8,7 +8,7 @@ vi.mock("../../processRunner", () => ({
 
 import { runProcess } from "../../processRunner";
 import { GitHubCli } from "../Services/GitHubCli.ts";
-import { GitHubCliLive } from "./GitHubCli.ts";
+import { GitHubCliLive, PR_CHECKOUT_TIMEOUT_MS } from "./GitHubCli.ts";
 
 const mockedRunProcess = vi.mocked(runProcess);
 const layer = it.layer(GitHubCliLive);
@@ -163,6 +163,24 @@ layer("GitHubCliLive", (it) => {
         "--json",
         "nameWithOwner,url,sshUrl",
       ]);
+    }),
+  );
+
+  it.effect("gives a pull request checkout the long checkout timeout", () =>
+    Effect.gen(function* () {
+      mockedRunProcess.mockResolvedValueOnce({
+        stdout: "",
+        stderr: "",
+        code: 0,
+        signal: null,
+        timedOut: false,
+      });
+
+      const gh = yield* GitHubCli;
+      yield* gh.checkoutPullRequest({ cwd: "/repo", reference: "42" });
+
+      expect(mockedRunProcess.mock.calls[0]?.[1]).toEqual(["pr", "checkout", "42"]);
+      expect(mockedRunProcess.mock.calls[0]?.[2]?.timeoutMs).toBe(PR_CHECKOUT_TIMEOUT_MS);
     }),
   );
 
