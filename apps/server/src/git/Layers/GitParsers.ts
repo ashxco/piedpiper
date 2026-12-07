@@ -393,15 +393,6 @@ export function parseTrackingBranchByUpstreamRef(
   return null;
 }
 
-export function deriveLocalBranchNameFromRemoteRef(branchName: string): string | null {
-  const separatorIndex = branchName.indexOf("/");
-  if (separatorIndex <= 0 || separatorIndex === branchName.length - 1) {
-    return null;
-  }
-  const localBranch = branchName.slice(separatorIndex + 1).trim();
-  return localBranch.length > 0 ? localBranch : null;
-}
-
 export function commandLabel(args: readonly string[]): string {
   return `git ${args.join(" ")}`;
 }

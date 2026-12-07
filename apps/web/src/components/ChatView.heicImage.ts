@@ -115,7 +115,7 @@ function jpegFileName(name: string): string {
 }
 
 /** Decodes a HEIC/HEIF photo to JPEG with a lazily loaded decoder (it bundles a large WASM). */
-export async function convertHeicImageToJpeg(
+async function convertHeicImageToJpeg(
   file: File,
 ): Promise<{ ok: true; file: File } | { ok: false; reason: HeicImageFailureReason }> {
   if (file.size > MAX_COMPRESSIBLE_SOURCE_BYTES) return { ok: false, reason: "too-large" };

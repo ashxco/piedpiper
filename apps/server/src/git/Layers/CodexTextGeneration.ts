@@ -35,7 +35,7 @@ import { ProviderRegistry } from "../../provider/Services/ProviderRegistry.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { normalizeCodexModelOptionsWithCapabilities } from "@piedpiper/shared/model";
 
-const CODEX_GIT_TEXT_GENERATION_REASONING_EFFORT = "low";
+const CODEX_TEXT_GENERATION_REASONING_EFFORT = "low";
 const CODEX_TIMEOUT_MS = 180_000;
 /** Grace period between SIGTERM and SIGKILL so a hung CLI cannot block the timeout or outlive the server. */
 const CODEX_FORCE_KILL_AFTER = "1 second";
@@ -196,7 +196,6 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     fileSystem.remove(filePath).pipe(Effect.catch(() => Effect.void));
 
   const materializeImageAttachments = Effect.fn("materializeImageAttachments")(function* (
-    _operation: "generateBranchName" | "generateThreadTitle",
     attachments: BranchNameGenerationInput["attachments"],
   ): Effect.fn.Return<MaterializedImageAttachments, TextGenerationError> {
     if (!attachments || attachments.length === 0) {
@@ -330,7 +329,6 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     prompt,
     outputSchemaJson,
     imagePaths = [],
-    cleanupPaths = [],
     modelSelection,
   }: {
     operation: "generateBranchName" | "generateThreadTitle";
@@ -338,7 +336,6 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     prompt: string;
     outputSchemaJson: S;
     imagePaths?: ReadonlyArray<string>;
-    cleanupPaths?: ReadonlyArray<string>;
     modelSelection: CodexModelSelection;
   }): Effect.fn.Return<S["Type"], TextGenerationError, S["DecodingServices"]> {
     const schemaPath = yield* writeTempFile(
@@ -371,7 +368,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
         selectionOptions,
       );
       const reasoningEffort =
-        selectionOptions?.reasoningEffort ?? CODEX_GIT_TEXT_GENERATION_REASONING_EFFORT;
+        selectionOptions?.reasoningEffort ?? CODEX_TEXT_GENERATION_REASONING_EFFORT;
       const env = {
         // Commands codex runs inherit this env; an AppImage mount's libraries would shadow the system's.
         ...stripAppImageRuntimeEnv(process.env),
@@ -405,7 +402,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
               ...(mcpServersOff && launchArgsSetMcpTable ? ["--config", mcpServersOff] : []),
               // After launch args, so a launch arg's enabled=true cannot turn a server back on.
               ...codexMcpServerOffFlags(enabledMcpServers),
-              // A user's Codex hooks must not run on title and commit-message prompts.
+              // A user's Codex hooks must not run on branch-name and title prompts.
               ...CODEX_NO_HOOKS_ARGS,
               "--ephemeral",
               "-s",
@@ -499,7 +496,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     });
 
     const cleanup = Effect.all(
-      [schemaPath, outputPath, ...cleanupPaths].map((filePath) => safeUnlink(filePath)),
+      [schemaPath, outputPath].map((filePath) => safeUnlink(filePath)),
       {
         concurrency: "unbounded",
       },
@@ -546,10 +543,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
   const generateBranchName: TextGenerationShape["generateBranchName"] = Effect.fn(
     "CodexTextGeneration.generateBranchName",
   )(function* (input) {
-    const { imagePaths } = yield* materializeImageAttachments(
-      "generateBranchName",
-      input.attachments,
-    );
+    const { imagePaths } = yield* materializeImageAttachments(input.attachments);
     const { prompt, outputSchema } = buildBranchNamePrompt({
       message: input.message,
       attachments: input.attachments,
@@ -580,10 +574,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
   const generateThreadTitle: TextGenerationShape["generateThreadTitle"] = Effect.fn(
     "CodexTextGeneration.generateThreadTitle",
   )(function* (input) {
-    const { imagePaths } = yield* materializeImageAttachments(
-      "generateThreadTitle",
-      input.attachments,
-    );
+    const { imagePaths } = yield* materializeImageAttachments(input.attachments);
     const { prompt, outputSchema } = buildThreadTitlePrompt({
       message: input.message,
       attachments: input.attachments,

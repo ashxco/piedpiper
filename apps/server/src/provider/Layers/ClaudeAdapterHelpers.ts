@@ -91,11 +91,11 @@ export interface ClaudeResumeState {
   goalSetAtTurn?: number;
 }
 
-export function isUuid(value: string): boolean {
+function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export function isSyntheticClaudeThreadId(value: string): boolean {
+function isSyntheticClaudeThreadId(value: string): boolean {
   return value.startsWith("claude-thread-");
 }
 
@@ -110,7 +110,7 @@ export function toError(cause: unknown, fallback: string): Error {
   return cause instanceof Error ? cause : new Error(toMessage(cause, fallback));
 }
 
-export function normalizeClaudeStreamMessages(cause: Cause.Cause<Error>): ReadonlyArray<string> {
+function normalizeClaudeStreamMessages(cause: Cause.Cause<Error>): ReadonlyArray<string> {
   const errors = Cause.prettyErrors(cause)
     .map((error) => error.message.trim())
     .filter((message) => message.length > 0);
@@ -131,7 +131,7 @@ export function getEffectiveClaudeCodeEffort(
   return effort === "ultrathink" ? null : effort;
 }
 
-export function isClaudeInterruptedMessage(message: string): boolean {
+function isClaudeInterruptedMessage(message: string): boolean {
   const normalized = message.toLowerCase();
   return (
     normalized.includes("all fibers interrupted without error") ||
@@ -161,13 +161,13 @@ export function interruptionMessageFromClaudeCause(cause: Cause.Cause<Error>): s
   return isClaudeInterruptedMessage(message) ? "Claude runtime interrupted." : message;
 }
 
-export function resultErrorsText(result: SDKResultMessage): string {
+function resultErrorsText(result: SDKResultMessage): string {
   return "errors" in result && Array.isArray(result.errors)
     ? result.errors.join(" ").toLowerCase()
     : "";
 }
 
-export function isInterruptedResult(result: SDKResultMessage): boolean {
+function isInterruptedResult(result: SDKResultMessage): boolean {
   // The CLI stamps user aborts explicitly (mid-tool-call / mid-stream).
   if (
     result.terminal_reason === "aborted_tools" ||
@@ -266,7 +266,7 @@ export function resolveClaudeResultContextWindow(
   );
 }
 
-export function maxClaudeContextWindowFromModelUsage(modelUsage: unknown): number | undefined {
+function maxClaudeContextWindowFromModelUsage(modelUsage: unknown): number | undefined {
   if (!modelUsage || typeof modelUsage !== "object") {
     return undefined;
   }
@@ -557,7 +557,7 @@ export function classifyToolItemType(toolName: string): CanonicalItemType {
   return CLAUDE_TOOL_ITEM_TYPES.get(normalized) ?? "dynamic_tool_call";
 }
 
-export function isReadOnlyToolName(toolName: string): boolean {
+function isReadOnlyToolName(toolName: string): boolean {
   return CLAUDE_READ_ONLY_TOOLS.has(normalizeClaudeToolName(toolName));
 }
 
@@ -663,7 +663,7 @@ export function titleForTool(itemType: CanonicalItemType, toolName?: string): st
   }
 }
 
-export const SUPPORTED_CLAUDE_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(
+const SUPPORTED_CLAUDE_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 );
 
@@ -731,7 +731,7 @@ export function withoutClaudeCanUseToolShadowedWarning<A>(run: () => A): A {
 }
 
 /** CLI flags the SDK or adapter controls; a user launch argument with one of these names is dropped. */
-export const CLAUDE_RESERVED_LAUNCH_FLAGS: ReadonlySet<string> = new Set([
+const CLAUDE_RESERVED_LAUNCH_FLAGS: ReadonlySet<string> = new Set([
   "allow-dangerously-skip-permissions",
   "await-initialize",
   "continue",
@@ -1043,7 +1043,7 @@ export function buildPromptText(input: ProviderSendTurnInput): string {
     : applyClaudePromptEffortPrefix(text, promptEffort);
 }
 
-export function buildUserMessage(input: {
+function buildUserMessage(input: {
   readonly sdkContent: Array<Record<string, unknown>>;
 }): SDKUserMessage {
   return {
@@ -1057,7 +1057,7 @@ export function buildUserMessage(input: {
   } as SDKUserMessage;
 }
 
-export function buildClaudeImageContentBlock(input: {
+function buildClaudeImageContentBlock(input: {
   readonly mimeType: string;
   readonly bytes: Uint8Array;
 }): Record<string, unknown> {
@@ -1227,7 +1227,7 @@ export const CLAUDE_CONTEXT_WINDOW_FULL_MESSAGE =
   "Claude stopped: the prompt exceeds the model's context window. Run /compact or start a new thread.";
 
 /** Failure text for terminal reasons the CLI uses for dead turns, even on success-tagged results. */
-export function terminalResultError(
+function terminalResultError(
   reason: SDKResultMessage["terminal_reason"],
   failureHint?: string,
 ): string | undefined {
@@ -1337,7 +1337,7 @@ const CLAUDE_USAGE_LIMIT_WINDOWS = {
 const CLAUDE_USAGE_LIMIT_MAX_WAIT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** True when overage keeps the account running despite a rejected window. */
-export function isClaudeOverageAllowed(info: SDKRateLimitInfo): boolean {
+function isClaudeOverageAllowed(info: SDKRateLimitInfo): boolean {
   return (
     info.overageStatus === "allowed" ||
     info.overageStatus === "allowed_warning" ||
@@ -1351,7 +1351,7 @@ export function isClaudeUsageLimitBlocking(info: SDKRateLimitInfo): boolean {
   return info.status === "rejected" && !isClaudeOverageAllowed(info);
 }
 
-export function formatClaudeUsageLimitWait(waitMs: number): string {
+function formatClaudeUsageLimitWait(waitMs: number): string {
   const totalMinutes = Math.ceil(waitMs / 60_000);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
@@ -1465,10 +1465,6 @@ export function claudeRateLimitCompletionFields(input: {
   };
 }
 
-export function turnStatusFromResult(result: SDKResultMessage): ProviderRuntimeTurnStatus {
-  return resultOutcome(result).status;
-}
-
 export function streamKindFromDeltaType(deltaType: string): ClaudeTextStreamKind {
   return deltaType.includes("thinking") ? "reasoning_summary_text" : "assistant_text";
 }
@@ -1533,7 +1529,7 @@ export function extractContentBlockText(block: unknown): string {
   return candidate.type === "text" && typeof candidate.text === "string" ? candidate.text : "";
 }
 
-export function extractTextContent(value: unknown): string {
+function extractTextContent(value: unknown): string {
   if (typeof value === "string") {
     return value;
   }
@@ -1713,7 +1709,7 @@ export const CLAUDE_SCHEDULED_WAKEUP_TASK_ID = "claude-scheduled-wakeup";
 
 // Claude Code jitters one-shot wakeups early but never before the requested time, which is at
 // most 60 s before the minute-rounded scheduledFor it reports; the rest is slack.
-export const CLAUDE_SCHEDULED_WAKEUP_EARLY_FIRE_MARGIN_MS = 120_000;
+const CLAUDE_SCHEDULED_WAKEUP_EARLY_FIRE_MARGIN_MS = 120_000;
 
 export interface ClaudeScheduledWakeupState {
   /** ScheduleWakeup calls whose result has not come back. */
@@ -1794,7 +1790,7 @@ export function trackClaudeScheduledWakeup(
 }
 
 /** Max characters of tool result text kept in persisted tool lifecycle events. */
-export const MAX_PERSISTED_TOOL_RESULT_TEXT_LENGTH = 4_000;
+const MAX_PERSISTED_TOOL_RESULT_TEXT_LENGTH = 4_000;
 
 function imageMimeTypeOf(record: Record<string, unknown>): string | undefined {
   const source =
@@ -1828,7 +1824,7 @@ const CLAUDE_AGENT_ID_TRAILER =
   /(?:^|\n)agentId: ([\w-]+) \(use SendMessage with to: '\1'[^\n]*\)\s*$/;
 
 /** A subagent's report without Claude Code's notes, frame and trailer for the parent model. */
-export function unwrapClaudeSubagentReport(text: string): string {
+function unwrapClaudeSubagentReport(text: string): string {
   const unwrapped = text
     .replace(CLAUDE_TOOLS_USED_NOTE, "")
     .replace(CLAUDE_USAGE_TRAILER, "")

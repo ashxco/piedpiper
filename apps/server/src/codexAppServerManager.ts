@@ -92,10 +92,6 @@ import {
   isCodexErrorClassified,
 } from "./codex/capacityRetry";
 
-export { buildCodexInitializeParams } from "./provider/codexAppServer";
-export { readCodexAccountSnapshot, resolveCodexModelForAccount } from "./provider/codexAccount";
-export type { CodexThreadSnapshot, CodexThreadTurnSnapshot } from "./codex/protocolHelpers";
-
 // `localImage` lets the app-server read the file itself so turn/start does not
 // scale with image size; it shipped with app-server protocol v2 alongside turn/start.
 export type CodexAppServerTurnAttachment =
@@ -131,26 +127,6 @@ export interface CodexAppServerStartSessionInput {
   readonly launchArgs?: string;
   readonly runtimeMode: RuntimeMode;
 }
-
-// Re-export the helpers from codex/parsing.ts so existing imports of
-// codexAppServerManager.ts (notably the test file) keep working.
-export {
-  ANSI_ESCAPE_REGEX,
-  BENIGN_ERROR_LOG_SNIPPETS,
-  CODEX_STDERR_LOG_REGEX,
-  CODEX_THREAD_IN_USE_MESSAGE,
-  RECOVERABLE_THREAD_RESUME_ERROR_SNIPPETS,
-  buildCodexCollaborationMode,
-  classifyCodexStderrLine,
-  isArchivedThreadError,
-  isCodexActiveWriterError,
-  isRecoverableThreadResumeError,
-  killChildTree,
-  mapCodexRuntimeMode,
-  normalizeCodexModelSlug,
-  toCodexUserInputAnswer,
-  toCodexUserInputAnswers,
-} from "./codex/parsing";
 
 import {
   appendCodexStderrTail,

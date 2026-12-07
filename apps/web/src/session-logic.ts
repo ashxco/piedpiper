@@ -48,8 +48,7 @@ export interface WorkLogEntry {
    * Provider-stable item id (Claude SDK's tool_use id, Codex's item id).
    * Used to match streaming tool-input previews to the correct work log
    * row and as the primary key for collapsing tool.updated lifecycle
-   * entries — two distinct tool calls with the same shape no longer
-   * incorrectly merge.
+   * entries, so two distinct tool calls with the same shape never merge.
    */
   providerItemId?: string;
   /**
@@ -1209,10 +1208,9 @@ function deriveToolLifecycleCollapseKey(entry: DerivedWorkLogEntry): string | un
   ) {
     return undefined;
   }
-  // Prefer the provider's stable item id when available — two distinct
-  // tool calls with the same shape (label/detail/itemType) used to merge
-  // because the legacy key was content-derived. The id-based key is
-  // exact and never collides.
+  // Prefer the provider's stable item id: two distinct tool calls with the
+  // same shape (label/detail/itemType) would collide on the content-derived
+  // fallback key below.
   if (entry.providerItemId) {
     return `pid:${entry.providerItemId}`;
   }

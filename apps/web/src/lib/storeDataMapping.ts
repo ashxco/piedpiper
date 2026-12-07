@@ -31,7 +31,7 @@ import {
 import { deriveHasLiveBackgroundTask } from "./backgroundTaskLiveness";
 import { isRestartContinuationMessageId } from "./restartContinuation";
 
-function toLegacySessionStatus(
+function toThreadSessionStatus(
   status: OrchestrationSessionStatus,
 ): "connecting" | "ready" | "running" | "error" | "closed" {
   switch (status) {
@@ -50,7 +50,7 @@ function toLegacySessionStatus(
   }
 }
 
-function toLegacyProvider(providerName: string | null): ProviderKind {
+function toProviderKind(providerName: string | null): ProviderKind {
   if (providerName === "codex" || providerName === "claudeAgent") {
     return providerName;
   }
@@ -99,8 +99,8 @@ export function mapProjectScripts(
 
 export function mapSession(session: OrchestrationSession): Thread["session"] {
   return {
-    provider: toLegacyProvider(session.providerName),
-    status: toLegacySessionStatus(session.status),
+    provider: toProviderKind(session.providerName),
+    status: toThreadSessionStatus(session.status),
     orchestrationStatus: session.status,
     activeTurnId: session.activeTurnId ?? undefined,
     createdAt: session.updatedAt,

@@ -36,8 +36,6 @@ import {
   claudeMcpIsolationArgs,
 } from "../../provider/claude/managedMcpConfig.ts";
 
-export { claudeManagedMcpConfigPath, claudeMcpIsolationArgs };
-
 const CLAUDE_TIMEOUT_MS = 180_000;
 /** Grace period between SIGTERM and SIGKILL so a hung CLI cannot block the timeout or outlive the server. */
 const CLAUDE_FORCE_KILL_AFTER = "1 second";
@@ -76,7 +74,7 @@ const decodeJsonOption = Schema.decodeUnknownOption(Schema.fromJsonString(Schema
  * The error a failed `claude -p --output-format json` run reports on stdout. Stderr may only
  * hold wrapper notices, so callers prefer this when present.
  */
-export function claudeErrorResult(stdout: string): string | undefined {
+function claudeErrorResult(stdout: string): string | undefined {
   const output = Option.getOrUndefined(decodeJsonOption(stdout));
   const messages: ReadonlyArray<unknown> = Array.isArray(output) ? output : [output];
   return messages
@@ -91,6 +89,7 @@ export function claudeErrorResult(stdout: string): string | undefined {
     )
     .findLast((result) => result.length > 0);
 }
+
 const makeClaudeTextGeneration = Effect.gen(function* () {
   const commandSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fileSystem = yield* FileSystem.FileSystem;

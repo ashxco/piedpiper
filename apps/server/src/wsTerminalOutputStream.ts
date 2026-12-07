@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Stream from "effect/Stream";
 
-export const MAX_QUEUED_TERMINAL_OUTPUT_BYTES = 8 * 1024 * 1024;
+const MAX_QUEUED_TERMINAL_OUTPUT_BYTES = 8 * 1024 * 1024;
 export const MAX_TERMINAL_OUTPUT_BATCH_BYTES = 64 * 1024;
 // Charge an envelope so tiny events cannot bypass the byte budget.
 const EVENT_OVERHEAD_BYTES = 128;

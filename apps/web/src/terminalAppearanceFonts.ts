@@ -15,7 +15,7 @@ import { useSettings } from "./hooks/useSettings";
 export const DEFAULT_TERMINAL_FONT_STACK =
   '"SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
 
-export const CODE_FONT_SIZE_CSS_VARIABLE = "--font-size-code";
+const CODE_FONT_SIZE_CSS_VARIABLE = "--font-size-code";
 
 function clampFontSize(value: number, minimum: number, maximum: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;

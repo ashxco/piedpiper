@@ -18,39 +18,12 @@ import {
 
 export const MAX_CUSTOM_MODEL_LENGTH = 256;
 
-export type ProviderCustomModelConfig = {
-  provider: ProviderKind;
-  title: string;
-  description: string;
-  placeholder: string;
-  example: string;
-};
-
 export interface AppModelOption {
   slug: string;
   name: string;
   isCustom: boolean;
   isLegacy?: boolean;
 }
-
-const PROVIDER_CUSTOM_MODEL_CONFIG: Record<ProviderKind, ProviderCustomModelConfig> = {
-  codex: {
-    provider: "codex",
-    title: "Codex",
-    description: "",
-    placeholder: "",
-    example: "",
-  },
-  claudeAgent: {
-    provider: "claudeAgent",
-    title: "Claude",
-    description: "Save additional Claude model slugs for the picker and `/model` command.",
-    placeholder: "your-claude-model-slug",
-    example: "claude-sonnet-5-0",
-  },
-};
-
-export const MODEL_PROVIDER_SETTINGS = [PROVIDER_CUSTOM_MODEL_CONFIG.claudeAgent];
 
 export function normalizeCustomModelSlugs(
   models: Iterable<string | null | undefined>,

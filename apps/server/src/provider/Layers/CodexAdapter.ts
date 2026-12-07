@@ -447,8 +447,6 @@ const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
   };
 });
 
-export const CodexAdapterLive = Layer.effect(CodexAdapter, makeCodexAdapter());
-
 export function makeCodexAdapterLive(options?: CodexAdapterLiveOptions) {
   return Layer.effect(CodexAdapter, makeCodexAdapter(options));
 }

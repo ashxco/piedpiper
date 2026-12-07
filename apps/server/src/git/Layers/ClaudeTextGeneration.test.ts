@@ -8,11 +8,8 @@ import { describe, expect, it as vitestIt } from "vitest";
 import { ServerConfig } from "../../config.ts";
 import { TextGeneration } from "../Services/TextGeneration.ts";
 import { sanitizeThreadTitle } from "../Utils.ts";
-import {
-  ClaudeTextGenerationLive,
-  claudeManagedMcpConfigPath,
-  claudeMcpIsolationArgs,
-} from "./ClaudeTextGeneration.ts";
+import { ClaudeTextGenerationLive } from "./ClaudeTextGeneration.ts";
+import { claudeManagedMcpConfigPath } from "../../provider/claude/managedMcpConfig.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 
 const ClaudeTextGenerationTestLayer = ClaudeTextGenerationLive.pipe(
@@ -918,23 +915,6 @@ describe("sanitizeThreadTitle JSON unwrap", () => {
     expect(sanitizeThreadTitle(JSON.stringify({ title }))).toBe(
       `${title.slice(0, 47).trimEnd()}...`,
     );
-  });
-});
-
-describe("claudeMcpIsolationArgs", () => {
-  vitestIt("drops strict MCP mode, and only that, next to a managed-mcp.json", () => {
-    expect(claudeMcpIsolationArgs(false)).toEqual(["--strict-mcp-config"]);
-    expect(claudeMcpIsolationArgs(true)).toEqual([]);
-  });
-
-  vitestIt("checks the managed-mcp.json paths Claude Code reads", () => {
-    expect(claudeManagedMcpConfigPath("darwin")).toBe(
-      "/Library/Application Support/ClaudeCode/managed-mcp.json",
-    );
-    expect(claudeManagedMcpConfigPath("win32")).toBe(
-      "C:\\Program Files\\ClaudeCode\\managed-mcp.json",
-    );
-    expect(claudeManagedMcpConfigPath("linux")).toBe("/etc/claude-code/managed-mcp.json");
   });
 });
 

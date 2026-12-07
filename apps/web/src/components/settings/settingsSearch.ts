@@ -68,7 +68,7 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
     "auto resume",
   ]),
   row("text-generation-model", "Text generation model", "General", [
-    "commit message model",
+    "branch name model",
     "title model",
     "ai",
   ]),

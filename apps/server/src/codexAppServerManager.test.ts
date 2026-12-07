@@ -8,20 +8,20 @@ import readline from "node:readline";
 import { PassThrough } from "node:stream";
 import { ApprovalRequestId, ThreadId, TurnId } from "@piedpiper/contracts";
 
+import { CodexAppServerManager } from "./codexAppServerManager";
+import * as protocolHelpers from "./codex/protocolHelpers";
+import type { CodexSessionContext } from "./codex/sessionState";
 import {
-  buildCodexInitializeParams,
-  CodexAppServerManager,
+  appendCodexStderrTail,
   classifyCodexStderrLine,
   CODEX_THREAD_IN_USE_MESSAGE,
+  codexStderrExcerpt,
   isArchivedThreadError,
   isRecoverableThreadResumeError,
   normalizeCodexModelSlug,
-  readCodexAccountSnapshot,
-  resolveCodexModelForAccount,
-} from "./codexAppServerManager";
-import * as protocolHelpers from "./codex/protocolHelpers";
-import type { CodexSessionContext } from "./codex/sessionState";
-import { appendCodexStderrTail, codexStderrExcerpt } from "./codex/parsing";
+} from "./codex/parsing";
+import { readCodexAccountSnapshot, resolveCodexModelForAccount } from "./provider/codexAccount";
+import { buildCodexInitializeParams } from "./provider/codexAppServer";
 
 const noop = (): void => undefined;
 

@@ -277,7 +277,7 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
   };
 }
 
-export function composerImageDedupKey(image: ComposerImageAttachment): string {
+function composerImageDedupKey(image: ComposerImageAttachment): string {
   // Keep this independent from File.lastModified so dedupe is stable for hydrated
   // images reconstructed from localStorage (which get a fresh lastModified value).
   // The bytes' fingerprint tells apart distinct images that share a name, type and size.

@@ -317,7 +317,7 @@ export function GeneralSettingsPanel() {
     textGenProvider,
     textGenModel,
   );
-  const isGitWritingModelDirty = !Equal.equals(
+  const isTextGenerationModelDirty = !Equal.equals(
     settings.textGenerationModelSelection ?? null,
     DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
   );
@@ -789,9 +789,9 @@ export function GeneralSettingsPanel() {
         <SettingsRow
           id="setting-text-generation-model"
           title="Text generation model"
-          description="Configure the model used for generated commit messages, PR titles, and similar Git text."
+          description="Configure the model used to generate thread titles and worktree branch names."
           resetAction={
-            isGitWritingModelDirty ? (
+            isTextGenerationModelDirty ? (
               <SettingResetButton
                 label="text generation model"
                 onClick={() =>

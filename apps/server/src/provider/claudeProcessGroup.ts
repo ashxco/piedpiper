@@ -64,7 +64,7 @@ export interface ClaudeProcessRow {
 const CLAUDE_DESCENDANT_POLL_MS = 1_000;
 const CLAUDE_PS_TIMEOUT_MS = 5_000;
 /** Names one CLI in the environment of every process it starts, so a detached job is found by it. */
-export const CLAUDE_CLI_MARKER_ENV = "PIEDPIPER_CLAUDE_CLI";
+const CLAUDE_CLI_MARKER_ENV = "PIEDPIPER_CLAUDE_CLI";
 /** `lstart` has whole seconds, and the spawn time is read just after the CLI's own start. */
 const CLAUDE_START_TIME_SLACK_MS = 1_000;
 

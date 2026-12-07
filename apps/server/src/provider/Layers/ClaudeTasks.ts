@@ -124,7 +124,7 @@ export function claudeTaskStoreDirectory(input: {
 }
 
 /** One `<n>.json` file of Claude's task store, or undefined for internal or malformed tasks. */
-export function parseClaudeTaskStoreFile(
+function parseClaudeTaskStoreFile(
   contents: string,
 ): (ClaudeTaskEntry & { readonly id: string }) | undefined {
   let parsed: unknown;

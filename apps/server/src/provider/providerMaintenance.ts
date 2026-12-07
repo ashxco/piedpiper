@@ -277,7 +277,7 @@ export const fetchCodexNativeLatestVersion = (
   }).pipe(Effect.orElseSucceed(() => null));
 
 /** Looks a key up on Codex's native channel when it names that channel, else on npm. */
-export const fetchLatestVersion = (key: string): Effect.Effect<string | null> =>
+const fetchLatestVersion = (key: string): Effect.Effect<string | null> =>
   key === CODEX_NATIVE_CHANNEL_URL ? fetchCodexNativeLatestVersion() : fetchNpmLatestVersion(key);
 
 /** Resolves a package name, or a release channel URL, to its latest version. */

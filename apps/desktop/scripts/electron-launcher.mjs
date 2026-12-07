@@ -196,7 +196,7 @@ export function resolveLinuxSandboxArgs(electronBinaryPath, platform = process.p
   return ["--no-sandbox"];
 }
 
-export function resolveElectronPath({ development = false } = {}) {
+function resolveElectronPath({ development = false } = {}) {
   const require = createRequire(import.meta.url);
   const electronBinaryPath = require("electron");
 

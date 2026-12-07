@@ -19,17 +19,6 @@ export function isWorktreeChangeBlocked(input: {
   return input.isRunning && input.currentWorktreePath !== input.nextWorktreePath;
 }
 
-export function resolveEffectiveEnvMode(input: {
-  activeWorktreePath: string | null;
-  hasServerThread: boolean;
-  draftThreadEnvMode: EnvMode | undefined;
-}): EnvMode {
-  const { activeWorktreePath, hasServerThread, draftThreadEnvMode } = input;
-  return activeWorktreePath || (!hasServerThread && draftThreadEnvMode === "worktree")
-    ? "worktree"
-    : "local";
-}
-
 export function resolveDraftEnvModeAfterBranchChange(input: {
   nextWorktreePath: string | null;
   currentWorktreePath: string | null;

@@ -33,7 +33,7 @@ interface RequestOptions {
 }
 
 /** A request the server never answered within its timeout, though the socket stayed up. */
-export class WsRequestTimeoutError extends Data.TaggedError("WsRequestTimeoutError")<{
+class WsRequestTimeoutError extends Data.TaggedError("WsRequestTimeoutError")<{
   readonly message: string;
 }> {}
 

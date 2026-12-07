@@ -24,14 +24,14 @@ interface CodexUserInputAnswer {
 }
 
 const ANSI_ESCAPE_CHAR = String.fromCharCode(27);
-export const ANSI_ESCAPE_REGEX = new RegExp(`${ANSI_ESCAPE_CHAR}\\[[0-9;]*m`, "g");
-export const CODEX_STDERR_LOG_REGEX =
+const ANSI_ESCAPE_REGEX = new RegExp(`${ANSI_ESCAPE_CHAR}\\[[0-9;]*m`, "g");
+const CODEX_STDERR_LOG_REGEX =
   /^\d{4}-\d{2}-\d{2}T\S+\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+\S+:\s+(.*)$/;
-export const BENIGN_ERROR_LOG_SNIPPETS = [
+const BENIGN_ERROR_LOG_SNIPPETS = [
   "state db missing rollout path for thread",
   "state db record_discrepancy: find_thread_path_by_id_str_in_subdir, falling_back",
 ];
-export const RECOVERABLE_THREAD_RESUME_ERROR_SNIPPETS = [
+const RECOVERABLE_THREAD_RESUME_ERROR_SNIPPETS = [
   "not found",
   "missing thread",
   "no such thread",
@@ -157,7 +157,7 @@ export function buildCodexCollaborationMode(input: {
   };
 }
 
-export function toCodexUserInputAnswer(value: unknown): CodexUserInputAnswer {
+function toCodexUserInputAnswer(value: unknown): CodexUserInputAnswer {
   if (typeof value === "string") {
     return { answers: [value] };
   }

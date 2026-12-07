@@ -31,7 +31,7 @@ export interface TerminalSubprocessState {
   readonly processIds: ReadonlyArray<number>;
 }
 
-export const MAX_SUBPROCESS_POLL_INTERVAL_MS = 60_000;
+const MAX_SUBPROCESS_POLL_INTERVAL_MS = 60_000;
 
 /** Parses `ps -eo pid=,ppid=,comm=` output; `comm` can contain spaces. */
 export function parsePosixProcessTable(stdout: string): Array<TerminalProcessTableEntry> {

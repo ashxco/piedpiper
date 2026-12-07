@@ -74,26 +74,6 @@ export function deriveLatestContextWindowSnapshot(
   return null;
 }
 
-/**
- * Derive the latest task-progress status description from thread activities.
- * Returns the most recent `task.progress` detail (e.g., "Searching the web",
- * "Reading file X") or null if none exists.
- */
-export function deriveLatestTaskStatus(
-  activities: ReadonlyArray<OrchestrationThreadActivity>,
-): { detail: string | null; lastToolName: string | null } | null {
-  for (let index = activities.length - 1; index >= 0; index -= 1) {
-    const activity = activities[index];
-    if (!activity || activity.kind !== "task.progress") continue;
-    const payload = asRecord(activity.payload);
-    if (!payload) continue;
-    const detail = typeof payload.detail === "string" ? payload.detail : null;
-    const lastToolName = typeof payload.lastToolName === "string" ? payload.lastToolName : null;
-    if (detail || lastToolName) return { detail, lastToolName };
-  }
-  return null;
-}
-
 const fractionFormats = new Map<string, Intl.NumberFormat>();
 
 /** One decimal at most, with the locale's own decimal separator ("1.5" or "1,5"). */

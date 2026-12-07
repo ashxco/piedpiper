@@ -1,13 +1,13 @@
 /**
- * ProviderSessionReaper - Service interface for provider session cleanup.
+ * ProviderSessionReaper - Shape of the provider session reaper.
  *
  * Owns the background loop that stops provider sessions (and their child
  * processes) once a thread has been idle for too long, and stops a thread's
- * session when the thread is archived or deleted.
+ * session when the thread is archived or deleted. `makeProviderSessionReaper`
+ * builds it directly; it is not provided as a service.
  *
  * @module ProviderSessionReaper
  */
-import { ServiceMap } from "effect";
 import type { Effect, Scope } from "effect";
 
 /**
@@ -28,11 +28,3 @@ export interface ProviderSessionReaperShape {
    */
   readonly sweep: Effect.Effect<number>;
 }
-
-/**
- * ProviderSessionReaper - Service tag for the provider session reaper.
- */
-export class ProviderSessionReaper extends ServiceMap.Service<
-  ProviderSessionReaper,
-  ProviderSessionReaperShape
->()("piedpiper/provider/Services/ProviderSessionReaper") {}

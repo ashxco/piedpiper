@@ -1,4 +1,4 @@
-import { type ProjectId, type ThreadId } from "@piedpiper/contracts";
+import { type ThreadId } from "@piedpiper/contracts";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { type AppState, useStore } from "./store";
@@ -60,10 +60,6 @@ export function useAllThreadIds(): readonly ThreadId[] {
  * Subscribe to the list of project ids with shallow equality. See
  * {@link useAllThreadIds} for the rationale.
  */
-export function useAllProjectIds(): readonly ProjectId[] {
-  return useStore(useShallow((state) => state.projects.map((project) => project.id)));
-}
-
 /** Subscribe to the project list for user-facing pickers, counts and empty states. */
 export function useUserProjects(): readonly Project[] {
   return useStore((state) => state.projects);

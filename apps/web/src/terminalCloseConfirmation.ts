@@ -10,7 +10,7 @@ export function isTerminalCloseConfirmPending(): boolean {
   return pendingConfirmations > 0;
 }
 
-export function isTerminalRunningProcess(threadId: ThreadId, terminalId: string): boolean {
+function isTerminalRunningProcess(threadId: ThreadId, terminalId: string): boolean {
   return selectThreadTerminalState(
     useTerminalStateStore.getState().terminalStateByThreadId,
     threadId,

@@ -163,7 +163,7 @@ When a reactor needs to consume a `PubSub` event stream, **subscribe synchronous
 
 ### Frontend store subscriptions
 
-- Subscribe to the **narrowest possible slice** of state. Use the id-list selectors in `storeSelectors.ts` (`useAllThreadIds`, `useAllProjectIds`) instead of subscribing to the full `state.threads` / `state.projects` arrays.
+- Subscribe to the **narrowest possible slice** of state. Use the id-list selectors in `storeSelectors.ts` (such as `useAllThreadIds`) instead of subscribing to the full `state.threads` array.
 - Use shallow equality (`useShallow`) when selecting object slices.
 - Memoize list children when the list can grow large.
 

@@ -1,4 +1,4 @@
-export const PASTED_TEXT_ATTACHMENT_BYTES = 32 * 1024;
+const PASTED_TEXT_ATTACHMENT_BYTES = 32 * 1024;
 
 export function shouldAttachPastedText(text: string, bypass: boolean): boolean {
   return (

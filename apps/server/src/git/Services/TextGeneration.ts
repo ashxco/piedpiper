@@ -49,11 +49,6 @@ export interface ThreadTitleGenerationResult {
   title: string;
 }
 
-export interface TextGenerationService {
-  generateBranchName(input: BranchNameGenerationInput): Promise<BranchNameGenerationResult>;
-  generateThreadTitle(input: ThreadTitleGenerationInput): Promise<ThreadTitleGenerationResult>;
-}
-
 /**
  * TextGenerationShape - Service API for branch name and thread title generation.
  */

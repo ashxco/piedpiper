@@ -34,12 +34,12 @@ import {
 } from "./ClaudeAdapterHelpers.ts";
 import { ClaudeAdapter, type ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
 import {
-  buildClaudeChildEnv,
   CLAUDE_RESTART_WITH_LIVE_TASKS_DETAIL,
   isClaudeResultForOtherTurn,
   makeClaudeAdapterLive,
   type ClaudeAdapterLiveOptions,
 } from "./ClaudeAdapter.ts";
+import { buildClaudeChildEnv } from "./ClaudeExecutable.ts";
 import { makePendingClaudeProvider } from "./ClaudeProvider.ts";
 
 const noop = (): void => undefined;

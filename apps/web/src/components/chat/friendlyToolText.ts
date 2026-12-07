@@ -75,7 +75,7 @@ export function toolBriefFilePath(
  * Build a human-friendly action label for a work-log entry. Uses
  * `toolName` + `toolBriefInput` to render verbs like "Reading <path>",
  * "Searching for <pattern>", etc. Returns `null` when there isn't enough
- * data and the caller should fall back to the legacy heading rendering.
+ * data and the caller should fall back to the plain heading rendering.
  */
 export function buildFriendlyToolText(input: {
   workEntry: WorkLogEntry;

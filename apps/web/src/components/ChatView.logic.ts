@@ -978,7 +978,7 @@ export function buildComposerFileAttachment(id: string, file: File): ComposerIma
 }
 
 /** Drafts share one attachment shape; non-images have no preview. */
-export function isComposerPdfAttachment(image: Pick<ComposerImageAttachment, "mimeType">): boolean {
+function isComposerPdfAttachment(image: Pick<ComposerImageAttachment, "mimeType">): boolean {
   return image.mimeType === COMPOSER_PDF_MIME_TYPE;
 }
 

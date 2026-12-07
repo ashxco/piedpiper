@@ -131,7 +131,7 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
 ]);
 export type OrchestrationEffectRequestV2 = typeof OrchestrationEffectRequestV2.Type;
 
-export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
+const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
   "provider-runtime.continue",
   "provider-session.detach",
   "provider-thread.rollback",
@@ -144,7 +144,7 @@ export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
   "delegated-tasks.stop",
 ] as const satisfies ReadonlyArray<OrchestrationEffectRequestV2["type"]>;
 
-export const PROCESS_BOUND_EFFECT_TYPES = [
+const PROCESS_BOUND_EFFECT_TYPES = [
   "provider-command.execute",
   "checkpoint.revert",
   "provider-turn.start",
@@ -164,7 +164,7 @@ export const OrchestrationEffectStatusV2 = Schema.Literals([
 export type OrchestrationEffectStatusV2 = typeof OrchestrationEffectStatusV2.Type;
 
 /** Receipts deduplicate retries, and restart re-enqueues need far less than a week. Retain failed rows to keep deleted-thread worktrees. */
-export const SETTLED_EFFECT_RETENTION = Duration.days(7);
+const SETTLED_EFFECT_RETENTION = Duration.days(7);
 const PRUNE_BATCH_SIZE = 500;
 
 export interface OrchestrationEffectV2 {
@@ -190,14 +190,11 @@ export interface PendingOrchestrationEffectV2 {
   readonly availableAt?: DateTime.Utc;
 }
 
-export class EffectOutboxError extends Schema.TaggedErrorClass<EffectOutboxError>()(
-  "EffectOutboxError",
-  {
-    operation: Schema.String,
-    effectId: Schema.optional(Schema.String),
-    cause: Schema.optional(Schema.Defect),
-  },
-) {
+class EffectOutboxError extends Schema.TaggedErrorClass<EffectOutboxError>()("EffectOutboxError", {
+  operation: Schema.String,
+  effectId: Schema.optional(Schema.String),
+  cause: Schema.optional(Schema.Defect),
+}) {
   override get message(): string {
     return `Orchestration effect outbox ${this.operation} failed${this.effectId === undefined ? "" : ` for ${this.effectId}`}.`;
   }

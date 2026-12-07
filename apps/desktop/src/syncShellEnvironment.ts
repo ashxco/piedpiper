@@ -33,10 +33,10 @@ const FILL_IF_UNSET_ENV_NAMES = [
 ] as const;
 const LOGIN_SHELL_PROBE_TIMEOUT_MS = 5000;
 /** A Mac asleep at launch fails the first probe on wake, and nothing else would probe again. */
-export const SHELL_ENVIRONMENT_RETRY_DELAY_MS = 30_000;
-export const SHELL_ENVIRONMENT_RETRIES = 10;
+const SHELL_ENVIRONMENT_RETRY_DELAY_MS = 30_000;
+const SHELL_ENVIRONMENT_RETRIES = 10;
 /** Retries block nothing, so they outlast slow rc files such as pyenv's 60 s rehash-lock wait. */
-export const SHELL_ENVIRONMENT_RETRY_PROBE_TIMEOUT_MS = 120_000;
+const SHELL_ENVIRONMENT_RETRY_PROBE_TIMEOUT_MS = 120_000;
 const SHELL_ENVIRONMENT_CACHE_VERSION = 1;
 
 export const LOGIN_SHELL_ENV_NAMES = [

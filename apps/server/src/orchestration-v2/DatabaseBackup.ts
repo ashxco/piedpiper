@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Schema } from "effect";
 import * as SqlClient from "effect/unstable/sql/SqlClient";
 
-export class V2DatabaseBackupError extends Schema.TaggedErrorClass<V2DatabaseBackupError>()(
+class V2DatabaseBackupError extends Schema.TaggedErrorClass<V2DatabaseBackupError>()(
   "V2DatabaseBackupError",
   { databasePath: Schema.String, cause: Schema.Defect },
 ) {

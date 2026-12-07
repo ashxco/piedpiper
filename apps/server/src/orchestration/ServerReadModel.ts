@@ -4,7 +4,7 @@
  * The contracts `OrchestrationReadModel` uses arrays (the wire format for the
  * web client). This module provides a `ServerReadModel` that replaces the
  * `threads` and `projects` arrays with `Map<id, entity>` for fast server-side
- * access, plus helpers to convert between the two representations.
+ * access, plus a helper to build it from the contracts form.
  */
 import type {
   OrchestrationProject,
@@ -46,14 +46,4 @@ export function fromContractReadModel(model: OrchestrationReadModel): ServerRead
     threads,
     updatedAt: model.updatedAt,
   };
-}
-
-/** Convert the server Map-based read model back to the contracts array form. */
-export function toContractReadModel(model: ServerReadModel): OrchestrationReadModel {
-  return {
-    snapshotSequence: model.snapshotSequence,
-    projects: Array.from(model.projects.values()),
-    threads: Array.from(model.threads.values()),
-    updatedAt: model.updatedAt,
-  } as OrchestrationReadModel;
 }

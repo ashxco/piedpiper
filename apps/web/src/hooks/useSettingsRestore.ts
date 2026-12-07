@@ -13,7 +13,7 @@ export function useSettingsRestore(onRestored?: () => void) {
   const settings = useSettings();
   const { resetSettings } = useUpdateSettings();
 
-  const isGitWritingModelDirty = !Equal.equals(
+  const isTextGenerationModelDirty = !Equal.equals(
     settings.textGenerationModelSelection ?? null,
     DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
   );
@@ -29,10 +29,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     () => [
       ...(theme !== "system" ? ["Theme"] : []),
       ...getChangedTopLevelSettingLabels(settings),
-      ...(isGitWritingModelDirty ? ["Git writing model"] : []),
+      ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
       ...(areProviderSettingsDirty ? ["Providers"] : []),
     ],
-    [areProviderSettingsDirty, isGitWritingModelDirty, settings, theme],
+    [areProviderSettingsDirty, isTextGenerationModelDirty, settings, theme],
   );
 
   const restoreDefaults = useCallback(async () => {

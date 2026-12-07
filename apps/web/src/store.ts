@@ -834,7 +834,7 @@ export function setError(state: AppState, threadId: ThreadId, error: string | nu
   });
 }
 
-export function setThreadBranch(
+function setThreadBranch(
   state: AppState,
   threadId: ThreadId,
   branch: string | null,

@@ -4,7 +4,7 @@ import { memo } from "react";
 import { cn } from "../../lib/utils";
 
 /** Hours as a 24-hour clock, e.g. 9.5 → "09:30". */
-export function formatHour(hour: number): string {
+function formatHour(hour: number): string {
   const h = ((hour % 24) + 24) % 24;
   const whole = Math.floor(h);
   const minutes = Math.round((h - whole) * 60) % 60;

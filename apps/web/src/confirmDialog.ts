@@ -68,10 +68,6 @@ export function registerConfirmDialogHost(): () => void {
   };
 }
 
-export function hasConfirmDialogHost(): boolean {
-  return registeredHostCount > 0;
-}
-
 /** Shows a themed confirmation, or returns undefined when no host is mounted so callers can fall back. */
 export function requestConfirmDialog(
   message: string,

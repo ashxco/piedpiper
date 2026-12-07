@@ -41,8 +41,7 @@ interface UseComposerSessionResult {
 }
 
 /**
- * Bundles the composer-specific derived state previously inlined as six
- * adjacent useMemos in ChatView.tsx (the `composerProviderState` /
+ * Bundles the composer-specific derived state for ChatView.tsx (the `composerProviderState` /
  * `selectedModelSelection` / `workLogEntries` / `latestTurnHasToolActivity`
  * / `pendingApprovals` / `pendingUserInputs` cluster).
  *

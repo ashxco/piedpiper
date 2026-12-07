@@ -6,7 +6,7 @@ import {
   RESTORABLE_SETTING_LABELS,
 } from "./settingsRestoreLabels";
 
-// Keys summarised elsewhere ("Git writing model", "Providers") or without a settings control.
+// Keys summarised elsewhere ("Text generation model", "Providers") or without a settings control.
 const KEYS_NOT_LISTED_BY_NAME = new Set<keyof UnifiedSettings>([
   "textGenerationModelSelection",
   "providers",

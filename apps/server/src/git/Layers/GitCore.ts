@@ -99,7 +99,7 @@ const GIT_FORCE_KILL_AFTER = "1 second";
 const WORKTREE_ADD_TIMEOUT_MS = 30 * 60_000;
 const WORKTREE_INDEX_REFRESH_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000;
-// Status-family output scales with the change set; a huge one must not fail a status read or commit.
+// Status-family output scales with the change set; a huge one must not fail a status read.
 const STATUS_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const OUTPUT_TRUNCATED_MARKER = "\n\n[truncated]";
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -117,7 +117,7 @@ const STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY = 2_048;
 const STATUS_STATIC_INFO_TTL = Duration.minutes(5);
 const STATUS_STATIC_INFO_CACHE_CAPACITY = 2_048;
 const STATUS_ARGS = ["status", "--porcelain=2", "--branch", "-z"] as const;
-// `status.showUntrackedFiles=no` hides files that commit's `add -A` still includes; `all` stays.
+// `status.showUntrackedFiles=no` would hide new files from the changed-file list; `all` stays.
 const STATUS_ARGS_SHOWING_UNTRACKED = [...STATUS_ARGS, "--untracked-files=normal"] as const;
 const UNTRACKED_FILES_SHOWN_CONFIG_VALUES = new Set(["normal", "all", "true", "yes", "on", "1"]);
 function untrackedFilesHiddenByConfig(value: string | null): boolean {
@@ -998,7 +998,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       allowNonZeroExit: true,
     }).pipe(Effect.map((result) => result.code === 0));
 
-  // Push and PR creation work with any remote, not only one named origin.
+  // Any remote counts, not only one named origin.
   const anyRemoteExists = (cwd: string): Effect.Effect<boolean, GitCommandError> =>
     executeGit("GitCore.anyRemoteExists", cwd, ["remote"], { allowNonZeroExit: true }).pipe(
       Effect.map((result) => result.code === 0 && parseRemoteNames(result.stdout).length > 0),
