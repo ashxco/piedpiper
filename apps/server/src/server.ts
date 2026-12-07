@@ -31,6 +31,7 @@ import { makeClaudeAdapterLive } from "./provider/Layers/ClaudeAdapter";
 import { ProviderAdapterRegistryLive } from "./provider/Layers/ProviderAdapterRegistry";
 import { makeProviderServiceLive } from "./provider/Layers/ProviderService";
 import { OrchestrationEngineLive } from "./orchestration/Layers/OrchestrationEngine";
+import { layerPruneWorker as EffectOutboxPruneWorker } from "./orchestration-v2/EffectOutbox";
 import { OrchestrationProjectionPipelineLive } from "./orchestration/Layers/ProjectionPipeline";
 import { OrchestrationEventStoreLive } from "./persistence/Layers/OrchestrationEventStore";
 import { OrchestrationCommandReceiptRepositoryLive } from "./persistence/Layers/OrchestrationCommandReceipts";
@@ -145,7 +146,12 @@ const OrchestrationInfrastructureLayerLive = Layer.mergeAll(
 
 const OrchestrationLayerLive = Layer.mergeAll(
   OrchestrationInfrastructureLayerLive,
-  OrchestrationEngineLive.pipe(Layer.provide(OrchestrationInfrastructureLayerLive)),
+  // The engine also provides the effect outbox; the worker prunes its settled effects hourly.
+  EffectOutboxPruneWorker.pipe(
+    Layer.provideMerge(
+      OrchestrationEngineLive.pipe(Layer.provide(OrchestrationInfrastructureLayerLive)),
+    ),
+  ),
 );
 
 const CheckpointingLayerLive = Layer.empty.pipe(Layer.provideMerge(CheckpointStoreLive));

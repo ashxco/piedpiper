@@ -108,4 +108,35 @@ it.layer(testLayer)("V2 durable effects", (it) => {
       ]);
     }),
   );
+  it.effect("prunes settled effects older than the retention window only", () =>
+    Effect.gen(function* () {
+      const outbox = yield* EffectOutboxV2;
+      const sql = yield* SqlClient.SqlClient;
+      yield* outbox.enqueue([
+        start("prune-old", "prune-old-thread"),
+        start("prune-recent", "prune-recent-thread"),
+        start("prune-running", "prune-running-thread"),
+      ]);
+      // Settle two of the three; the third stays claimed and running.
+      for (const workerId of ["prune-worker-a", "prune-worker-b", "prune-worker-c"]) {
+        const claimed = yield* outbox.claimNext({ workerId });
+        assert.ok(Option.isSome(claimed));
+        if (claimed.value.id === "prune-running") continue;
+        yield* outbox.succeed({ effectId: claimed.value.id, workerId });
+      }
+      const eightDaysAgo = DateTime.formatIso(
+        DateTime.subtractDuration(yield* DateTime.now, "8 days"),
+      );
+      yield* sql`
+        UPDATE orchestration_v2_effect_outbox
+        SET completed_at = ${eightDaysAgo}, status = 'succeeded'
+        WHERE effect_id = 'prune-old'
+      `;
+
+      assert.equal(yield* outbox.pruneSettled, 1);
+      assert.ok(Option.isNone(yield* outbox.get("prune-old")));
+      assert.ok(Option.isSome(yield* outbox.get("prune-recent")));
+      assert.ok(Option.isSome(yield* outbox.get("prune-running")));
+    }),
+  );
 });
