@@ -79,7 +79,9 @@ describe("isPathLikeLinkLabel", () => {
 
 describe("fileChipMarkdown", () => {
   it("escapes brackets and wraps destinations with spaces", () => {
-    expect(fileChipMarkdown("a [b]", "/repo/My File.ts")).toBe("[a \\[b\\]](</repo/My File.ts>)");
+    expect(fileChipMarkdown("a [b]", "/repo/My File.ts")).toBe(
+      "[a &#91;b&#93;](</repo/My File.ts>)",
+    );
   });
 });
 

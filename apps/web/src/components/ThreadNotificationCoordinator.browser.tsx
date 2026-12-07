@@ -230,6 +230,43 @@ describe("ThreadNotificationCoordinator with a snoozed thread", () => {
     }
   });
 
+  it("gives each Windows notification its own tag so a later one can still be clicked", async () => {
+    localStorage.setItem(
+      CLIENT_SETTINGS_KEY,
+      JSON.stringify({ notificationMode: "notifications" }),
+    );
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    const shown: { tag: string | undefined; closed: boolean; target: EventTarget }[] = [];
+    class FakeNotification extends EventTarget {
+      static readonly permission = "granted";
+      readonly record: (typeof shown)[number];
+      constructor(_title: string, options: NotificationOptions) {
+        super();
+        this.record = { tag: options.tag, closed: false, target: this };
+        shown.push(this.record);
+      }
+      close() {
+        this.record.closed = true;
+      }
+    }
+    vi.stubGlobal("Notification", FakeNotification);
+    const screen = await mountCoordinator();
+    try {
+      setThread(AWAKE, { latestTurn: settledTurn("completed") });
+      setThread(AWAKE, { latestTurn: settledTurn("error") });
+      expect(shown).toHaveLength(2);
+      expect(shown[0]!.tag).not.toBe(shown[1]!.tag);
+      expect(shown[0]!.closed).toBe(true);
+
+      shown[1]!.target.dispatchEvent(new Event("click"));
+      await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe(`/${AWAKE}`));
+    } finally {
+      await screen.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("announces a completion once the snooze has passed", async () => {
     useUiStateStore.setState({
       snoozedThreadsById: {

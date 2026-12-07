@@ -11,6 +11,7 @@ import * as Path from "node:path";
 
 import {
   type CanUseTool,
+  type HookCallback,
   query,
   type Options as ClaudeQueryOptions,
   type PermissionMode,
@@ -453,6 +454,11 @@ interface ClaudeSessionContext {
   unansweredRequestFiber: Fiber.Fiber<void, never> | undefined;
   /** Claude's pending ScheduleWakeup; kept out of liveTaskIds so it never refuses a restart. */
   readonly scheduledWakeup: ClaudeScheduledWakeupState;
+  /**
+   * Whether Claude's last Stop hook reported CronCreate or /loop jobs. They live only in this
+   * process, so they keep it from being reaped; each Stop reports the full list.
+   */
+  hasSessionCrons: boolean;
   /** The `/goal` Claude last reported for this conversation. */
   goal: ProviderGoal | null;
   /** Index of the turn that set `goal`, so a rollback can tell whether the goal survives it. */
@@ -3487,6 +3493,8 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     yield* stopAllTaskOutputTails(context);
     yield* flushPendingTaskEnds(context);
     yield* cancelScheduledWakeup(context);
+    // Session crons live in the process, so they die with it.
+    context.hasSessionCrons = false;
 
     for (const taskId of Array.from(context.liveTaskIds)) {
       context.liveTaskIds.delete(taskId);
@@ -3707,6 +3715,28 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         runPromise(approvals.onUserDialog(...args));
       const onElicitation: NonNullable<ClaudeQueryOptions["onElicitation"]> = (...args) =>
         runPromise(approvals.onElicitation(...args));
+      // CronCreate and /loop jobs live only in the Claude process, which reports them only
+      // through the Stop hook's session_crons: the full list at each Stop, [] when none.
+      const trackSessionCrons = Effect.fn("trackSessionCrons")(function* (
+        hookInput: Parameters<HookCallback>[0],
+      ) {
+        if (hookInput.hook_event_name !== "Stop" || hookInput.session_crons === undefined) return;
+        const context = yield* Ref.get(contextRef);
+        if (context === undefined || context.stopped) return;
+        context.hasSessionCrons = hookInput.session_crons.length > 0;
+      });
+      const onStop: HookCallback = (hookInput) =>
+        runPromise(
+          trackSessionCrons(hookInput).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Claude Stop hook failed to track session crons", {
+                threadId: input.threadId,
+                cause: Cause.pretty(cause),
+              }),
+            ),
+            Effect.as({}),
+          ),
+        ).catch(() => ({}));
 
       let unresolvedClaudeShim: string | undefined;
       const claudeBinaryPath = resolveClaudeSdkExecutablePath(claudeSettings.binaryPath, {
@@ -3874,6 +3904,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         canUseTool,
         onUserDialog,
         onElicitation,
+        hooks: { Stop: [{ hooks: [onStop] }] },
         supportedDialogKinds: [CLAUDE_RESUME_DIALOG_KIND],
         ...(spawnClaudeCodeProcess ? { spawnClaudeCodeProcess } : {}),
         env: claudeQueryEnvironment(childEnv, Boolean(existingResumeSessionId)),
@@ -3980,6 +4011,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         retryBudgetFiber: undefined,
         unansweredRequestFiber: undefined,
         scheduledWakeup: makeClaudeScheduledWakeupState(),
+        hasSessionCrons: false,
         goal: resumeState?.goal ?? null,
         goalSetAtTurn: resumeState?.goalSetAtTurn,
         cliExit,
@@ -4535,8 +4567,11 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       const context = sessions.get(threadId);
       if (context === undefined || context.stopped) return 0;
       // A wakeup can be up to an hour out, past the idle timeout, and dies with the process.
+      // CronCreate and /loop jobs likewise live only in the Claude process.
       return (
-        liveBackgroundWork(context) + (context.scheduledWakeup.scheduledFor === undefined ? 0 : 1)
+        liveBackgroundWork(context) +
+        (context.scheduledWakeup.scheduledFor === undefined ? 0 : 1) +
+        (context.hasSessionCrons ? 1 : 0)
       );
     });
 

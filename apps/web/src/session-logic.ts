@@ -1362,7 +1362,8 @@ function powerShellScriptIndex(shell: string, args: ReadonlyArray<string>): numb
     // A positional argument is a script file, not an inline script.
     if (!/^-[A-Za-z]+$/.test(arg)) return null;
     const parameter = powerShellParameter(arg);
-    if (parameter === "command") return index + 1;
+    // `-Command -` reads the script from stdin, so there's no inline command to show.
+    if (parameter === "command") return args[index + 1] === "-" ? null : index + 1;
     if (parameter === "file" || parameter === "encodedcommand") return null;
     // pwsh prints its version and exits at -Version; Windows PowerShell reads a value and runs.
     if (parameter === "version" && shell.startsWith("pwsh")) return null;

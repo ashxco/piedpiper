@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useSettings } from "../hooks/useSettings";
+import { isWindowsPlatform } from "../lib/utils";
 import { useStore } from "../store";
 import {
   THREAD_NOTIFICATION_TITLES,
@@ -42,6 +43,7 @@ function ThreadNotificationWatcher() {
       typeof params.threadId === "string" ? ThreadId.makeUnsafe(params.threadId) : null,
   });
   const pendingNotifications = useRef(new Map<ThreadId, Notification | null>());
+  const notificationSequence = useRef(0);
   // Toast ids by thread, so opening a thread can close the toasts it raised.
   const openToasts = useRef(new Map<ThreadId, ToastId[]>());
 
@@ -103,7 +105,11 @@ function ThreadNotificationWatcher() {
       try {
         notification = new Notification(title, {
           body: event.threadTitle,
-          tag: event.threadId,
+          // Windows closes a toast that reuses a tag as soon as it shows, so its click never
+          // fires. Each one gets its own tag there; the old one is closed above instead.
+          tag: isWindowsPlatform(navigator.platform)
+            ? `${event.threadId}-${++notificationSequence.current}`
+            : event.threadId,
           // Silent only when our own chime actually played.
           silent: played,
           requireInteraction: threadNotificationRequiresInteraction(event.kind, navigator.platform),

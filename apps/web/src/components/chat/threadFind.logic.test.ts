@@ -137,6 +137,13 @@ describe("foldThreadFindText", () => {
     expect(foldThreadFindText("Don’t ‘Stop’")).toBe("don't 'stop'");
   });
 
+  it("matches curly and straight double quotes either way", () => {
+    const find = (text: string, query: string) =>
+      findThreadFindOccurrences(foldThreadFindText(text), normalizeThreadFindQuery(query));
+    expect(find('Add "use client" at the top', "“use client”")).toEqual([4]);
+    expect(find("Add “use client” at the top", '"use client"')).toEqual([4]);
+  });
+
   it("keeps every offset, so DOM ranges can reuse them", () => {
     const text = "İstanbul \u{1F600} STRASSE";
     expect(foldThreadFindText(text)).toHaveLength(text.length);

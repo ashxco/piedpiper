@@ -3,9 +3,9 @@
   "repository": "https://github.com/pingdotgg/t3code",
   "branch": "main",
   "reviewedThrough": {
-    "sha": "2e15cf77ad438c9f2e5d61e1185bbf51860108f5",
-    "committedAt": "2026-12-07T02:27:20Z",
-    "reviewedAt": "2026-12-07T02:55:04Z"
+    "sha": "5860bfcc94085d5f1496f85ad251960f8606aa6e",
+    "committedAt": "2026-12-07T21:17:37Z",
+    "reviewedAt": "2026-12-07T22:05:55Z"
   },
   "outOfScope": [
     {
@@ -46476,6 +46476,1197 @@
         }
       ],
       "completedAt": "2026-12-07T02:55:04Z"
+    },
+    {
+      "fromExclusive": "2e15cf77ad438c9f2e5d61e1185bbf51860108f5",
+      "toInclusive": "5860bfcc94085d5f1496f85ad251960f8606aa6e",
+      "toCommittedAt": "2026-12-07T21:17:37Z",
+      "startedAt": "2026-12-07T21:30:00Z",
+      "status": "completed",
+      "comparison": {
+        "status": "ahead",
+        "commitCount": 190,
+        "uniqueCommitCount": 190,
+        "allPagesFetched": true
+      },
+      "note": "190 commits triaged on 2026-12-07: 53 touch only upstream-only code; 137 compared by hand. 9 adopted and handwritten to fit the fork, 1 deferred, 3 already present, 177 not applicable.",
+      "commits": [
+        {
+          "sha": "c51bab12b8ee18734b1632d1216e40877261752e",
+          "subject": "fix(web): Space and Shift+Space scroll large file and table previews instead of typing into the composer (#50301)",
+          "status": "not_applicable",
+          "reason": "No file or table previews; our type-to-focus never sends Space to the composer."
+        },
+        {
+          "sha": "1d13b3301ad97b1c740348be0ca2dc3feaf83516",
+          "subject": "fix(shared): keep a file link chip when sentence punctuation follows it (#50314)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "635c19b29fe4ec186a01f2e908e4e1d0d334dadb",
+          "subject": "fix(mobile-nitro): Usage chart dates use the app language (#50308)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "76446064150de178f93cc4601dfba6ca90ea4dfe",
+          "subject": "fix(shared): keep Sundanese stacked conjuncts intact in automatic project monograms (#50316)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "413249fa4ef5fab111d4dd577ca4896fa44fcde3",
+          "subject": "fix(server): search snippets keep glob stars and spaced stars (#50321)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "14a20e39f3177f168528303b44cb0da62abbd0cc",
+          "subject": "fix(client-runtime): find accented model names with decomposed accents in model picker and composer mentions (#50286)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4d7a7c2ad6d70dff4c9ad2abe648436dbc43b2af",
+          "subject": "fix(mobile): surface linked PRs in the branch menu and top of Git overview (#49809)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "3fd584fdccaf546b8c15ecf2731bdfd966bacb53",
+          "subject": "fix(chat): allow collapsing tool calls after a failed turn (#49837)",
+          "status": "not_applicable",
+          "reason": "Our MessagesTimeline has no turn folds or failed-run itemization."
+        },
+        {
+          "sha": "4ecbea7a925aba6f4d57b42f2c2863c11a2bec3c",
+          "subject": "feat(mobile): select multiple threads for bulk settle, snooze, and triage actions (#49756)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "4f17f91683cc03014de934b256bcbcd6ed93b2a7",
+          "subject": "fix(web): citation comment length limit uses the app language's thousands separator (#50319)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "5f8c017426910e833797ed979a6ac570f6d2f739",
+          "subject": "fix(server): deliver PR watch results to a running goal (#50303)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "0dabc2523bd777fbd9244dab04d31d9113d13af4",
+          "subject": "fix(web): clicking a thread's second Windows notification opens the thread (#50312)",
+          "status": "adopted",
+          "reason": "On Windows each thread notification gets its own tag, so a second one is not closed on show and its click opens the thread; the previous one is still closed first.",
+          "localFiles": [
+            "apps/web/src/components/ThreadNotificationCoordinator.tsx",
+            "apps/web/src/components/ThreadNotificationCoordinator.browser.tsx"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "1cf91f7c89ce7e3f444b3119dfeec6afc9f529b1",
+          "subject": "fix(web): say its threads when importing one project (#50317)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "6caa1820cf00bf43e33fcb16bc5d9ade469406f5",
+          "subject": "fix(shared): a backtick or < inside link brackets no longer breaks thread links (#50322)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "fd6e6558bf4cb9d6b12385c6d4e2fb290df532eb",
+          "subject": "fix(server): find non-ASCII capitals in content search with match case off (#50329)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "519e804a3cdfc2e0cd672304aecb320069a588ce",
+          "subject": "fix(shared): find in thread matches curly double quotes (#50330)",
+          "status": "adopted",
+          "reason": "foldThreadFindText folds curly double quotes to a straight quote, one for one so offsets stay valid.",
+          "localFiles": [
+            "apps/web/src/components/chat/threadFind.logic.ts",
+            "apps/web/src/components/chat/threadFind.logic.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "ca5da0111d056d7926e6990dd1f8113f8090c848",
+          "subject": "fix(client-runtime): a workflow step's one-line summary ends at a full-width sentence mark (#50331)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "3d958ee7cd4f189f9ff7c44a2e6c4d919474a941",
+          "subject": "fix(server): feedback scrubbing redacts Windows home paths written with a backslash (#50332)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "99b441e88392118a18612d7a38b4cf33ec95837e",
+          "subject": "fix(web): find accented destination threads with decomposed accents in web scheduled tasks (#50334)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "8aeac96b1fec5c14c3fd4f8be00e4d02101903a5",
+          "subject": "fix(mobile-nitro): same error from two environments no longer breaks the PR list (#50327)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "aca353f2bb428a969b62c978ef2af3614dfb33af",
+          "subject": "fix(server): refuse live question answers keyed by an unknown question id (#50333)",
+          "status": "not_applicable",
+          "reason": "No orchestrator-v2 live question answers from agents; answers come only from our UI by question id."
+        },
+        {
+          "sha": "f8ffcf6181b48f961f0b6ededcfbeb4ccce784ef",
+          "subject": "fix(client-runtime): do not treat PowerShell stdin dash as a command name or script (#50338)",
+          "status": "adopted",
+          "reason": "powerShellScriptIndex returns null for -Command -, so a stdin script is shown whole instead of as \"-\". The client-runtime command label parts do not apply.",
+          "localFiles": ["apps/web/src/session-logic.ts", "apps/web/src/session-logic.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "de4659546d813eeaf5fce781610801ef2e4bd880",
+          "subject": "fix(shared): keep a file link chip inside bold, italic or strikethrough markers (#50335)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "aa05ccdcb068f35fb48bee1e1bd93c594870b17e",
+          "subject": "fix(web): treat canonically equivalent custom theme names as the same theme in the theme editor (#50347)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "d384a3040f9786d4baf349a98fd99dc88d58534b",
+          "subject": "fix(server): sample favicon, path, Cursor skill and environment RPC spans in the local trace (#50339)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4a44bcd541956a085b42a87b29dc0b79193f6076",
+          "subject": "fix(web): self-hosted loopback web keeps explicit 127.0.0.1 and IPv6 links (#50342)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "d94f0c4771619980a9b7c0d359d78859d479a168",
+          "subject": "perf(server): idle server no longer loads KaTeX (#50105)",
+          "status": "not_applicable",
+          "reason": "The server does not load KaTeX or micromark-extension-llm-math."
+        },
+        {
+          "sha": "d8fc104e1cf9d249dd27d9645bd2b50e34fbed7d",
+          "subject": "fix(web): give EPUB media controls a readable name when the authored title is blank (#46897)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "68331846c028bd1c57f4a8ca97e154f07dd77d98",
+          "subject": "fix(shared): keep Meetei Mayek conjuncts intact in automatic project monograms (#50348)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "ecf5a6f9d3d9f5cc30cf3c994a45593b519cabd7",
+          "subject": "fix(shared): find camelCase message words after decomposed accents (#50346)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "2b7ac0c476ab94e34e23ec87d5f4b4cca7042c55",
+          "subject": "fix(web): storage cleanup report counts use the app language's thousands separator (#50349)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "e6ed78357d29bf053df95879c6648e5897ca4700",
+          "subject": "fix(web): add search and a height limit to the move thread dialog (#50363)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4ef5996fedc012718d5a51a08244e55e8fc350a5",
+          "subject": "fix(server): thread message search matches both Greek sigma forms in short query words (#50340)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "a86e3007ef3262f30769884490bdd93f9a260cec",
+          "subject": "fix(server): create_threads titles no longer end in half a flag or joined emoji (#50357)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "fb6836f7f32c4b32dbe8c694a66ecb2834323c2c",
+          "subject": "fix(web): keep a trailing file chip before sentence punctuation when stashed (#50350)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "a8cb7cba44548939f6887d4935abcbfc754a2f53",
+          "subject": "fix(web): find accented provider model names with decomposed accents in model filter (#50371)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "1516df5c74da24e8d7f7ff300912db998f3d7b96",
+          "subject": "fix(web): show Cmd/Ctrl+Enter confirm hint whenever the workflow reason field is focused (#50374)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4cf5a21959a864e427b32ad3c3f442f25f49942c",
+          "subject": "fix(client-runtime): highlight Bash &> and &>> redirections as shellscript instead of PowerShell (#50376)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "c058b6791458fc7c3981df2518fc0c966c30fb67",
+          "subject": "fix(server): a subagent's finished background command no longer stays listed as running (#50390)",
+          "status": "not_applicable",
+          "reason": "Bug is in the V2 adapter wake replay; our ClaudeAdapter ends tasks directly on task_notification."
+        },
+        {
+          "sha": "625ace6b016c25bb51fac00fe053c59249b85568",
+          "subject": "fix(shared): typing dont finds titles with Don't (#50377)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "c1c461d0dec9c4eecee59d1072d12744e156994e",
+          "subject": "fix(web): file comments quote the right lines in a file with lone CR line endings (#50381)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "a71d7d77ad9699d902576a9aa0e253c5ff2bd297",
+          "subject": "fix(client-runtime): label Windows relative paths like .venv\\\\Scripts\\\\python.exe (#50323)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4770e609d9691af8c50bd4d53490f8e63f50d11b",
+          "subject": "fix(shared): keep Chakma conjuncts intact in automatic project monograms (#50382)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "17cc072f3f1f099f0fcfc618d54ba233d8dad359",
+          "subject": "perf(web): defer closed custom snooze and MCP setup dialogs until opened (#49476)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "6278017475facec61f1212161fad36b8bb7ea615",
+          "subject": "perf(web): opening a thread no longer loads the pull request and issue panels (#48565)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "5226f5ba643d31d204b34f97409e16ab77904284",
+          "subject": "perf(web): defer closed terminal, mini-player, and review-comment surfaces (#49477)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "edc9a5e3d90aa88caf50ecf73e5ca5437c05655f",
+          "subject": "fix(web): move dialog search finds decomposed accents (#50393)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "b6272f53be04adddafbbf82c6d82e40f6db8a127",
+          "subject": "fix(web): hiding whitespace no longer moves lines in add-only or delete-only hunks (#50392)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "74344d9a58fe7d55d8e23f904d58365ad8d992e4",
+          "subject": "fix(web): EPUB previews keep reversed list numbering (#50399)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "0d9e165f7485c3ec75a466b060700fb3a89868ee",
+          "subject": "fix(web): file comment details in the composer highlight code in the file's language (#50398)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "1c2056c2e16238570ed01827b522ff7d8e714424",
+          "subject": "fix(gitcafe): open GitCafe issue links in the issue panel (#50405)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "448493f1e3d085cd26a157bacb02edc6ea2398c1",
+          "subject": "fix(shared): keep trailing decomposed accents inside single-word message highlights (#50413)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4fe74de445dad42d6c123d5ba1e8a373e33cc352",
+          "subject": "fix(web): Diff panel comments on unchanged lines show \"L\" before the line number (#50418)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "69037c64f7f9385f937ba3df925f7872b1cd54f0",
+          "subject": "fix(client-runtime): stop highlighting bun and pwsh script arguments as inline code (#50411)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "686b7a3b7d0aa66b8af9225da246d2ac4c7cb598",
+          "subject": "fix(shared): ~/ file links resolve when the server runs as root (#50409)",
+          "status": "adopted",
+          "reason": "inferHomeFromCwd resolves ~/ to /root for a cwd under /root, without matching /rootfs.",
+          "localFiles": ["apps/web/src/terminal-links.ts", "apps/web/src/terminal-links.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "7b3bab05babe6679c51f3cfed1b5dbdec6f060d1",
+          "subject": "fix(server): resolve relative .git pointers under symlinked checkout paths (#50419)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "f84362177b265f03f1152b9421e0ff40a58e1f60",
+          "subject": "fix(server): orchestrator_capabilities search finds accented model and provider names written with combining marks (#50415)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "41c41c5603dbac53edec3ee7757bc7e44cad5d9a",
+          "subject": "fix(web): one-line file reads show \"L10\" instead of \"L10-10\" (#50424)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "db631860f6c8867833f455b6d20801d1e9ac9e49",
+          "subject": "fix(web): project filters find accents written as a separate mark (#50425)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "7ebaeec65be6d0b261776b59cc70cec4ca4fded1",
+          "subject": "fix(server): storage cleanup reasons say \"1 day\" (#50423)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "429114b9e1f54e422fc32e175fe7cb049ea86717",
+          "subject": "fix(web): keep ten-digit numbers literal instead of turning them into composer lists (#50428)",
+          "status": "adopted",
+          "reason": "parseListMarker only treats 1 to 9 digits as an ordered-list marker, so a ten-digit number plus Enter stays literal. The Tiptap parts do not apply.",
+          "localFiles": [
+            "apps/web/src/composer-list-continuation.ts",
+            "apps/web/src/composer-list-continuation.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "48e8db406b3c991786f4ba0aaeb036a9caf5e109",
+          "subject": "fix(web): keep IME Enter from committing auto-settle days (#50397)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "53f0eb7e8fbe05fb013f1feea26147d74b5cc2fb",
+          "subject": "fix(mobile): align model picker rows and keep selected Android card surface (#50416)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "9d7e2cc4804f2fb72d66e65d116968f2fb04caf0",
+          "subject": "fix(web): preview annotations with very long style values no longer fail to send (#50400)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "cf19d1b03a4a2c8b9fbba66b235a4d196bed9535",
+          "subject": "fix(shared): keep a trailing formatted file chip when stashed or recalled (#50436)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "994156bfc4da33653a46a59102370539edb71d78",
+          "subject": "fix(web): closing a popup preview tab returns to its opener (#50431)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "c4a4c56af5838ccd60dcc41edf267a088a661c03",
+          "subject": "perf(server): load forge and issue tracker drivers on first use (#50226)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "24d463f0ee0a95c1b7dfa321a237ff8b717943bb",
+          "subject": "fix(web): notebook HTML outputs keep reversed list numbering (#50437)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "9844ee8c44fcd2a2cd9f9854e2ab1904c42d345e",
+          "subject": "fix(web): raw HTML pre blocks no longer start with a blank line (#50445)",
+          "status": "not_applicable",
+          "reason": "We render with react-markdown and rehype-raw, which already drops that newline, and pre is not an allowed raw tag."
+        },
+        {
+          "sha": "386ae072beb58076ae072cb09ecdced91ba5e87f",
+          "subject": "test(web): remove obsolete workflow panel scenarios (#49894)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "7ead9e91cfafe3c112ffd1ab55574febccf1175b",
+          "subject": "fix(web): long Workflows URL env and run params no longer end in half a flag or joined emoji (#50438)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "83814886dc20dcdb6890e0025965baab48c400de",
+          "subject": "fix(shared): keep joined emoji and combining marks whole in long context chip labels (#50441)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "acba9c9561f1e9b9821904ec64d6a193d5511a7b",
+          "subject": "fix(mobile-nitro): review follow-ups for Android markdown breaks, context labels, composer collapse and bubble chips (#49670)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "ebe7c9b8ec11f123de8f724bcaa9a10d975142cd",
+          "subject": "fix(web): long Issues URL and saved filters no longer end in half a flag or joined emoji (#50433)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "17ce84432d4f97b28989c1b45357efd0c35bbf73",
+          "subject": "fix(shared): SSH-to-HTTPS clone URLs escape spaces and lone percent signs (#50448)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "3f5d9eb1caf5b0128516f8b12846d983c29ac42e",
+          "subject": "fix(gitcafe): accept pasted cafe pr checkout commands when linking pull requests (#50453)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "f3dc040bd58a7b4dd1b15ebe148653c5776278ed",
+          "subject": "fix(web): keep closing brackets in Windows drive-path link labels from breaking copied or pasted links (#50458)",
+          "status": "not_applicable",
+          "reason": "Our markdown-clipboard has no bracket or drive-path label escaping to refine."
+        },
+        {
+          "sha": "94b6e46a935559c57707efc5a57dc0f0020c172e",
+          "subject": "fix(shared): unquoted phrase search keeps an accent on the last word (#50461)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "36e66bb701ac99a4846f0ab5029ef83608a84fca",
+          "subject": "fix(web): ODT and ODP previews honor normal font weight and style on headings (#50439)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "977df0bc0b7756716ebe0488ea7efdd4ed6cddda",
+          "subject": "fix(web): comments on .diff files keep their quoted lines once sent (#50459)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "7b245bb4e9812d326a499ad42641d3e06f42f2d7",
+          "subject": "fix(ci): Nitro TestFlight uploads no longer reuse the previous run's build number (#50479)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "b132634b56fd965ce85812ebfbc1596923a0f97a",
+          "subject": "perf(mobile-nitro): Home shows a resume's fresh rows in one update, not one per environment (#50483)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "359eededacd1001f8d35ccff5abc2e3bca5de049",
+          "subject": "feat(mobile): take a photo from the attachment menu (#50467)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "fbafa8490518724d09ed8a794608f1e6c922b086",
+          "subject": "fix(shared): keep file-chip folder labels across list items with unmatched backticks (#50468)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "f7a45f1ef6235ea12365602cef6bfa768fc61397",
+          "subject": "fix(web): release timeline live follow when paging up with Shift+Space (#50449)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "f55cbd707bf40cdaae5a76da0c717e8590d4121b",
+          "subject": "fix(task-cache): cached tests no longer miss on unrelated files; label misses and failures (#50480)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "0df5a4422ddfad53aba72155b07d96820bea6d3b",
+          "subject": "fix(shared): CSV attachments from Windows with Excel preview as tables (#50472)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "026cb37ba97241113ac20dc11849747393c3e640",
+          "subject": "fix(provider-core): long subagent titles no longer end in half a flag or joined emoji (#50471)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "fd53b3993ac68d0f30f789d832e8bee9f8d6a7f6",
+          "subject": "fix(web): terminal link detection splits Markdown links labeled with a URL (#50485)",
+          "status": "adopted",
+          "reason": "extractTerminalLinks blanks the \"](\" between a Markdown link label and its destination before matching URLs, so a URL label and its destination become two links.",
+          "localFiles": ["apps/web/src/terminal-links.ts", "apps/web/src/terminal-links.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "fd8f7120d9858a7d2aa55aba297e3fa79b372b0e",
+          "subject": "perf(mobile-nitro): refresh usage quotas for the Home Screen widget only while one is installed (#50499)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "5968811a2cb5ea3c228ed988801a45409d549dc0",
+          "subject": "feat(mobile-nitro): Android markdown draws tables, code block headers, setext headings and reference links like iOS (#50477)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "603c39f5f621cd5fdbf1af3a522253d866e34cca",
+          "subject": "feat(mobile-nitro): attachments and image viewer match apps/mobile (#50463)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "16236561c99d687c77b9742ad4c76e815cf240fd",
+          "subject": "fix(web): older preview annotation chips keep their marked regions and drawings (#50498)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "1a77ea0fe2fc4c59552cf97280532d0ab597e542",
+          "subject": "fix(web): keep line breaks inside underlined headings (#50490)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "71d4bd4ce30899df4e95fd77231531e0cc33f3fa",
+          "subject": "fix(desktop): Copy image works when T3 Code is not the frontmost window (#50492)",
+          "status": "not_applicable",
+          "reason": "Our desktop Copy Image uses webContents.copyImageAt, which works unfocused."
+        },
+        {
+          "sha": "aa8113c37b13d7063a0c512027d239c34d61d00d",
+          "subject": "fix(provider-muse): enable Auto mode for Muse threads (#38587)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "f0a9d81650bbb327e05e58dee3c57ef8efab2cae",
+          "subject": "fix(web): EPUB stylesheets imported with a media type keep their styles under a linked media (#50491)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "84e358789fb98b4ad1ae90521e669e40613e8999",
+          "subject": "fix(client-runtime): label Linux script -c commands and multi-flag BSD script by the wrapped program (#50511)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "bf9aae1f1f006260780bad8f6c167a8ce735e6a4",
+          "subject": "perf(mobile-nitro): photo import streams to a file and document picks leave no temp copy (#50534)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "5a84047e612919197796f26619b30e37caf9a59f",
+          "subject": "fix(forgejo): accept pasted fj pr checkout commands when linking pull requests (#50518)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "6b51262207576c22b18aa7ea6a90c9eb42477f8f",
+          "subject": "fix(shared): long command output with a failure at the end shows as failed (#50533)",
+          "status": "already_present",
+          "reason": "session-logic.ts stripTrailingExitCode reads the exit marker at the end of the full output."
+        },
+        {
+          "sha": "7d4e6ce79880555e048035468f9135a9253e0374",
+          "subject": "fix(web): Space scrolls SQLite, archive, notebook, sheet and PDF previews (#50526)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "c67f103eaed4dc6ca56f91cdd7024b1f6a3acec2",
+          "subject": "perf(web): keep trace uploads from slowing down remote chat recovery (#50503)",
+          "status": "deferred",
+          "reason": "Applies to our browser OTLP trace upload, but needs a new gzip exporter, routine-span sampling we lack and a sync hold in ChatView; mainly helps remote-environment recovery."
+        },
+        {
+          "sha": "0651f1db5c17cc77ed8427b0956869b5446d173a",
+          "subject": "fix(files): Korean CP949 files no longer preview as Chinese (#50555)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "42c885501bce6fb70ee4c60cc9e49f836085b2cd",
+          "subject": "fix(web): ODT words whose span turns off underline or strikethrough stay plain (#50536)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "167c6ee6320b11f5d86f3c7b14a5df2c7fea85bd",
+          "subject": "fix(mobile-nitro): attachments picked with Choose Files upload on the first try on Android (#50557)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "162eaa4d6e9cdd703e5b1c4db66f2ef7659bb94b",
+          "subject": "fix(server): verify whole-word matches at the preview edge (#50549)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "528bc2d11d981f670bad593b33c0596ee0d36b66",
+          "subject": "fix(server): Codex probes on Windows no longer spawn a missing pgrep (#50554)",
+          "status": "not_applicable",
+          "reason": "Our Codex provider has no pgrep busy probe."
+        },
+        {
+          "sha": "67aa03c29e2a9dd81dfa6cee9988432a1e8259ac",
+          "subject": "fix(client-runtime): label cmd /c commands by a quoted executable path with spaces (#50558)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "42b284861c3396733d5b0b66c519dbdee9be050f",
+          "subject": "fix(server): release finished workflow recovery IDs (#50546)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "2b5e09b8c5d3ba98eab686cd1899a6ddba9adec4",
+          "subject": "fix(web): highlight accented file names in the file picker when typed without accents (#50559)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "e27626ab85831f2506e3e262d83fffca2c71d28e",
+          "subject": "fix(azure-devops): pasted repository URLs look up their own org, project and repo (#50560)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "0919b795f51d24969c4605ae68eb41c4c956694e",
+          "subject": "fix(shared): find matches file-link labels that wrap onto a new line (#50563)",
+          "status": "already_present",
+          "reason": "threadFind.logic.ts joins paragraph lines before matching link labels, so wrapped labels match."
+        },
+        {
+          "sha": "15e9d0c0a2152445dc0322c4323a498d04d1186e",
+          "subject": "chore(mobile-nitro): upgrade Nitro UI to 0.4.0 (#50512)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "972fcda93e8ca981c591263ac69bf33f104bdba8",
+          "subject": "fix(acp-registry): failed sign-in shows the reason the agent sends in error.data (#50575)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "a0ee0dd7e4c0dfc4ba74a6e3951d3b1b045c593a",
+          "subject": "fix(web): posting an issue comment updates the list row's comment count (#50567)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "c66b2f5f653b9ae3e94078eee5a6009b9b02bcd5",
+          "subject": "fix(mobile): Android sheet search keeps its refresh button (#50570)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "53ed3f092eda97592efb047460405ff4d209a1dd",
+          "subject": "perf(mobile-nitro): thread rows draw one-line text with Core Text on iOS (#50607)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "00ae0f70b7f5f59cf28de5cb66bfcde9c18f221d",
+          "subject": "perf(mobile-nitro): thread rows no longer rebuild on connect or draw symbols inside a bind (#50552)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "d51ca8a19324ce416913fc2d2678946eb1d5c365",
+          "subject": "perf(server): avoid repeated message scans in delegated waits (#50556)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "3fc1990029ab9eba1d409245c4cfc04db63ae045",
+          "subject": "fix(web): Node ESM file:// stack trace frames become terminal links (#50584)",
+          "status": "adopted",
+          "reason": "file:// URLs in terminal output (Node ESM stack frames) become path links with line and column, decoded to the filesystem path; trailing path punctuation regex no longer rescans runs.",
+          "localFiles": ["apps/web/src/terminal-links.ts", "apps/web/src/terminal-links.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "c3f534139df38375d8c0d64d1347378a455f0f5f",
+          "subject": "fix(mobile-nitro): the image gallery includes PNGs sent as generic files (#50568)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "c9c666ee342fddc0af0e24d0544c85dec082a5e2",
+          "subject": "fix(web): Load more keeps its rows when Issues refreshes first (#50585)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "b7e85befe356b606d9edbfa02af483c1f2e71e52",
+          "subject": "fix(server): the ownership lock check no longer freezes the server when the disk is slow (#50583)",
+          "status": "not_applicable",
+          "reason": "Our serverOwnership has no statSync polling loop."
+        },
+        {
+          "sha": "862b8e97e36b37410a0e9d8c31891f77f4660fe2",
+          "subject": "fix(web): preview annotations with more than 50 selected elements no longer fail to send (#50553)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "886f8e20d2c706867ec29f0a7a21ccdd1f0765f8",
+          "subject": "chore(mobile-nitro): replace the Nitro UI bundler patch with a bundler plugin (#50646)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "7b14fcdbe945fb737aa1cb1761bafbcd938a3141",
+          "subject": "fix(web): keep joined emoji and combining marks whole in long annotation chip labels (#50592)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "1773b175cbc4001c4766e4ddece5a294c3376a93",
+          "subject": "fix(server): relay timeouts no longer report an unexpected response (#50659)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "f78383ba5255b76619b0561a157f4ad6bf0aced2",
+          "subject": "fix(web): guide file rows show the full path and note when expanded (#50544)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "9a3f183fc3149e7352cee9a28879fbde80c573a9",
+          "subject": "fix(opencode): Usage keeps parsed rows across OpenCode WAL checkpoints (#50667)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "9f2673ff58ee897094d5c7612326d88f60f40e8a",
+          "subject": "chore(deps): bump vite-plus to 1.9.0 (#50493)",
+          "status": "not_applicable",
+          "reason": "We use Bun, not vite-plus or pnpm."
+        },
+        {
+          "sha": "119cf27dffdd90fe17d81eda7cfa98470ec02889",
+          "subject": "chore(deps): bump pnpm to 12.26.0 (#50495)",
+          "status": "not_applicable",
+          "reason": "We use Bun, not pnpm."
+        },
+        {
+          "sha": "43c58fae015cb1f33b1b959bab24afd935dc7984",
+          "subject": "chore(deps): bump Node to 26.14.0 (#50496)",
+          "status": "not_applicable",
+          "reason": "Pied Piper targets Node 24."
+        },
+        {
+          "sha": "e0663ac04f737adaa8b313778703b203bbde3b64",
+          "subject": "chore(deps): dedupe oxc-transform-react and @oxlint/plugins (#50522)",
+          "status": "not_applicable",
+          "reason": "Upstream pnpm dependency dedupe; we use Bun."
+        },
+        {
+          "sha": "161d82cbfc252c30b06aafdc8867378352d67f2a",
+          "subject": "chore(deps): bump knip to 6.53.0 and shrink its patch (#50551)",
+          "status": "not_applicable",
+          "reason": "Upstream knip patch for its pnpm tooling."
+        },
+        {
+          "sha": "f5ceb9c6f2898d893f2cd3d7cf29786e7675ec8f",
+          "subject": "perf(mobile-nitro): Home chrome sets an explicit iOS text renderer on one-line text (#50677)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "bfb3be9193a67c2ed9e4e85d8adcea136ea34701",
+          "subject": "fix(relay): keep the incident database changes on the next deploy (#50678)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "f9b79214f0a89caa440497386a19451ce88c9661",
+          "subject": "fix(relay): revoked hosts no longer flood the relay database with agent activity (#50682)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "c56d38ff89305f19ca2bd56f38d18d1031c87a4e",
+          "subject": "fix(mobile): Thread settings stages a model pick until the checkmark again (#50630)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "9aaa237a234c0315134f9228482626f230c21fda",
+          "subject": "fix(relay): deploys can run database migrations again (#50703)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "6a619e246cf543730a4d448f53ab06c086d0656d",
+          "subject": "fix(mobile-nitro): Duo sheets keep the rail underneath; model sheet confirms with a checkmark (#50550)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "ede75ee8513656675ae42acfb06e4324b9f5ec50",
+          "subject": "fix(relay): the reachability alert fires when connects time out (#50720)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "745c8f540ccd0af4d8c7257c9db549f97f1b6500",
+          "subject": "perf(mobile-nitro): timeline and new chat set an explicit iOS text renderer on one-line text (#50714)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "bbafdb81559d0057b816196f35c16b153d6a7af5",
+          "subject": "fix(server): log why agent scopes are off when XDG_RUNTIME_DIR or systemd tools are missing (#50726)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "3c34fac937ce7b12caf9429a1d9db1740c8718a1",
+          "subject": "fix(mobile): a rejected mode change returns the message instead of staying Pending (#50676)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "018ee525b4e91c9ede2b9684e486e77f4e9b3c05",
+          "subject": "perf(mobile-nitro): settings set an explicit iOS text renderer on one-line text (#50731)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "de600b91a4066134c4db5dcb10a8e1f37b4106f6",
+          "subject": "perf(mobile-nitro): Nitro UI no longer looks up protocol conformances for every view it lays out (#50740)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "cc1a7212f845ec34b59fb3e75982f233718cce4e",
+          "subject": "fix(web): closed desktop browser tabs no longer flash back before the server confirms (#50478)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "7b89e29a6da8ce2dcb1ee1bb975f8ab0a440bbb6",
+          "subject": "perf(mobile-nitro): remaining screens set an explicit iOS text renderer on one-line text (#50734)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "565389a6b9187bc256bd2875cbc6efb7bcf6ed22",
+          "subject": "fix(web): tab title uses \"No project\" for project-less threads (#50758)",
+          "status": "not_applicable",
+          "reason": "No per-thread document title or project-less threads."
+        },
+        {
+          "sha": "1866d10e0c5b19b8bcbbdf878ac760d0a20eab99",
+          "subject": "fix(mobile-nitro): one-line text on screens not checked on a device keeps the label renderer (#50763)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "2fc858416514f2a34ccd49d855e58a8058b848b7",
+          "subject": "fix(server): follow-ups in a fresh-session schedule's thread continue the latest run (#50749)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "9e6c4996610c8df359b47cdd8a6ff7fa797bf348",
+          "subject": "fix(web): PR panel Timeline and Code tabs keep their place across a thread switch (#50688)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "a4c988f936744bc8b21daa3c06e551d779930532",
+          "subject": "fix(server): a stalled VCS status subscriber no longer keeps every missed change (#50772)",
+          "status": "not_applicable",
+          "reason": "No streaming VCS status subscription; git status is a request/response RPC."
+        },
+        {
+          "sha": "3392a2b6467e0bda8e46ee1c70df85db027ef7a9",
+          "subject": "fix(client-runtime): updating an older host keeps its bearer sign-in (#50707)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "7f16d27287fff09138e1e742b4779b00077b84c0",
+          "subject": "fix(mobile): a pending PR task deleted during checkout no longer starts (#50729)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "00299c1d6f12cea77211625764dfee55c8fd0ae6",
+          "subject": "fix(chat): group pull request watches in the status line (#49919)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "860fca2a376aee06493d1e47015cbc6298ec6325",
+          "subject": "fix(server): remote updates move a custom-directory t3 command to the new version (#50718)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "ccc54e42fd7a642eb5fa21a10b1ae897a2328ce8",
+          "subject": "fix(web): workflow step previews keep a fenced code example whole (#50773)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "f6dca2b1d868938f5b72969f62aeac9f7f514f67",
+          "subject": "fix(client-runtime): live thought previews drop italic markers around snake_case names (#50788)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "3699c9281c820ce0daa5eebbd7f0742fec4ef22f",
+          "subject": "fix(client-runtime): untitled subagents no longer end in half a flag or joined emoji (#50782)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "d522abfee31d03b8e0aee2b5885038841f771862",
+          "subject": "fix(server): the agent that owns a preview tab can read it while a person drives (#30055)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "dce890554f8ae76738e496e5eef9c9e77c08da0a",
+          "subject": "fix(shared): keep footnotes on lines starting with inline double-dollar math (#50796)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "5e7b424ef77db8842ae2dbd9f34c9ba2b362e937",
+          "subject": "fix(evals): replayed prior tool failures carry Claude's error flag (#50709)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "f77c8581d0ad60ddb0fd626c1a0f42eb82f3148b",
+          "subject": "fix(server): the review diff shows CP949 Korean files as Korean (#50673)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "12606b25c516c9c3f77598e9c9308c53fdc450df",
+          "subject": "fix(web): file link copy keeps Windows drive path labels (#50660)",
+          "status": "adopted",
+          "reason": "fileChipMarkdown writes brackets and backslashes in a label as character references, since drive paths keep backslash escapes literally; a copied chip parses back to the same label.",
+          "localFiles": [
+            "apps/web/src/markdown-file-chip.ts",
+            "apps/web/src/markdown-file-chip.test.ts",
+            "apps/web/src/markdown-windows-paths.test.tsx"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "d0991dfccfb7842940f58b2fe1a1982383e8407f",
+          "subject": "fix(mobile-nitro): moving a thread works while another environment catches up (#50632)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "e585bf03fb6c5048773ba8ec2612d98388220e0b",
+          "subject": "fix(desktop): refreshing a frozen preview from the keyboard reloads it (#50619)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "439e1bf9874f8937e775e931fde18be0e95fd287",
+          "subject": "fix(client-runtime): a backtick in a triple-backtick line no longer hides PR media below it (#50623)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "653b7aaf0e6f1a8309ad470bcea433936200b3e4",
+          "subject": "fix(web): align RTL prompt suggestions in the composer (#50598)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "54d2d6da16302a53f009f8fc7ac1f5f953822f81",
+          "subject": "perf(relay): agent-activity publishes make two fewer database round trips (#50754)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "59cc49008250bf465c79780e33a2f09aa01402d8",
+          "subject": "fix(server): merged worktree cleanup runs approved teardown for nested layouts (#50792)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "e462b035b22025cd38a3933cbedefa21b3bd245a",
+          "subject": "fix(mobile-nitro): iPad sidebar header no longer sits 54 pt low on most launches (#50804)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "3f4907980644154302e2089bbdfd5fef274460fe",
+          "subject": "fix(web): the Jira assignee filter finds people by email (#50581)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "29ff4d2f84d641d487fb1f03bff2fdb2192b243a",
+          "subject": "fix(mobile): pasting a cut photo chip no longer sends the photo twice (#50809)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "89286f98e66886121e92c1b4f31ae20e37d301e0",
+          "subject": "fix(server): host memory ignores the server's memory.max when agents run beside it (#50839)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "4cf87ce0301690abd41fdefb705551e7c18912cb",
+          "subject": "fix(relay): cap agent-activity publishes per environment, and hosts back off (#50824)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "705d96b723cd6a88b49b513c247ff576184004c5",
+          "subject": "fix(server): agent recordings draw the cursor over the clicked target on zoomed pages (#50644)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "0708252364df226b784856c8d7077458fbf0a65f",
+          "subject": "fix(pi): idle Pi threads stay open long enough to refresh the prompt cache (#50837)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "6f037a7d914b1e4d28172ade153228e70ccc229f",
+          "subject": "perf(relay): Hyperdrive reaches prod Postgres through a dedicated PgBouncer (#50851)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "7fe2ee3edd7bee0b16e42f16cf3ec1017da14a13",
+          "subject": "fix(server): moving a thread keeps unstaged edits to force-added files (#50859)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "a154aa719262b714f65e043f020516cfb3764ef1",
+          "subject": "fix(mobile): iOS Chats tab returns to your chat after you check another tab (#50863)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "851ebf019b3d940774746d9036eeb52c5710768e",
+          "subject": "fix(server): t3_queue advertises null for beforeRunId (#50890)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "d320a59c0d2f46fb9f059ac832f7e53ac7635cec",
+          "subject": "fix(server): linked thread writes blame the link's access, not the caller's mode (#50907)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "46f54961db871178a150afb4e622c8e1644d05a2",
+          "subject": "fix(server): Claude CronCreate and /loop jobs keep an idle thread's process alive (#50903)",
+          "status": "adopted",
+          "reason": "Ported to the v1 ClaudeAdapter: a Stop hook records whether session_crons is non-empty, and countLiveBackgroundTasks counts it, so the idle reaper keeps a process holding CronCreate or /loop jobs.",
+          "localFiles": [
+            "apps/server/src/provider/Layers/ClaudeAdapter.ts",
+            "apps/server/src/provider/Layers/ClaudeAdapter.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; ClaudeAdapter (289) and ProviderSessionReaper tests pass, and the server suite passes apart from the known file-watcher tests."
+        },
+        {
+          "sha": "18126936ce053d63a347564ab01ceda28a624197",
+          "subject": "fix(mobile): iPad browser bar no longer overlaps the status bar in landscape (#50910)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        },
+        {
+          "sha": "afc9ff500e3c81b973cdf658878a3b539b4c02a2",
+          "subject": "fix(web): Cite stays in one place, and a selection can start a side chat (#50871)",
+          "status": "not_applicable",
+          "reason": "No side chat; our selection toolbar already positions from the selection rect."
+        },
+        {
+          "sha": "9ad0956dfc055c2e44a7be1d9704176bb5a2de08",
+          "subject": "fix(web): Cmd/Ctrl+F searches rendered Markdown file previews (#50872)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example previews, workflows, issues, scheduled tasks, preview tabs, orchestrator MCP, monograms, palette search or app-language formatting)."
+        },
+        {
+          "sha": "7c6d78336c9655ac43953bbe0d82c0fa165269a2",
+          "subject": "fix(server): Codex keeps /goal and its built-in commands while unchecked or after a failed check (#50937)",
+          "status": "already_present",
+          "reason": "The web client always offers /goal for Codex from a constant (ChatView.providerCommands.ts); the server keeps no Codex command list to lose."
+        },
+        {
+          "sha": "5860bfcc94085d5f1496f85ad251960f8606aa6e",
+          "subject": "fix(mobile): Android can cite agent text while the agent is working (#50919)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or feature directories (mobile, relay, other forges, CI, evals, other providers) that Pied Piper does not ship."
+        }
+      ],
+      "completedAt": "2026-12-07T22:05:55Z"
     }
   ],
   "baselineReview": {

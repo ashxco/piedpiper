@@ -1807,6 +1807,14 @@ describe("deriveWorkLogEntries shell wrapper commands", () => {
     expect(entry?.rawCommand).toBe(raw);
   });
 
+  it.each(["pwsh -NoProfile -Command -", "powershell -c -", "powershell.exe -File -"])(
+    "keeps %s whole when the script comes from stdin",
+    (raw) => {
+      expect(commandEntry(raw)?.command).toBe(raw);
+      expect(commandEntry(raw.split(" "))?.command).toBe(raw);
+    },
+  );
+
   it("unwraps argv-style wrappers and quotes parts that contain spaces", () => {
     const entry = commandEntry([
       "C:\\Program Files\\PowerShell\\7\\pwsh.exe",

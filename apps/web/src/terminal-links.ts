@@ -91,7 +91,7 @@ const SCRIPT_PUNCTUATION_PATTERN =
 const TYPESCRIPT_DIAGNOSTIC_SUFFIX = /^:\s+(?:error|warning) TS\d+:/u;
 const TRAILING_PUNCTUATION_PATTERN = /[.,;!?]+$/;
 // Paths also drop a trailing colon: compilers end `file:line:col:` with one.
-const TRAILING_PATH_PUNCTUATION_PATTERN = /[.,;:!?]+$/;
+const TRAILING_PATH_PUNCTUATION_PATTERN = /(?<![.,;:!?])[.,;:!?]+$/;
 // A question mark is legal in filenames; only exclude query-bearing request targets.
 const REQUEST_ROUTE_PATTERN =
   /(?:^|[\s"'`])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE|proxying)\s+["'`]?(?:\/|[A-Za-z0-9_-]+\/)[^\s?]*\?\S*/g;
@@ -100,6 +100,9 @@ const SCHEME_URL_PATTERN = /(?<![A-Za-z\d+.-])[+-]?[A-Za-z][A-Za-z\d+.-]+:\/\/[^
 // Nor is the tail of an SCP-style Git remote such as `git@github.com:acme/widgets.git`. Only a
 // path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
+// A local file URL, as in a Node ESM stack frame; `file:////server` and `file://host/` are not.
+const LOCAL_FILE_URL_PATTERN = /^file:\/\/(?:localhost)?\/(?![\\/])/iu;
+const FILE_URL_POSITION_PATTERN = /:(\d+)(?::(\d+))?$/u;
 
 /** Where ASCII text runs into such a mark, or -1. Unicode before it may make the mark part of the text. */
 function scriptPunctuationAfterAscii(text: string): number {
@@ -188,6 +191,49 @@ function* quotedPathCandidates(line: string): Generator<LinkCandidate> {
       !STRING_PREFIX_PATTERN.test(line.slice(Math.max(0, runStart - 3), runStart));
     if (!isApostrophe && (!isBlank(after) || isBlank(before)))
       openers.set(quote, { index, escaped });
+  }
+}
+
+// Blanks the `](` that ends a Markdown label so a URL in the label stops there. Same length, so
+// match offsets still index `line`; a `[` inside a URL (`?q[0]=1`) does not open a label.
+function separateMarkdownLinkDestinations(line: string): string {
+  if (!line.includes("](")) return line;
+  const labelOpeners: boolean[] = [];
+  let inUrl = false;
+  return line.replace(/\\[\\[\]]|\[|\]\(?|(?:https?|file):\/\/|[\s"'`<>]+/giu, (token) => {
+    if (token === "[") {
+      labelOpeners.push(!inUrl);
+    } else if (token.startsWith("]")) {
+      if (labelOpeners.pop() && token === "](") {
+        inUrl = false;
+        return "  ";
+      }
+    } else if (!token.startsWith("\\")) {
+      inUrl = token.includes("://");
+    }
+    return token;
+  });
+}
+
+// A `file://` URL found by SCHEME_URL_PATTERN becomes a path link to its decoded filesystem path,
+// keeping a trailing `:line:col` (also read from after a `#fragment`) for the editor.
+function fileUrlMatch(line: string, raw: string, start: number): TerminalLinkMatch | null {
+  if (!LOCAL_FILE_URL_PATTERN.test(raw)) return null;
+  let emphasisStart = start;
+  while (line.charAt(emphasisStart - 1) === "*") emphasisStart -= 1;
+  const trimmed = trimClosingDelimiters(raw, "path", line.slice(emphasisStart, start));
+  try {
+    const url = new URL(trimmed);
+    const position = FILE_URL_POSITION_PATTERN.exec(url.pathname + url.search + url.hash);
+    const encoded = url.pathname.slice(0, position?.index);
+    if (encoded === "/" || /%00|^\/(?:\/|%2f|%5c)/iu.test(encoded)) return null;
+    const decoded = decodeURIComponent(encoded);
+    if (decoded.includes("\0")) return null;
+    const path = /^\/[A-Za-z]:(?:\/|$)/.test(decoded) ? decoded.slice(1) : decoded;
+    const suffix = position ? `:${position[1]}${position[2] ? `:${position[2]}` : ""}` : "";
+    return { kind: "path", text: path + suffix, start, end: start + trimmed.length };
+  } catch {
+    return null;
   }
 }
 
@@ -289,6 +335,10 @@ function inferHomeFromCwd(cwd: string): string | undefined {
     return `/home/${posixHome[1]}`;
   }
 
+  if (cwd === "/root" || cwd.startsWith("/root/")) {
+    return "/root";
+  }
+
   const windowsUser = cwd.match(/^([A-Za-z]:[\\/]Users[\\/][^\\/]+)/i);
   if (windowsUser?.[1]) {
     return windowsUser[1];
@@ -327,8 +377,10 @@ function splitPathAndPosition(value: string): {
 }
 
 export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
+  const separatedLine = separateMarkdownLinkDestinations(line);
+  const schemes = [...separatedLine.matchAll(SCHEME_URL_PATTERN)];
   const nonPathRanges = Array.from(
-    [...line.matchAll(REQUEST_ROUTE_PATTERN), ...line.matchAll(SCHEME_URL_PATTERN)],
+    [...line.matchAll(REQUEST_ROUTE_PATTERN), ...schemes],
     (match) => ({ start: match.index ?? 0, end: (match.index ?? 0) + match[0].length }),
   );
   const remoteTails = Array.from(line.matchAll(SCP_REMOTE_PATTERN), (match) => ({
@@ -339,7 +391,18 @@ export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
   const promptMatches: TerminalLinkMatch[] = promptPath
     ? [{ kind: "path", text: promptPath, start: 3, end: 3 + promptPath.length }]
     : [];
-  const urlMatches = collectMatches(line, "url", line.matchAll(URL_PATTERN), promptMatches);
+  const fileMatches = schemes.flatMap((match) => {
+    const fileMatch = fileUrlMatch(line, match[0], match.index ?? 0);
+    return fileMatch && !promptMatches.some((prompt) => overlaps(fileMatch, prompt))
+      ? [fileMatch]
+      : [];
+  });
+  const urlMatches = collectMatches(
+    line,
+    "url",
+    separatedLine.matchAll(URL_PATTERN),
+    promptMatches,
+  );
   const quotedMatches = collectMatches(line, "path", quotedPathCandidates(line), [
     ...promptMatches,
     ...urlMatches,
@@ -352,10 +415,11 @@ export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
   return [...promptMatches, ...urlMatches, ...quotedMatches, ...pathMatches]
     .filter(
       (match) =>
-        match.kind === "url" ||
+        (match.kind === "url" && !fileMatches.some((file) => overlaps(match, file))) ||
         (!nonPathRanges.some((range) => overlaps(match, range)) &&
           !remoteTails.some((tail) => match.start >= tail.start && match.end <= tail.end)),
     )
+    .concat(fileMatches)
     .toSorted((a, b) => a.start - b.start);
 }
 

@@ -9,6 +9,7 @@ import type {
   PermissionResult,
   SDKMessage,
   SDKUserMessage,
+  SessionCronSummary,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   ApprovalRequestId,
@@ -7611,6 +7612,82 @@ describe("ClaudeAdapterLive", () => {
         ended[0]?.type === "task.completed" ? ended[0].payload.status : undefined,
         "stopped",
       );
+      assert.equal(yield* adapter.countLiveBackgroundTasks!(session.threadId), 0);
+    }).pipe(
+      Effect.provideService(Random.Random, makeDeterministicRandomService()),
+      Effect.provide(harness.layer),
+    );
+  });
+
+  // CronCreate and /loop jobs live only in the Claude process, which the SDK reports only
+  // through the Stop hook's session_crons.
+  it.effect("holds a pending session cron as background work until Stop reports none", () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      const adapter = yield* ClaudeAdapter;
+      const session = yield* adapter.startSession({
+        threadId: THREAD_ID,
+        provider: "claudeAgent",
+        runtimeMode: "full-access",
+      });
+      yield* adapter.sendTurn({
+        threadId: session.threadId,
+        input: "Run this at 00:13.",
+        attachments: [],
+      });
+      const runStopHooks = (sessionCrons: SessionCronSummary[]) =>
+        Effect.promise(() =>
+          Promise.all(
+            (harness.getLastCreateQueryInput()?.options.hooks?.Stop ?? []).flatMap((matcher) =>
+              matcher.hooks.map((hook) =>
+                hook(
+                  {
+                    hook_event_name: "Stop",
+                    session_id: "sdk-session-cron",
+                    transcript_path: "/tmp/transcript.jsonl",
+                    cwd: "/tmp",
+                    stop_hook_active: false,
+                    session_crons: sessionCrons,
+                  },
+                  undefined,
+                  { signal: new AbortController().signal },
+                ),
+              ),
+            ),
+          ),
+        );
+      const results = yield* runStopHooks([
+        {
+          id: "35f28405",
+          schedule: "13 0 * * *",
+          recurring: false,
+          prompt: "Start the overnight task.",
+        },
+      ]);
+      assert.isAbove(results.length, 0);
+      assert.deepEqual(
+        results,
+        results.map(() => ({})),
+      );
+
+      const completedFiber = yield* adapter.streamEvents.pipe(
+        Stream.filter((event) => event.type === "turn.completed"),
+        Stream.take(1),
+        Stream.runDrain,
+        Effect.forkChild,
+      );
+      harness.query.emit({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        errors: [],
+        session_id: "sdk-session-cron",
+        uuid: "result-cron",
+      } as unknown as SDKMessage);
+      yield* Fiber.join(completedFiber);
+      assert.isAtLeast(yield* adapter.countLiveBackgroundTasks!(session.threadId), 1);
+
+      yield* runStopHooks([]);
       assert.equal(yield* adapter.countLiveBackgroundTasks!(session.threadId), 0);
     }).pipe(
       Effect.provideService(Random.Random, makeDeterministicRandomService()),

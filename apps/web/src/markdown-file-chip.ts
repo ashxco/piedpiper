@@ -129,7 +129,9 @@ export function markdownLinkDestination(href: string): string {
 
 /** The Markdown a file chip stands for, used when the chip is copied. */
 export function fileChipMarkdown(label: string, href: string): string {
-  const text = label.replace(/[[\]\\]/g, (match) => `\\${match}`);
+  // Drive paths keep backslash escapes literally (markdown-windows-paths.ts), so character
+  // references stand in for brackets and backslashes.
+  const text = label.replace(/[[\]\\]/g, (match) => `&#${match.charCodeAt(0)};`);
   return `[${text}](${markdownLinkDestination(href)})`;
 }
 

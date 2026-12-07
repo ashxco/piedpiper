@@ -100,6 +100,39 @@ describe("extractTerminalLinks", () => {
     ]);
   });
 
+  it("finds separate URLs in a Markdown label and destination", () => {
+    const label = "https://example.com/?q[0]=1";
+    const destination = "https://example.com/wiki/Foo_(bar)";
+    const line = `[see ${label}](${destination})`;
+    const destinationStart = 7 + label.length;
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "url", text: label, start: 5, end: 5 + label.length },
+      { kind: "url", text: destination, start: destinationStart, end: line.length - 1 },
+    ]);
+  });
+
+  it.each([
+    ["    at main (", "file:///tmp/esm/boom.mjs:2:9", ")", "/tmp/esm/boom.mjs:2:9"],
+    ["    at main (", "file:///tmp/esm/boom.mjs#v1:2:9", ")", "/tmp/esm/boom.mjs:2:9"],
+    ["**", "file:///tmp/esm/boom.mjs:2:9", "**", "/tmp/esm/boom.mjs:2:9"],
+    ["    at main (", "file:///c%3A/my%20app/boom.mjs:10:15", ")", "c:/my app/boom.mjs:10:15"],
+  ])("opens the Node ESM stack frame %s%s%s at its location", (prefix, frame, suffix, target) => {
+    const links = extractTerminalLinks(`${prefix}${frame}${suffix}`);
+    expect(links).toEqual([
+      { kind: "path", text: target, start: prefix.length, end: prefix.length + frame.length },
+    ]);
+    expect(resolvePathLinkTarget(links[0]?.text ?? "", "/repo")).toBe(target);
+  });
+
+  it.each([
+    "file:///",
+    "file:////server/share/a.mjs:1:2",
+    "file:///a%00b.mjs:1",
+    "file:///%2fetc/a:1",
+  ])("does not link the unsafe file URL %s", (url) => {
+    expect(extractTerminalLinks(`    at main (${url})`)).toEqual([]);
+  });
+
   it("finds http urls and path tokens", () => {
     const line =
       "failed at https://example.com/docs and src/components/ThreadTerminalDrawer.tsx:42";
@@ -312,7 +345,6 @@ describe("extractTerminalLinks edge cases", () => {
     "connected to redis://host/0",
     "connected to postgres://localhost:5432/app",
     "uploaded s3://bucket/reports/today.csv",
-    "    at main (file:///Users/jane/app/src/index.mjs:3:7)",
     "+redis://localhost:6379/0",
     "-redis://localhost:6379/0",
     "git clone git@github.com:acme/widgets.git",
@@ -733,6 +765,12 @@ describe("resolvePathLinkTarget", () => {
     ["C:/uSeRs/alice/project", String.raw`C:/uSeRs/alice\notes.md:3`],
   ])("expands ~/ against the Windows cwd %s", (cwd, expected) => {
     expect(resolvePathLinkTarget("~/notes.md:3", cwd)).toBe(expected);
+  });
+
+  it("expands ~/ against /root when the server runs as root", () => {
+    expect(resolvePathLinkTarget("~/notes.md:3", "/root/project")).toBe("/root/notes.md:3");
+    expect(resolvePathLinkTarget("~/notes.md:3", "/root")).toBe("/root/notes.md:3");
+    expect(resolvePathLinkTarget("~/notes.md:3", "/rootfs/project")).toBe("~/notes.md:3");
   });
 
   it("does not treat /Users/Shared as a home", () => {

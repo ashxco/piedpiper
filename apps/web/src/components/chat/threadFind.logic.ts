@@ -35,7 +35,7 @@ export interface ThreadFindPosition {
 
 const NON_ASCII = /[^\p{ASCII}]/u;
 
-/** Case and curly-apostrophe folding that keeps every UTF-16 offset, so DOM ranges can reuse them. */
+/** Case and curly-quote folding that keeps every UTF-16 offset, so DOM ranges can reuse them. */
 export function foldThreadFindText(text: string): string {
   if (!NON_ASCII.test(text)) return text.toLowerCase();
   let folded = "";
@@ -43,6 +43,10 @@ export function foldThreadFindText(text: string): string {
     const unit = text.charAt(index);
     if (unit === "‘" || unit === "’") {
       folded += "'";
+      continue;
+    }
+    if (unit === "“" || unit === "”") {
+      folded += '"';
       continue;
     }
     // Lowercasing İ adds a combining dot; fold it to a plain i so offsets stay put.

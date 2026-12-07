@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { describe, expect, it } from "vitest";
 
+import { fileChipMarkdown } from "./markdown-file-chip";
 import { remarkKeepWindowsPaths } from "./markdown-windows-paths";
 
 interface Node {
@@ -78,5 +79,14 @@ describe("remarkKeepWindowsPaths", () => {
     expect(text(parse(String.raw`${"`"}C:\me\.t3${"`"} and C:\me\.t3`))).toBe(
       String.raw`<code>C:\me\.t3</code> and C:\me\.t3`,
     );
+  });
+
+  it.each([
+    "file:///C:/work/[id]/page.tsx",
+    String.raw`file:///C:\work\app\page.tsx`,
+    "file:///home/me/[id]/page.tsx",
+  ])("keeps a copied file chip label %s whole when parsed again", (label) => {
+    const [link] = collect(parse(`See ${fileChipMarkdown(label, "/repo/page.tsx")} here`), "link");
+    expect(link && text(link)).toBe(label);
   });
 });

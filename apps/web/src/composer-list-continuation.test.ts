@@ -18,6 +18,11 @@ describe("composer list continuation", () => {
     expect(applyEdit("  * foo", listContinuationForEnter("  * foo", 7)!)).toBe("  * foo\n  * ");
   });
 
+  it("leaves numbers longer than nine digits alone", () => {
+    expect(listContinuationForEnter("1234567890. foo", 15)).toBeNull();
+    expect(listContinuationForEnter("123456789. foo", 14)).not.toBeNull();
+  });
+
   it("continues tasks unchecked", () => {
     expect(applyEdit("- [x] done", listContinuationForEnter("- [x] done", 10)!)).toBe(
       "- [x] done\n- [ ] ",
