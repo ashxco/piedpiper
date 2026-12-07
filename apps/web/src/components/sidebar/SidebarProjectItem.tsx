@@ -335,7 +335,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
         <SidebarMenuButton
           ref={isManualProjectSorting ? dragHandleProps?.setActivatorNodeRef : undefined}
           size="sm"
-          className={`h-8 gap-2.5 rounded-[10px] pl-2.5 pr-16! py-0 text-left hover:bg-foreground/5 group-hover/project-header:bg-foreground/5 group-hover/project-header:text-sidebar-accent-foreground ${
+          className={`h-7 gap-2.5 rounded-lg pl-2.5 pr-16! py-0 text-left hover:bg-foreground/5 group-hover/project-header:bg-foreground/5 group-hover/project-header:text-sidebar-accent-foreground ${
             isManualProjectSorting ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
           }`}
           {...(isManualProjectSorting && dragHandleProps ? dragHandleProps.attributes : {})}
@@ -578,7 +578,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
 
       <SidebarMenuSub
         ref={attachThreadListAutoAnimateRef}
-        className="mx-0 my-0 w-auto translate-x-0 gap-0 overflow-hidden px-0 py-0"
+        className="mx-0 my-0 w-auto translate-x-0 gap-0 overflow-hidden px-0 py-0 not-empty:mb-2"
       >
         {shouldShowThreadPanel && showEmptyThreadState ? (
           <SidebarMenuSubItem className="w-full" data-thread-selection-safe>
@@ -587,7 +587,8 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
               data-thread-selection-safe
               data-sidebar-row={`${projectRowId}:empty`}
               data-sidebar-parent={projectRowId}
-              className="flex w-full cursor-pointer items-center justify-center rounded-lg border border-dashed border-border/50 bg-muted/30 px-3 py-4 text-center transition-colors hover:border-border hover:bg-muted/50"
+              title="Start a thread"
+              className="flex h-7 w-full cursor-pointer items-center rounded-lg pl-9 pr-2.5 text-left text-[12px] text-muted-foreground/50 transition-colors duration-150 hover:bg-foreground/5 hover:text-muted-foreground"
               onClick={() => {
                 void handleNewThread(
                   project.id,
@@ -601,9 +602,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
                 );
               }}
             >
-              <span className="text-[11px] text-muted-foreground/50">
-                No threads yet. <span className="underline">Create</span>
-              </span>
+              No threads yet
             </button>
           </SidebarMenuSubItem>
         ) : null}

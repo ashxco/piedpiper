@@ -1606,7 +1606,7 @@ export default function Sidebar() {
               onDragEnd={handleProjectDragEnd}
               onDragCancel={handleProjectDragCancel}
             >
-              <SidebarMenu className="gap-3">
+              <SidebarMenu className="gap-px">
                 <SortableContext
                   items={renderedProjects.map((renderedProject) => renderedProject.project.id)}
                   strategy={verticalListSortingStrategy}
@@ -1624,7 +1624,7 @@ export default function Sidebar() {
               </SidebarMenu>
             </DndContext>
           ) : (
-            <SidebarMenu ref={attachProjectListAutoAnimateRef} className="gap-3">
+            <SidebarMenu ref={attachProjectListAutoAnimateRef} className="gap-px">
               {renderedProjects.map((renderedProject) => (
                 <SidebarMenuItem key={renderedProject.project.id} className="rounded-md">
                   {renderProjectItem(renderedProject, null)}
