@@ -1,5 +1,5 @@
 import type { GitBranch } from "@piedpiper/contracts";
-import { foldRefSearchText } from "@piedpiper/shared/git";
+import { refSearchMatches } from "@piedpiper/shared/git";
 import { Schema } from "effect";
 
 import { isMacPlatform } from "../lib/utils";
@@ -218,8 +218,7 @@ export function shouldIncludeBranchPickerItem(input: {
   createBranchItemValue: string | null;
   checkoutPullRequestItemValue: string | null;
 }): boolean {
-  const { itemValue, createBranchItemValue, checkoutPullRequestItemValue } = input;
-  const normalizedQuery = foldRefSearchText(input.normalizedQuery);
+  const { itemValue, normalizedQuery, createBranchItemValue, checkoutPullRequestItemValue } = input;
 
   if (normalizedQuery.length === 0) {
     return true;
@@ -233,8 +232,7 @@ export function shouldIncludeBranchPickerItem(input: {
     return true;
   }
 
-  const lowerItemValue = foldRefSearchText(itemValue);
-  if (lowerItemValue.includes(normalizedQuery)) {
+  if (refSearchMatches(itemValue, normalizedQuery)) {
     return true;
   }
 
@@ -243,6 +241,6 @@ export function shouldIncludeBranchPickerItem(input: {
   return (
     sanitizedQuery.length > 0 &&
     sanitizedQuery !== normalizedQuery &&
-    lowerItemValue.includes(sanitizedQuery)
+    refSearchMatches(itemValue, sanitizedQuery)
   );
 }

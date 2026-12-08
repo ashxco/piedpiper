@@ -99,6 +99,9 @@ function supportsHighlights(): boolean {
   );
 }
 
+/** On the searched container while find paints; scopes the find `::highlight` rules in index.css. */
+export const THREAD_FIND_HIGHLIGHT_MARKER = "data-thread-find-highlights";
+
 function clearHighlights(): void {
   CSS.highlights.delete(THREAD_FIND_HIGHLIGHT_NAME);
   CSS.highlights.delete(THREAD_FIND_ACTIVE_HIGHLIGHT_NAME);
@@ -132,6 +135,9 @@ export function useThreadFindHighlights(input: {
 
   useEffect(() => {
     if (!supportsHighlights() || !container || foldedQuery.length === 0) return;
+    // The ::highlight rules in index.css match only under this marker. Every range is collected
+    // from rows inside the container, so all of them stay under it.
+    container.setAttribute(THREAD_FIND_HIGHLIGHT_MARKER, "");
     // Only changed or newly mounted rows get walked again; removed rows release their ranges.
     const rangesByRow = new Map<Element, Range[]>();
     const paint = () => {
@@ -193,6 +199,7 @@ export function useThreadFindHighlights(input: {
       if (frame !== null) window.cancelAnimationFrame(frame);
       paintRef.current = null;
       clearHighlights();
+      container.removeAttribute(THREAD_FIND_HIGHLIGHT_MARKER);
     };
   }, [container, foldedQuery]);
 

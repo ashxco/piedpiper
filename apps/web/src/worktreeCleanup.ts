@@ -32,7 +32,14 @@ export function getOrphanedWorktreePathForThread(
       return false;
     }
     const otherPath = normalizeWorktreePath(thread.worktreePath);
-    return otherPath !== null && normalizeWorktreePathForComparison(otherPath) === targetKey;
+    if (otherPath === null) return false;
+    // A thread working in a folder inside this worktree needs it too.
+    const otherKey = normalizeWorktreePathForComparison(otherPath);
+    return (
+      otherKey === targetKey ||
+      otherKey.startsWith(`${targetKey}/`) ||
+      otherKey.startsWith(`${targetKey}\\`)
+    );
   });
 
   return isShared ? null : targetWorktreePath;

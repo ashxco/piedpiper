@@ -869,6 +869,20 @@ it("resolveLaunchEnv strips ELECTRON_RUN_AS_NODE and PIEDPIPER_* while keeping o
   assert.deepEqual(env, { PATH: "/usr/bin", HOME: "/home/user", PIEDPIPERISH: "kept" });
 });
 
+// zsh rewrites argv[0] from an inherited ARGV0, which breaks argv[0]-dispatched tools like mise.
+it("resolveLaunchEnv drops the AppImage runtime env and its mount entries", () => {
+  const appDir = "/tmp/.mount_PiedPiperAbc";
+  const env = resolveLaunchEnv({
+    PATH: `${appDir}/usr/bin:/usr/local/bin`,
+    DISPLAY: ":0",
+    APPIMAGE: "/home/user/Pied-Piper.AppImage",
+    APPDIR: appDir,
+    ARGV0: "/home/user/Pied-Piper.AppImage",
+    OWD: "/home/user",
+  });
+  assert.deepEqual(env, { PATH: "/usr/local/bin", DISPLAY: ":0" });
+});
+
 it.layer(NodeServices.layer)("isCommandAvailable", (it) => {
   it.effect("resolves win32 commands with PATHEXT", () =>
     Effect.gen(function* () {

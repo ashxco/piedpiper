@@ -50,6 +50,7 @@ import {
   FileSystem,
   Fiber,
   Layer,
+  Option,
   Queue,
   Random,
   Ref,
@@ -87,6 +88,10 @@ import {
   claudeTaskOutputRoot,
   tailClaudeTaskOutput,
 } from "./ClaudeTaskOutputTail.ts";
+import {
+  claudeAutoMemoryRestores,
+  isUnchangedSinceRemovedWrite,
+} from "./claudeAutoMemoryRollback.ts";
 import {
   claudeGoalMetByTurn,
   claudeGoalsEqual,
@@ -4441,6 +4446,79 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     },
   );
 
+  // The newest `<configDir>/projects/<project>/<sessionId>.jsonl`; the project folder name is
+  // derived from the cwd Claude saw, so look in every one rather than re-derive it.
+  const locateClaudeTranscript = Effect.fn("locateClaudeTranscript")(function* (
+    projectsDir: string,
+    sessionId: string,
+  ) {
+    let newest: { readonly path: string; readonly mtimeMs: number } | undefined;
+    const projects = yield* fileSystem
+      .readDirectory(projectsDir)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    for (const project of projects) {
+      const candidate = Path.join(projectsDir, project, `${sessionId}.jsonl`);
+      const stats = yield* fileSystem.stat(candidate).pipe(Effect.option);
+      if (Option.isNone(stats) || stats.value.type !== "File") continue;
+      const mtimeMs = Option.match(stats.value.mtime, {
+        onNone: () => 0,
+        onSome: (mtime) => mtime.getTime(),
+      });
+      if (newest === undefined || mtimeMs > newest.mtimeMs) newest = { path: candidate, mtimeMs };
+    }
+    return newest?.path;
+  });
+
+  // Auto-memory lives outside the workspace and is read by every later session, so the notes
+  // removed turns wrote would outlive the rewind; undo the ones nobody changed since.
+  const undoRemovedAutoMemoryWrites = Effect.fn("undoRemovedAutoMemoryWrites")(
+    function* (context: ClaudeSessionContext, sessionId: string, cursorUuid: string | null) {
+      const configDir =
+        context.claudeConfigDir ??
+        buildClaudeChildEnv().CLAUDE_CONFIG_DIR ??
+        Path.join(OS.homedir(), ".claude");
+      const projectsDir = Path.resolve(configDir, "projects");
+      const transcriptPath = yield* locateClaudeTranscript(projectsDir, sessionId);
+      if (transcriptPath === undefined) return;
+      const restores = claudeAutoMemoryRestores({
+        transcriptLines: (yield* fileSystem.readFileString(transcriptPath)).split("\n"),
+        headUuid: undefined,
+        cursorUuid,
+        isMemoryPath: (filePath) => {
+          const relative = Path.relative(projectsDir, Path.resolve(filePath));
+          const [project, folder, ...rest] = relative.split(Path.sep);
+          return (
+            !Path.isAbsolute(relative) &&
+            project !== undefined &&
+            project !== "" &&
+            project !== ".." &&
+            folder === "memory" &&
+            rest.length > 0
+          );
+        },
+      });
+      for (const restore of restores) {
+        const current = yield* fileSystem
+          .readFileString(restore.filePath)
+          .pipe(Effect.orElseSucceed(() => undefined));
+        if (!isUnchangedSinceRemovedWrite(current, restore)) continue;
+        yield* restore.restore === null
+          ? fileSystem.remove(restore.filePath)
+          : fileSystem.writeFileString(restore.filePath, restore.restore);
+      }
+    },
+    // Best effort: a memory note that survives must never fail the rollback itself.
+    (effect, context) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("claude.auto_memory_rollback.failed", {
+            threadId: context.session.threadId,
+            cause,
+          }),
+        ),
+      ),
+  );
+
   const rollbackThread: ClaudeAdapterShape["rollbackThread"] = Effect.fn("rollbackThread")(
     function* (threadId, numTurns) {
       const context = yield* requireSession(threadId);
@@ -4471,6 +4549,9 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       // Claude restores a goal from its transcript, so one set in a removed turn is gone with it.
       const previousGoal = context.goal;
       const goalKept = previousGoal !== null && retainedCount > (context.goalSetAtTurn ?? 0);
+      if (sessionId !== undefined && (retainedCount === 0 || rollbackAt)) {
+        yield* undoRemovedAutoMemoryWrites(context, sessionId, rollbackAt ?? null);
+      }
       // Resuming at the kept turn's last entry trims Claude's history; no kept turns starts fresh.
       yield* startSessionUnguarded({
         ...context.startInput,

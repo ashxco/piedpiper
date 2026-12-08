@@ -21,6 +21,7 @@ import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
 import { EDITORS, OpenError, type EditorId } from "@piedpiper/contracts";
+import { stripAppImageRuntimeEnv } from "@piedpiper/shared/appImageRuntimeEnv";
 import {
   hasWindowsShimUnsafeChars,
   resolveSpawnCommand,
@@ -1063,11 +1064,14 @@ const resolveFileManagerRevealLaunch = Effect.fn("resolveFileManagerRevealLaunch
  * Build the environment for a launched editor or file manager. The desktop app
  * runs this server with ELECTRON_RUN_AS_NODE, which an Electron-based editor
  * (VS Code's CLI, Cursor) would inherit and start as plain Node. Server-only
- * PIEDPIPER_* settings are dropped for the same reason.
+ * PIEDPIPER_* settings are dropped for the same reason. Launched from the AppImage,
+ * the AppImage runtime's markers (APPIMAGE, APPDIR, ARGV0, OWD) and its mount
+ * entries in PATH and similar lists are dropped too: zsh rewrites argv[0] from an
+ * inherited ARGV0, and mount paths would resolve commands against the AppImage.
  */
 export function resolveLaunchEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(env)) {
+  for (const [key, value] of Object.entries(stripAppImageRuntimeEnv(env))) {
     const normalizedKey = key.toUpperCase();
     if (normalizedKey === "ELECTRON_RUN_AS_NODE" || normalizedKey.startsWith("PIEDPIPER_")) {
       continue;

@@ -767,6 +767,13 @@ describe("resolvePathLinkTarget", () => {
     expect(resolvePathLinkTarget("~/notes.md:3", cwd)).toBe(expected);
   });
 
+  it("finds a local path destination after a URL label", () => {
+    expect(extractTerminalLinks("[https://example.com](./src/main.ts:12)")).toEqual([
+      { kind: "url", text: "https://example.com", start: 1, end: 20 },
+      { kind: "path", text: "./src/main.ts:12", start: 22, end: 38 },
+    ]);
+  });
+
   it("expands ~/ against /root when the server runs as root", () => {
     expect(resolvePathLinkTarget("~/notes.md:3", "/root/project")).toBe("/root/notes.md:3");
     expect(resolvePathLinkTarget("~/notes.md:3", "/root")).toBe("/root/notes.md:3");

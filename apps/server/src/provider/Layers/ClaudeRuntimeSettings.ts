@@ -47,6 +47,14 @@ function isClaudeEnvTruthy(value: string | undefined): boolean {
   return value !== undefined && ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
+// Claude Code reads token counts such as "400k" or "1M", not just plain numbers.
+function parseClaudeEnvTokenCount(value: string): number {
+  const trimmed = value.trim();
+  const suffix = trimmed.slice(-1).toLowerCase();
+  const multiplier = suffix === "k" ? 1_000 : suffix === "m" ? 1_000_000 : 1;
+  return Number(multiplier === 1 ? trimmed : trimmed.slice(0, -1)) * multiplier;
+}
+
 /** Files are ordered highest priority first; an explicit model `auto` stops fallback. */
 export function resolveClaudeRuntimeSettings(input: {
   readonly settings: ReadonlyArray<Record<string, unknown>>;
@@ -77,7 +85,9 @@ export function resolveClaudeRuntimeSettings(input: {
   const compactEnv = envValue("CLAUDE_CODE_AUTO_COMPACT_WINDOW");
   let autoCompactWindow: string | undefined =
     input.autoCompactWindow ||
-    (compactEnv === undefined ? undefined : validCompactWindow(Number(compactEnv)));
+    (compactEnv === undefined
+      ? undefined
+      : validCompactWindow(parseClaudeEnvTokenCount(compactEnv)));
   for (const settings of input.settings) {
     autoCompactWindow ??= compactWindow(settings, (input.model ?? "").replace(/\[1m\]$/i, ""));
   }

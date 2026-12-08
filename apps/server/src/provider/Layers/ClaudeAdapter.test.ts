@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -466,6 +466,9 @@ const completedTurn = (events: ReadonlyArray<ProviderRuntimeEvent>) => {
   const completed = events.find((event) => event.type === "turn.completed");
   return completed?.type === "turn.completed" ? completed.payload : undefined;
 };
+
+const transcriptEntry = (uuid: string, parentUuid: string, toolUseResult?: unknown) =>
+  JSON.stringify({ type: "user", uuid, parentUuid, isSidechain: false, toolUseResult });
 
 describe("ClaudeAdapterLive", () => {
   it.effect("returns validation error for non-claude provider on startSession", () => {
@@ -4202,6 +4205,89 @@ describe("ClaudeAdapterLive", () => {
     }).pipe(
       Effect.provideService(Random.Random, makeDeterministicRandomService()),
       Effect.provide(harness.layer),
+    );
+  });
+
+  it.effect("rollbackThread undoes auto-memory notes the removed turns wrote", () => {
+    const configDir = mkdtempSync(path.join(os.tmpdir(), "claude-memory-rollback-"));
+    const harness = makeHarness({
+      newQueryPerSession: true,
+      settings: { providers: { claudeAgent: { homePath: configDir } } },
+    });
+    return Effect.gen(function* () {
+      const adapter = yield* ClaudeAdapter;
+      const session = yield* adapter.startSession({
+        threadId: THREAD_ID,
+        provider: "claudeAgent",
+        runtimeMode: "full-access",
+      });
+      const sessionId = harness.getLastCreateQueryInput()?.options.sessionId;
+      assert.equal(typeof sessionId, "string");
+
+      const runTurn = (input: string, assistantUuid: string) =>
+        Effect.gen(function* () {
+          yield* adapter.sendTurn({ threadId: session.threadId, input, attachments: [] });
+          const completedFiber = yield* Stream.filter(
+            adapter.streamEvents,
+            (event) => event.type === "turn.completed",
+          ).pipe(Stream.runHead, Effect.forkChild);
+          harness.getLatestQuery().emit({
+            type: "assistant",
+            session_id: sessionId,
+            uuid: assistantUuid,
+            parent_tool_use_id: null,
+            message: { id: `msg-${assistantUuid}`, model: "claude-opus-4-6", content: [] },
+          } as unknown as SDKMessage);
+          harness.getLatestQuery().emit({
+            type: "result",
+            subtype: "success",
+            is_error: false,
+            errors: [],
+            session_id: sessionId,
+          } as unknown as SDKMessage);
+          yield* Fiber.join(completedFiber);
+        });
+
+      yield* runTurn("Say hello.", "assistant-kept");
+      yield* runTurn("Remember the secret word pineapple.", "assistant-removed");
+
+      const projectDir = path.join(configDir, "projects", "-repo");
+      const memoryDir = path.join(projectDir, "memory");
+      mkdirSync(memoryDir, { recursive: true });
+      const note = path.join(memoryDir, "secret-word.md");
+      const index = path.join(memoryDir, "MEMORY.md");
+      writeFileSync(note, "pineapple");
+      // Another session added to the index after the removed turn; that write must survive.
+      writeFileSync(index, "- pineapple\n- from another session\n");
+      writeFileSync(
+        path.join(projectDir, `${sessionId}.jsonl`),
+        [
+          JSON.stringify({ type: "assistant", uuid: "assistant-kept", parentUuid: null }),
+          transcriptEntry("removed-1", "assistant-kept", {
+            type: "create",
+            filePath: note,
+            content: "pineapple",
+            originalFile: null,
+          }),
+          transcriptEntry("removed-2", "removed-1", {
+            type: "create",
+            filePath: index,
+            content: "- pineapple\n",
+            originalFile: null,
+          }),
+          JSON.stringify({ type: "assistant", uuid: "assistant-removed", parentUuid: "removed-2" }),
+        ].join("\n"),
+      );
+
+      yield* adapter.rollbackThread(session.threadId, 1);
+
+      assert.equal(harness.getLastCreateQueryInput()?.options.resumeSessionAt, "assistant-kept");
+      assert.isFalse(existsSync(note));
+      assert.equal(readFileSync(index, "utf8"), "- pineapple\n- from another session\n");
+    }).pipe(
+      Effect.provideService(Random.Random, makeDeterministicRandomService()),
+      Effect.provide(harness.layer),
+      Effect.ensuring(Effect.sync(() => rmSync(configDir, { recursive: true, force: true }))),
     );
   });
 

@@ -99,6 +99,25 @@ describe("getOrphanedWorktreePathForThread", () => {
     );
   });
 
+  it("keeps a worktree another thread uses through a folder inside it", () => {
+    const deleted = makeThread({ id: ThreadId.makeUnsafe("thread-1"), worktreePath: "/repo/wt" });
+    const nested = (worktreePath: string) =>
+      makeThread({ id: ThreadId.makeUnsafe("thread-2"), worktreePath });
+    expect(
+      getOrphanedWorktreePathForThread([deleted, nested("/repo/wt/packages/app")], deleted.id),
+    ).toBeNull();
+    expect(getOrphanedWorktreePathForThread([deleted, nested("/repo/wt2")], deleted.id)).toBe(
+      "/repo/wt",
+    );
+    const windows = makeThread({
+      id: ThreadId.makeUnsafe("thread-1"),
+      worktreePath: "C:\\repo\\wt",
+    });
+    expect(
+      getOrphanedWorktreePathForThread([windows, nested("c:/repo/wt/packages/app")], windows.id),
+    ).toBeNull();
+  });
+
   it("ignores threads linked to different worktrees", () => {
     const threads = [
       makeThread({

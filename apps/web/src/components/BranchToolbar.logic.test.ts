@@ -527,6 +527,19 @@ describe("shouldIncludeBranchPickerItem with a Greek query", () => {
   });
 });
 
+describe("shouldIncludeBranchPickerItem with accents", () => {
+  it("matches a branch whose accent is decomposed differently from the query", () => {
+    expect(
+      shouldIncludeBranchPickerItem({
+        itemValue: "fix/cafe\u0301",
+        normalizedQuery: "caf\u00e9",
+        createBranchItemValue: null,
+        checkoutPullRequestItemValue: null,
+      }),
+    ).toBe(true);
+  });
+});
+
 describe("shouldIncludeBranchPickerItem with a spaced query", () => {
   const base = { createBranchItemValue: null, checkoutPullRequestItemValue: null };
 

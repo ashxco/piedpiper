@@ -5,6 +5,7 @@ import {
   flattenTemporaryWorktreeBranchName,
   foldRefSearchText,
   isTemporaryWorktreeBranch,
+  refSearchMatches,
   sanitizeBranchFragment,
 } from "./git";
 
@@ -24,6 +25,16 @@ describe("foldRefSearchText", () => {
   it("folds a final sigma so a lowercased prefix still matches the longer name", () => {
     expect(foldRefSearchText("feature/ΟΣ")).toBe("feature/οσ");
     expect(foldRefSearchText("feature/ΟΣΑ")).toContain(foldRefSearchText("feature/ΟΣ"));
+  });
+});
+
+describe("refSearchMatches", () => {
+  it("matches composed and decomposed accents and keeps literal matches", () => {
+    expect(refSearchMatches("fix/cafe\u0301", "CAF\u00c9")).toBe(true);
+    expect(refSearchMatches("fix/caf\u00e9", "cafe\u0301")).toBe(true);
+    // NFD reorders the marks so the decomposed name no longer contains the query; the literal check still matches.
+    expect(refSearchMatches("fix/caf\u00e9\u0327", "caf\u00e9")).toBe(true);
+    expect(refSearchMatches("fix/cafe", "caf\u00e9")).toBe(false);
   });
 });
 

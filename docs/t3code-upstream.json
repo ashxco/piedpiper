@@ -3,9 +3,9 @@
   "repository": "https://github.com/pingdotgg/t3code",
   "branch": "main",
   "reviewedThrough": {
-    "sha": "5860bfcc94085d5f1496f85ad251960f8606aa6e",
-    "committedAt": "2026-12-07T21:17:37Z",
-    "reviewedAt": "2026-12-07T22:05:55Z"
+    "sha": "e625fb7107fc9297d5ac23a39ed85e2b845a9b53",
+    "committedAt": "2026-12-08T18:05:14Z",
+    "reviewedAt": "2026-12-08T18:20:27Z"
   },
   "outOfScope": [
     {
@@ -47667,6 +47667,1134 @@
         }
       ],
       "completedAt": "2026-12-07T22:05:55Z"
+    },
+    {
+      "fromExclusive": "5860bfcc94085d5f1496f85ad251960f8606aa6e",
+      "toInclusive": "e625fb7107fc9297d5ac23a39ed85e2b845a9b53",
+      "toCommittedAt": "2026-12-08T18:05:14Z",
+      "startedAt": "2026-12-08T18:10:00Z",
+      "status": "completed",
+      "comparison": {
+        "status": "ahead",
+        "commitCount": 178,
+        "uniqueCommitCount": 178,
+        "allPagesFetched": true
+      },
+      "note": "178 commits triaged on 2026-12-08: 31 touch only upstream-only code; 147 compared by hand. 9 adopted and handwritten to fit the fork, 2 deferred, 6 already present, 161 not applicable.",
+      "commits": [
+        {
+          "sha": "0efff52d0b5c32482d7735cbbc708aae72e9cebf",
+          "subject": "fix(server): a hook-rejected first commit no longer leaves files staged in a new repository (#50993)",
+          "status": "not_applicable",
+          "reason": "Git commit flow, removed from Pied Piper."
+        },
+        {
+          "sha": "5034b6711db49302bd4e81477c8c018a47f6290a",
+          "subject": "fix(server): whole-word regex search finds words past 100 partial hits in a file (#51005)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "20c6be0f7184b0c0d8ee508e44b226d0c6e781c1",
+          "subject": "fix(mobile-nitro): hiding tests in a PR diff keeps loading pages until a file shows (#51001)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "1329d710f2de5f5bc266b2e01a6abe0a006f1f00",
+          "subject": "fix(desktop): quit hint shows above open popups (#50989)",
+          "status": "already_present",
+          "reason": "QuitHoldOverlay already sits above our popups (z-100 over z-50)."
+        },
+        {
+          "sha": "36790961e7bea27ca4f048b825eb9446cce0ba4f",
+          "subject": "fix(server): ACP Registry branch naming no longer times out while the agent starts (#50992)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "8a21c8651e9c2e7019d86ee50fe1727e4faa17e7",
+          "subject": "fix(ci): restore nightly release builds (#51018)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "4a68c84103da3859d8b363a009216590b1b795ed",
+          "subject": "fix(server): stop showing “Connecting to Claude” while waiting for a reply (#51023)",
+          "status": "not_applicable",
+          "reason": "Our Claude adapter has no startup-phase \"Connecting\" reporting."
+        },
+        {
+          "sha": "962ed9cbca0d204e6fd1123a06c2143b020d05a3",
+          "subject": "fix(pi): a steer sent while Pi is thinking no longer folds the answer it finished first (#51019)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "6e864a17b24898fb91aee5dcb0ef145659c26111",
+          "subject": "fix(web): sidebar issue badge shows the whole issue key (#51015)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "4de092c5c3c53257b98964ec430ecb7a05983371",
+          "subject": "fix(ci): nightly release summary no longer sends half an emoji (#51049)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "3a9e9d0d643526c50a35f3b52dd281cdcfdf3070",
+          "subject": "perf(web): scrolling a long chat no longer restyles every element for unused highlights (#50489)",
+          "status": "adopted",
+          "reason": "Thread-find ::highlight rules apply only under a data-thread-find-highlights marker set while find is open, so scrolling a long chat no longer restyles every element for them.",
+          "localFiles": [
+            "apps/web/src/index.css",
+            "apps/web/src/components/chat/threadFindHighlights.ts",
+            "apps/web/src/components/chat/threadFindHighlights.browser.tsx"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "2558a5ae35d30a25d5081ab4e0e7a4dfb14adb7f",
+          "subject": "perf(server): streaming thread shell refreshes no longer reread every finished tool (#50372)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d6af543d8fe027daae8034d1edc6daa10ba3768b",
+          "subject": "chore(release): prepare v0.1.15",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "29426f3f6a003d84adc4535ff454b03b7d3dc406",
+          "subject": "feat(server): show Input when a background wait needs the user (#51045)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "fd808ea0429d79cc1516ee23cf98abf1fc10ffac",
+          "subject": "fix(server): terminals open right away while Commit & Push runs (#51096)",
+          "status": "not_applicable",
+          "reason": "Commit & Push, removed from Pied Piper."
+        },
+        {
+          "sha": "c94657dc51e064fef3725427d283c3445448f669",
+          "subject": "fix(server): container memory warning follows the container's own cgroup (#51107)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3e503945cc9c94cbbab55f4f5fe3ec4d8b39c126",
+          "subject": "feat(mobile-nitro): math stays as typed in your messages, drag up dismisses the keyboard, and @ finds other projects (#51119)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "58398cdd85a8c2d972b1e73d1d672ec01c367e98",
+          "subject": "fix(web,mobile): MCP App thread links open the thread in T3 (#51093)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "e7f20c0d918c2816482292a9ee70885b7aded146",
+          "subject": "fix(tailscale): Serve comes back after a slow or failed startup check (#51116)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "fe13da2e6691ce21f63cc9503a50fea3eb769a32",
+          "subject": "fix(server): a queued fresh-context send ends the old Claude session (#51118)",
+          "status": "already_present",
+          "reason": "A fresh-context start already stops the previous Claude context in startSessionUnguarded."
+        },
+        {
+          "sha": "3e9ce2748b9bccd10cd839a2ccbf1d28728054cd",
+          "subject": "fix(server): Claude picker keeps the gateway model the default-model variables point at (#51120)",
+          "status": "already_present",
+          "reason": "claudeModelsFromReported keys picker rows on the resolved model, so gateway aliases already list under it."
+        },
+        {
+          "sha": "f1217dbc0511470b11f35fe09ec06789868e1ba9",
+          "subject": "fix(server): editors and browsers opened from the AppImage no longer inherit its runtime env (#51136)",
+          "status": "adopted",
+          "reason": "resolveLaunchEnv strips the AppImage runtime environment, so editors and file managers opened from the AppImage do not inherit it.",
+          "localFiles": ["apps/server/src/open.ts", "apps/server/src/open.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the server suite passes."
+        },
+        {
+          "sha": "c91e94830d20c9b15a2765904053df1d46627071",
+          "subject": "feat(web): add a provider straight from the model picker (#51065)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "60e30d5237a64cf8d95538e766b9174e7588d4a2",
+          "subject": "feat(threads): EXPERIMENTAL group related threads across projects and machines (#51000)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "1526a5e8292d6ebe1f1d57af4e9d37747aa30d93",
+          "subject": "perf(server): agent awareness reads its relay secrets concurrently (#50827)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "0b8ded84f17734a890839268b8213c61380a42eb",
+          "subject": "fix(server): Antigravity checks no longer stall the server when its environment is large (#51147)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "aa1e4041ce39c850a78a561cf04c5b2aa9091abb",
+          "subject": "perf(azure-devops): work item details no longer wait on three az rounds (#51145)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "c1265789680b6ef33150112f3827d72c1dcea02b",
+          "subject": "fix(client-runtime): CUDA files (.cu, .cuh) get syntax colours (#51146)",
+          "status": "not_applicable",
+          "reason": "We highlight with shiki, which has no CUDA grammar."
+        },
+        {
+          "sha": "3f8d8961ea428fdc3b776e4e03b08ca958b2e819",
+          "subject": "fix(mobile-nitro): launch opens Chats when tabs are hidden or reordered (#51151)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "15a3ce8d56336fe98a388f7582830cbb60511b99",
+          "subject": "fix(web): thread group connector lines no longer have gaps or bright spots (#51157)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "0aa73de7a841c1bdd6dc64141f893f20e37b956a",
+          "subject": "fix(web): question option badges can be picked from the answer box (#37353)",
+          "status": "deferred",
+          "reason": "Alt+digit option picking from the answer box needs a rework of our pending-input shortcut handler; optional UX."
+        },
+        {
+          "sha": "c91eac11d49f3b60bd08eea203ba64245160f6f3",
+          "subject": "fix(client-runtime): undoing Settle keeps a pinned thread's Active position (#50606)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "cf9720cd6e52277d3dad64136e097384e63792d7",
+          "subject": "fix(shared): branch search finds names typed with decomposed accents (#50593)",
+          "status": "adopted",
+          "reason": "New refSearchMatches compares composed and decomposed accents; server branch search and the branch picker use it.",
+          "localFiles": [
+            "packages/shared/src/git.ts",
+            "packages/shared/src/git.test.ts",
+            "apps/server/src/git/Layers/GitParsers.ts",
+            "apps/server/src/git/Layers/GitParsers.test.ts",
+            "apps/web/src/components/BranchToolbar.logic.ts",
+            "apps/web/src/components/BranchToolbar.logic.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the server suite passes."
+        },
+        {
+          "sha": "3fcb5a5d98c7f0016b25b8ae4ad55603139d4c90",
+          "subject": "fix(client-runtime): searching a provider in the model picker keeps newest models first (#50617)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "dd4fe805d875b6e033b34f60f36797dd84695ac0",
+          "subject": "fix(mobile): returning to cached threads shows syncing instead of stale Done (#51161)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "03d5aa99a1df9767ee6ff23367c68b09ef80f2d6",
+          "subject": "fix(mobile): Android PDF Try again picks up a reconnected address (#50582)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "27619955e1652d528b72f15ceadb25f3645fdebb",
+          "subject": "fix(desktop): in-page URL changes no longer drop an open preview annotation (#50615)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "5921dbc6373c0d3ed2b3f75175ba4c8997a5900b",
+          "subject": "fix(server): preview automation selects the named option when choices share a value (#50605)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "24568b7b833dfcc5c05d395df785435264b16f78",
+          "subject": "fix(server): omit nested field results inside Word field codes (#50636)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d6b0620d0f02ea9ff2003086d610a65c6b3a9217",
+          "subject": "fix(client-runtime): cmd commands with unquoted relative paths keep the program name (#50580)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3ae7a6cfdf6297c3950ab114c1bf55e381e46ab9",
+          "subject": "fix(server): Back turns off when a Browser page fails or crashes (#50624)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d3f63529b5cadb60e40f4f3359e58df701ec1df0",
+          "subject": "fix(server): thread moves carry Git LFS repositories and subagent work (#51155)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "128fdfd476d3ea0f54ab4ab3e09909dab2723ffe",
+          "subject": "fix(server): a stash no longer blocks moving a thread from a clean submodule checkout (#50614)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "5c90723ab33635bfa948faf07b7a0da6d04922f9",
+          "subject": "feat(workflows): page runs() and `t3 workflow list` past 500 runs (#51185)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ee2db3f1fd3b57a2481ad2063e7953896b0c0f87",
+          "subject": "fix(server): cancelling a queued remote task no longer stops its whole thread when its status can't be read (#50618)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3e66cd8a0e220554e27ae239f9baaff72495aa9f",
+          "subject": "fix(mobile-nitro): image syntax in a list item's code block stays literal (#50579)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "681fbc6a2c8487169e32a27aa02bc5ec514c05f2",
+          "subject": "fix(server): reject false whole-word regex results on long lines (#50631)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "25330c81fa751a120f3361ef4a409544d7ac374d",
+          "subject": "fix(relay): unlinked machines, stale devices and stuck activity no longer stay forever (#42477)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "d22119806b9ac4ecc829445757eeac730c327675",
+          "subject": "fix(server): settling a Windows thread keeps a running nested PowerShell open (#50597)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "6d5c6839af671af8fc0eaf8795a7db5cc2cf73eb",
+          "subject": "fix(desktop): cancelling an annotation restores inline !important styles (#50629)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "7939e63b3c0ac2ae39a33eee350de4b7f3c7e563",
+          "subject": "fix(server): moving a thread mid-merge asks you to resolve the conflict first (#50647)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "f6f34811f10b0d62d3a85a11a0f0942a089f322e",
+          "subject": "fix(desktop): freehand annotations follow the pointer after the preview is resized (#50642)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "8533e7f05b94a45c7942c2a89dc7ef1d44cd86f4",
+          "subject": "fix(mobile-nitro): a restored PR chat set to Current checkout starts in the checkout (#50612)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "7d7e99398fe465e33e0f6ba54600e39add65abc4",
+          "subject": "fix(server): Codex hook warnings now show in the chat (#51195)",
+          "status": "adopted",
+          "reason": "Codex hook/completed warning entries (a hook systemMessage) now reach the chat as a runtime warning whatever the run status, together with any stop reason in one message.",
+          "localFiles": [
+            "apps/server/src/provider/Layers/CodexAdapterHelpers.ts",
+            "apps/server/src/provider/Layers/CodexAdapterHelpers.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the server suite passes."
+        },
+        {
+          "sha": "fa816b363bc60486b0a5532c06a0b8953f0d4320",
+          "subject": "fix(server): a move confirms after its source checkout is removed (#50625)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "85a1dfb2b1ede22e6f1e4a2b02396042b4ec6a89",
+          "subject": "fix(server): a Browser popup that loads before it is adopted shows Refresh (#50640)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "70088d8ba4602517e0e128cd67ab48437745e58e",
+          "subject": "fix(server): keep unrelated link wakes from holding remote follow-ups (#50635)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3520bf5c447f2be6cbf456d321dc3d3b8e6f7e4c",
+          "subject": "feat(connect): pair directly over T3 Connect so found routes survive relay outages (#51174)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "09c127221185d8aa1626ff9dfcf27acd67145a3e",
+          "subject": "fix(server): thread moves try other remotes when the first one times out (#50611)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "160403dd89296515b210fc70ac2730d8788ad1b7",
+          "subject": "fix(server): Windows sessions no longer close under an agent's running dev server (#51186)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "0f926682ac7fde18a49aaec9a5a55133c2ccee80",
+          "subject": "fix(mobile): closing a context sheet no longer leaves an attachment error dialog (#50577)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "e875148eba9263f5bc667162feaa513243eb4d4c",
+          "subject": "fix(client-runtime): label PowerShell call-operator commands without space before quoted executables (#50664)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "37d4f0306c0637d8238f4635861a447d2088837e",
+          "subject": "fix(server): workflow run titles, details, and previews keep flags, joined emoji, and combining marks whole at their length limits (#50668)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "cba46396365e09bacd30008990516e1fbcfa56f7",
+          "subject": "fix(server): a move accepted during startup recovery departs when its turn ends (#50633)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ab30ad7e922ce7ccbdcf2ca4727dcbded5a6ba02",
+          "subject": "fix(shared): keep a file link chip when full-width punctuation follows it (#50701)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "70f6c021f7ac231bff7cfc17c25aa02d138e04c8",
+          "subject": "fix(evals): an interrupted model reply no longer stops workflow evals from saving the run (#50698)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "9cc26af7c95d79d1621510e99cc78a90ee637b72",
+          "subject": "perf(azure-devops): work item details start fewer az processes when several load together (#51203)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "e4cf750abd5b8eff10f49714a8174b4d6dd6bbb6",
+          "subject": "fix(server): the Browser panel says why its headless browser cannot start (#50651)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "5c5a28e1f9792e967e5a397505cafe90c289ee14",
+          "subject": "fix(web): highlight the paragraph Read Aloud is speaking (#50634)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "5ae847b3b05fa9639ed30a471177337fb5f0c300",
+          "subject": "fix(shared): equal thread matches at the use cap now order by use (#51201)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "75d7608ed432785c1d033812c5ca775ef78a6a59",
+          "subject": "fix(mobile): pending tasks stay unsent while their Delete confirmation is open (#50628)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "c5be9f9d129a192f42bdb21932d102f062791452",
+          "subject": "fix(evals): arm comparison no longer counts cut-short samples as passes (#50679)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "a1fefdf44117e1a63ed30e3d6354cb4b8cdaefa1",
+          "subject": "fix(evals): arm comparison finds its default cases in checkouts with spaces (#50684)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "8c4619c794b9ec31f5b3432b743130ece7778e4c",
+          "subject": "fix(evals): workflow authoring compares a rerun against the baseline it was given (#50686)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "aa164b7092c6db4db5bcaa36f86ccd413f522952",
+          "subject": "fix(mobile): searching transcription models by language name finds them (#50687)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "6d64db54245431f18d61e373d420b73331c1c101",
+          "subject": "fix(server): No project threads turn on when a slow startup Git check recovers (#51212)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "4f7fcb929d460cf72818a851c14bd006c5a34b97",
+          "subject": "fix(client-runtime): folder picker Tab completion no longer splits flag or joined emoji (#50738)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "316668879998e127217553b3fd9baad2b6832203",
+          "subject": "fix(web): Set price lets you choose where to apply the price (#50692)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "e4a411e4aa1970df7820e1cdbbe76f1765126a07",
+          "subject": "fix(web): clearing a cache price no longer asks for prices on environments using automatic pricing (#50685)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ad292400a27eaeb311a69f8a4b4c5ad41b4e0ec2",
+          "subject": "fix(shared): count Indic and Sinhala conjuncts as one grapheme in project monogram validation (#50730)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ed985c5854f2dd856f483d4e328dd91397910af2",
+          "subject": "fix(mobile): clearing an empty Android search keeps the thread list position (#50700)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "260504fbb0eed64c38b990b566da181a3ee30c39",
+          "subject": "fix(mobile): transcription model picker shows a retry when the catalog fails to load (#50694)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "85a9e0abfc5dc01dd02da26d2f6176342b8bfb3b",
+          "subject": "fix(mobile): Settings search finds Read aloud under Voice (#50681)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "55d1301ae4fa01b370c671d5a06a50fe4e70bb09",
+          "subject": "fix(mobile-nitro): tab bar lives in the sidebar on iPad and the unfolded Duo (#51227)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "fe9a070fa99290b1ba682cf8304c39b5f6c08a0d",
+          "subject": "fix(server): terminal programs get query replies after a stalled viewer catches up (#50648)",
+          "status": "deferred",
+          "reason": "Terminal query replies after overflow need per-viewer tracking our single output stream lacks; large for a rare stall."
+        },
+        {
+          "sha": "d7ee6db4c8ae89cba737898903c182b18a636884",
+          "subject": "fix(web): holding Cmd no longer shifts a hovered grouped thread row (#51198)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "40488796caff4ded5b6a73f9e11d6263a2ce7e5f",
+          "subject": "fix(server): Sharing & access no longer shows an old tunnel's check after T3 Connect is relinked (#50728)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d817c7a49a2e0c271c7f66e0664f90b140794ce4",
+          "subject": "fix(mobile-nitro): undo toast expiry no longer hides a newer unrelated toast (#50716)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "57a9002ae42dde52b81db52dc89a73f42c0b4e5d",
+          "subject": "fix(client-runtime): returning to the app rechecks T3 Connect hosts updated in the background (#50719)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "2f087fd804025b14b8460570c07b67deeec613d8",
+          "subject": "fix(client-runtime): keep backticks literal in single-quoted PowerShell call paths (#50759)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "6b3a486a5d1249233526914bc972246b3941a412",
+          "subject": "fix(server): long tracked folder names no longer end in half a flag or joined emoji (#50765)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "7b41bb702f22ee3d005a54f074fb943b1f276488",
+          "subject": "fix(client-runtime): picking a PR author in Filters clears two different typed authors (#50769)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "9f9880954d7f2484be8a8850b647baaf44ce7bf2",
+          "subject": "feat(web): hide the Repositories section from the thread details menu (#50033)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "298fdda00e6a5e5a5f8e181a7fbed5f46ce43bda",
+          "subject": "fix(shared): keep Indic and Thai vowel signs intact when grading unquoted palette matches (#50771)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "05ec92bfa638bcf4beb0f2b831c792613b23177a",
+          "subject": "fix(mobile): HTML file previews open links to other sites in the browser (#51238)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "58be4edcad2e0125ae32e24e7a8652f035d3a4e7",
+          "subject": "fix(shared): ignore footnote look-alikes inside TeX math delimiters in prose (#50751)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ac6502700c2bd1a3c82f94e32eb00902ff3fe60d",
+          "subject": "fix(mobile): saved Live Activity Updates can be turned off while device registration is pending (#50702)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "875b1eff54d1a4af0b972639e110c19ce2bde12e",
+          "subject": "fix(server): Send now during a checkpoint save starts the selected message (#50780)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "9c911182ed40c934fc9e53f939670fcb2bde8042",
+          "subject": "fix(mobile): thread destination search matches titles without their accents (#50683)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "da1cc212c2abb72f85a1cd5b09740c883ef096b9",
+          "subject": "fix(server): Revert files too keeps files renamed to lowercase on Windows and macOS (#50743)",
+          "status": "adopted",
+          "reason": "On a case-insensitive volume a checkpoint restore runs a second pass when the first left files deleted, so files later renamed to lowercase are not lost.",
+          "localFiles": [
+            "apps/server/src/checkpointing/Layers/CheckpointStore.ts",
+            "apps/server/src/checkpointing/Layers/CheckpointStore.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the server suite passes."
+        },
+        {
+          "sha": "10b09505006d9cc06b15073070abb9aeea7621d1",
+          "subject": "fix(server): one stalled thread move no longer holds up moves of other threads (#50652)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "12f62ee7b80a2de3a951a0e15a30051698f20330",
+          "subject": "fix(client-runtime): workflow summaries no longer end at punctuation inside inline code (#50770)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "fe6344830bf958d90f023fdfc3c5e8314acc6618",
+          "subject": "fix(shared): single-file grep results stay under the searched file instead of a fake filename (#50755)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "fa7d6eef7ce48dc75b904248fd185f4b41243554",
+          "subject": "fix(web): Space scrolls Word and slides previews (#50672)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "32cc2a8b3b76eb87a409861ee80a01c11afbe8c7",
+          "subject": "fix(server): linked environments re-check signed-out providers before reporting capabilities (#51252)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "44363d1c01dd57d9aeaee10c4ee90497ffdf79f2",
+          "subject": "fix(server): cleanup finishes a deleted worktree once its reverted edits are gone (#50789)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "fd42bd080fd49db69d7e2c48328ec5f96d1a988f",
+          "subject": "fix(web): rewinding a chat drops the discarded turn's context usage (#50794)",
+          "status": "already_present",
+          "reason": "The projector drops reverted turns' context-window activities, so usage resets on rewind."
+        },
+        {
+          "sha": "504890ecf6af10afa71a5b957b88c5f06a5d1d1f",
+          "subject": "fix(server): workflow load errors point at the workflow file's line, not a helper whose name ends the same (#50742)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "647fed2fa7a72b1ede95540d7e6d2646ccf38a7e",
+          "subject": "fix(server): a removed queued follow-up reports cancelled, not another turn's reply (#50791)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "c2c02575a1a343bacfc71148dfaf1c17df146e0d",
+          "subject": "fix(server): deleting a thread keeps a worktree another thread uses inside it (#50790)",
+          "status": "adopted",
+          "reason": "Deleting a thread keeps a worktree when another thread works in a folder inside it.",
+          "localFiles": ["apps/web/src/worktreeCleanup.ts", "apps/web/src/worktreeCleanup.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "5613d5b3a388c8f80ebcae922187b050be9727bf",
+          "subject": "fix(client-runtime): updating an outdated host keeps a switched-off environment off (#50717)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "6bc709e7f0921eebbef391c5a742d995a3b888f9",
+          "subject": "fix(web): screen readers hear diff counts as additions and deletions (#51233)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3738d509f7ec7ee2f06b896a1bd98b5bb8340e2f",
+          "subject": "fix(server): compacted reasoning previews keep flags, joined emoji, and combining marks whole (#50815)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "a8bcb12917bbe2681999438fba24588f2d584377",
+          "subject": "fix(web,mobile): Send now waits for queued requests that ask for a result (#50776)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "fc0553ac8506e0ecae8ea4d3d6082a806e20323f",
+          "subject": "fix(shared): match and highlight joined words with decomposed accents in palette search (#50816)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "0af7bd77d2f9d6fa108140e3a705dc91ac8e6a5d",
+          "subject": "fix(web): Space scrolls Diff panel and read-only source previews (#50803)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "755b2db10ff22f897475f4a4c0e490d2ae418bc2",
+          "subject": "feat(server): let external MCP clients force stop stuck runs (#50935)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "41ce01dba3e76f2806dbd04b36c68dfdaaf30199",
+          "subject": "fix(server): a remote follow-up finishes when its own turn answers (#50787)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "14369ab63b7064afb4c07873397bcc9fc70859a0",
+          "subject": "fix(server): replacing a custom shortcut keeps the command's other inherited shortcuts (#50814)",
+          "status": "already_present",
+          "reason": "upsertKeybindingRule already keeps the command's other default shortcuts."
+        },
+        {
+          "sha": "81067ae2c3be73c6986eb40c315527df1d700d67",
+          "subject": "fix(shared): ignore footnote look-alikes in inline HTML processing instructions, CDATA, and declarations (#50830)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "7198bdf27eace7697d224556ce066c715bb6f6e9",
+          "subject": "feat(desktop): load a custom frontend from a build folder or Vite (#51214)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "dff5f401200386ab161a62fa625682385f249a26",
+          "subject": "fix(mobile,mobile-nitro): unfolded Duo puts compose beside the tab bar and search bar (#49673)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "a1e2203b96904d90128e664ac244846c4bdc147d",
+          "subject": "fix(client-runtime): label and unwrap fish -c commands after value-taking options (#50817)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ec4afc4a9d3dd1922caa4fc03a05c55738a61583",
+          "subject": "fix(server): changing project folders keeps a pending Claude background completion (#50823)",
+          "status": "not_applicable",
+          "reason": "No multi-folder repository list; our Claude restarts only on cwd, model, runtime or provider changes."
+        },
+        {
+          "sha": "05d9838e9d5ca8616bd6a4f385cd1832f965fc18",
+          "subject": "fix(server): wait for profile MCP in the active Antigravity process (#50785)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "086067bca94b5e5d8505371402ca8eaa4c124326",
+          "subject": "perf(relay): Hyperdrive connects straight to Postgres, not through PgBouncer (#51283)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "93fa60dfc965bcb1e7b455f2b5216a6e1039c0e3",
+          "subject": "fix(server): completed subagent previews keep the text after a long link (#50828)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "4f43dcd2022e0ef6dad1b2d087eb4227fcaa7405",
+          "subject": "fix(server): slow peer name lookups no longer stall calls to GitHub and healthy peers (#51284)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "9ac30d8505f64d016f117fffb05b36b79376ddd6",
+          "subject": "fix(server): decode Mac Cyrillic fonts in RTF attachments (#50846)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "8a2ae443ffc0ebe8389447dba4631fe20f9e70d7",
+          "subject": "ci(release): release server tests no longer wait on the Ubuntu apt mirror (#51297)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "c1584b8dfc7b539495dcab0a9964cbf471401412",
+          "subject": "fix(server): retrying an interrupted empty worktree launch finishes its worktree (#50836)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "671cf9b7cf99389a3fe4910a9cd51a828cc18d5c",
+          "subject": "fix(shared): a lone Tibetan stack no longer doubles in the project monogram (#50843)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "cbc465cadcf5f9154dcfee1759862670be4e20fc",
+          "subject": "fix(server): reverting a message on an ACP thread keeps the agent's dev servers running (#51292)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "83fdc346498f86cfb4ddbd74172da6e28effa0c9",
+          "subject": "fix(client-runtime): subagent card previews keep flags, joined emoji, and combining marks whole (#50852)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "400365efc6e636b10a78f1aaf517efe6a8834e30",
+          "subject": "fix(client-runtime): recognize ANSI-C quoted heredoc delimiters in command labels (#50845)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "6628e205ec27a2f2b179def12fdceba4525dd5e3",
+          "subject": "fix(client-runtime): keep live thought previews clean when a link URL contains parentheses (#50858)",
+          "status": "not_applicable",
+          "reason": "No live thought line."
+        },
+        {
+          "sha": "429cc0b468a71426fc94aa37451fbc316ee1742f",
+          "subject": "perf(relay): cap Hyperdrive at 80 Postgres connections (#51306)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "d01bf6e2ae7e71ff0ba0de1d0b5b721d78e83f9f",
+          "subject": "fix(server): Claude context meter reads k/m-suffixed CLAUDE_CODE_AUTO_COMPACT_WINDOW (#51299)",
+          "status": "adopted",
+          "reason": "CLAUDE_CODE_AUTO_COMPACT_WINDOW accepts k and M suffixes like Claude Code, so the context meter uses the right compact window.",
+          "localFiles": [
+            "apps/server/src/provider/Layers/ClaudeRuntimeSettings.ts",
+            "apps/server/src/provider/Layers/ClaudeRuntimeSettings.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the server suite passes."
+        },
+        {
+          "sha": "35651e410234c2708304bd8c5a1655428dbbeab8",
+          "subject": "fix(test): file preview drag tests no longer flake when CI frames are slow (#51308)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "df2e49ba8833a39be0179f20e459f475f202f194",
+          "subject": "fix(client-runtime): long workflow step previews no longer end in half a flag or joined emoji (#50879)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "8020fad4173eff73dee34f68e8aacfdf61f7a0cd",
+          "subject": "fix(shared): palette typo search finds and highlights words with decomposed accents (#50875)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "39af53b99c680eb406445facf0b5e2eec7b86976",
+          "subject": "fix(shared): count Django and unittest tests.py modules as tests in diffs (#50860)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "c2da1308b99c5ab66675a1eb1a61d2c2f2bb211c",
+          "subject": "fix(client-runtime): label util-linux script commands with long flags or attached -c payloads (#50918)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "b3cd1f6939e803205be05f14fcc2706ceea2c4b3",
+          "subject": "fix(shared): ignore inline code inside link and image labels when labeling file chips (#50882)",
+          "status": "already_present",
+          "reason": "remarkInlineCode never makes chips from inline code inside link labels."
+        },
+        {
+          "sha": "a80df809d57755ce120b05be25d8e38b948b5742",
+          "subject": "fix(shared): keep footnotes after multiline inline double-dollar math (#50894)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "68482bf805fedaa6513471cf7bf66993245b6dee",
+          "subject": "fix(client-runtime): zsh -O -c commands show the command they run in the work log (#50887)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "90f7537107c64c17139ab9644e8f4c2cb201f030",
+          "subject": "fix(shared): footnotes in self-closed double-dollar lines link when math is off (#50955)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "e0a522c34bbb76e00e903073c56cda49dee79267",
+          "subject": "fix(web): EPUB preview applies stylesheets imported with a supports() condition (#50970)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "81e6d6efd6b6d06be476b6e1c5131575a8d95f30",
+          "subject": "fix(shared): long Markdown previews keep reference links defined right after a quoted heading or code block (#50867)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "2d9f43eb09c3487bb67d926cdd1ede795087480a",
+          "subject": "fix(web): Find in rendered Markdown counts file links below the viewport (#50954)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "4454877ecb08f36c8640a96f694faf0d3ac7cd15",
+          "subject": "test(web): find matches phrases with collapsed spaces (#50965)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3fc51e3707a77ddaecb549ef7e60c80a2bdeaa11",
+          "subject": "fix(server): reject viewport height units inside style tags with media range queries (#50891)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "63a6df7dffebcce0af4a7ce0878b9e9f6c09aee8",
+          "subject": "fix(server): thread search finds short words written with accented capitals (#50966)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "9470230544c9e243d7307b8200b0877f81253e12",
+          "subject": "fix(server): manual follow-ups keep the conversation after a schedule switches to fresh sessions (#50969)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d84a48efe62364198e6ff5edb790659c64643402",
+          "subject": "fix(server): quoted image paths in non-style HTML attributes no longer block HTML renders (#50967)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d7589c575317daac3b6b8d99af89cdae737c31ca",
+          "subject": "fix(web): long idle Claude threads offer Compact and send while commands load (#50818)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "2306a1f2ecbed160203dff41173aedad435c3009",
+          "subject": "fix(server): t3 doctor names a settings.json the server rejects, and why (#51317)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "3794f6820d54adaaee82ffdf985102ff94542373",
+          "subject": "fix(server): rolling back a Claude thread forgets auto-memory notes from removed turns (#51298)",
+          "status": "adopted",
+          "reason": "Ported to the v1 ClaudeAdapter rollback: memory notes written by the removed turns are restored or deleted when they still match what those turns wrote.",
+          "localFiles": [
+            "apps/server/src/provider/Layers/ClaudeAdapter.ts",
+            "apps/server/src/provider/Layers/ClaudeAdapter.test.ts",
+            "apps/server/src/provider/Layers/claudeAutoMemoryRollback.ts",
+            "apps/server/src/provider/Layers/claudeAutoMemoryRollback.test.ts"
+          ],
+          "verification": "bun fmt, lint and typecheck pass; the server suite passes."
+        },
+        {
+          "sha": "df85d7e59c8de093cbd159af2f784d12cab5f936",
+          "subject": "fix(web): terminal Markdown links open their local destination when the label is a URL (#50951)",
+          "status": "adopted",
+          "reason": "Terminal path matching runs on the line with Markdown link destinations separated, so a local path after a URL label becomes a link.",
+          "localFiles": ["apps/web/src/terminal-links.ts", "apps/web/src/terminal-links.test.ts"],
+          "verification": "bun fmt, lint and typecheck pass; the web unit and browser suites pass."
+        },
+        {
+          "sha": "6242f8283bcbffb3e0535547093687cd05c75127",
+          "subject": "fix(web): opening an accented phrase from the palette selects the whole phrase (#50949)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "33f5ac244c8eb379e8bc8d1341d20134b2c49d39",
+          "subject": "fix(server): worktree setup progress details and log tails keep flags, joined emoji, and combining marks whole (#50904)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "ac626956d0d9fdfba638b06bc375e2da3b12c76b",
+          "subject": "fix(web): ODT previews leave nested spans unstruck when their style turns strikethrough off (#50952)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "aa42f5d202d62752146f7ae18eae8ffb7b638b83",
+          "subject": "fix(client-runtime): keep flags, joined emoji, and skin tones whole in provider badge initials (#50979)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "528077d35aceec60493bb8bad23eb618a149ab72",
+          "subject": "fix(server): scheduled tasks for a thread that moved to another machine turn off instead of failing forever (#50959)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "7c58956c3970935ad2ebec28039c054708fca255",
+          "subject": "fix(client-runtime): label the following command after a POSIX command -v or -V lookup guard (#50984)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "116ca367d20207b4c586f6d5e17a76e356e4bde9",
+          "subject": "fix(shared): HTML render bootstrap lands in the page's head after abrupt or bang-closed comments (#50936)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "5c8f0a03ca7444e4db40627634ee60c8baff9ffc",
+          "subject": "fix(client-runtime): highlight PowerShell inline scripts after abbreviated -Command flags (#50975)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "d08758f8ebe2ba37a461a9ec578ee4f602f96e41",
+          "subject": "fix(shared): keep a file link chip wrapped in parentheses (#51013)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "90d52b98299c1caf7bb4eefab5e262e5df242e51",
+          "subject": "fix(cursor-origin): cursor.com/codebase links open their Origin repository (#50999)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "414889631b8b0c4069f7352e1d9b2aa2af8d0ede",
+          "subject": "fix(server): a sent-now remote follow-up finishes with the turn it joined (#50973)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "7d506d4d63e9dedb4fa6feee44b38ed2ed41436b",
+          "subject": "fix(web): Ask in side chat keeps the selection while another side chat opens (#50946)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "14d2d363947eb6c0e547d61951eb36d1554e5df8",
+          "subject": "fix(client-runtime): handle zsh +c and -b option terminators in embedded script highlighting (#50997)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "1d3cff3416ae85483dbbb1830ed3b24569da52aa",
+          "subject": "fix(web): Machine load values stay on one line in narrow thread details (#51329)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "f6d974920bfaea6b57f8df456eac33d5a478e74b",
+          "subject": "fix(client-runtime): resolve chat file links after cd inside sh/bash combined -c flags like -ce or -cl (#51029)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "dd25836557c06154cfe0fe6a6abf02424ad831ff",
+          "subject": "fix(client-runtime): workflow chips keep combining marks and joined emoji intact (#50996)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "5b2a0e041fcee8949684c78da7bf7f48df815c0f",
+          "subject": "fix(mobile): a file chip pasted after undoing its cut is no longer unavailable (#50977)",
+          "status": "not_applicable",
+          "reason": "Touches only upstream-only packages, apps or areas (mobile, relay, other forges or providers, CI, docs, deps) that Pied Piper does not ship."
+        },
+        {
+          "sha": "127a8af75e116201362e0daab67803ec8272a80b",
+          "subject": "fix(client-runtime): open threads rewrite the offline cache at most every two minutes (#51328)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        },
+        {
+          "sha": "e625fb7107fc9297d5ac23a39ed85e2b845a9b53",
+          "subject": "fix(web): dev server lowers using so Safari can load the app (#51063)",
+          "status": "not_applicable",
+          "reason": "Changes a feature Pied Piper does not have (for example thread moves, workflows, previews, palette search, command labels, scheduled tasks, orchestrator MCP or T3 Connect)."
+        }
+      ],
+      "completedAt": "2026-12-08T18:20:27Z"
     }
   ],
   "baselineReview": {

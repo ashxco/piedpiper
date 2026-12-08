@@ -487,13 +487,37 @@ describe("mapToRuntimeEvents hook/completed", () => {
       eventName: "stop",
       source: "user",
       entries: [
-        { kind: "warning", text: "ignored" },
         { kind: "stop", text: "  Tests are failing.  " },
         { kind: "stop", text: "Fix lint first." },
       ],
     });
     if (event?.type !== "runtime.warning") throw new Error("expected runtime.warning");
     expect(event.payload.message).toBe("Stop hook (user): Tests are failing.\nFix lint first.");
+  });
+
+  it("shows a hook's warnings whether or not it stopped the turn", () => {
+    const [event] = mapHook({
+      status: "completed",
+      eventName: "userPromptSubmit",
+      source: "project",
+      entries: [{ kind: "warning", text: " Test hook warning " }],
+    });
+    if (event?.type !== "runtime.warning") throw new Error("expected runtime.warning");
+    expect(event.payload.message).toBe("UserPromptSubmit hook (project): Test hook warning");
+
+    const stopped = mapHook({
+      status: "stopped",
+      eventName: "stop",
+      entries: [
+        { kind: "warning", text: "Coverage dropped." },
+        { kind: "stop", text: "Tests are failing." },
+      ],
+    });
+    expect(stopped).toHaveLength(1);
+    if (stopped[0]?.type !== "runtime.warning") throw new Error("expected runtime.warning");
+    expect(stopped[0].payload.message).toBe(
+      "Stop hook: Coverage dropped.\nStop hook: Tests are failing.",
+    );
   });
 
   it("capitalises Codex's camelCase hook event names", () => {

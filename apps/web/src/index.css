@@ -323,13 +323,18 @@ input {
   font-family: inherit;
 }
 
-/* Find in thread: names match THREAD_FIND_HIGHLIGHT_NAME and THREAD_FIND_ACTIVE_HIGHLIGHT_NAME. */
-::highlight(piedpiper-thread-find) {
+/* Find in thread: names match THREAD_FIND_HIGHLIGHT_NAME and THREAD_FIND_ACTIVE_HIGHLIGHT_NAME.
+   A bare ::highlight rule makes every element compute a highlight style each time it restyles,
+   such as a reply under the pointer during a scroll, so these match only under the marker
+   (THREAD_FIND_HIGHLIGHT_MARKER) that the searched timeline carries while find paints. */
+[data-thread-find-highlights]::highlight(piedpiper-thread-find),
+[data-thread-find-highlights] ::highlight(piedpiper-thread-find) {
   color: var(--color-foreground);
   background-color: oklch(0.826487 0.157967 78.604 / 0.3);
 }
 
-::highlight(piedpiper-thread-find-active) {
+[data-thread-find-highlights]::highlight(piedpiper-thread-find-active),
+[data-thread-find-highlights] ::highlight(piedpiper-thread-find-active) {
   color: oklch(0.216164 0.028283 77.423);
   background-color: oklch(0.774202 0.151946 74.331);
 }

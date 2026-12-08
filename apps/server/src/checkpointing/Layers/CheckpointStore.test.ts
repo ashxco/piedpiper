@@ -1228,6 +1228,42 @@ it.layer(TestLayer)("CheckpointStoreLive", (it) => {
         }),
     );
 
+    it.effect("restores files renamed afterwards to a lowercase spelling", () =>
+      Effect.gen(function* () {
+        const tmp = yield* makeTmpDir();
+        yield* initRepoWithCommit(tmp);
+        const fileSystem = yield* FileSystem.FileSystem;
+        yield* fileSystem.makeDirectory(path.join(tmp, "Components"));
+        yield* writeTextFile(path.join(tmp, "Components", "Button.tsx"), "button\n");
+        yield* writeTextFile(path.join(tmp, "Components", "Card.tsx"), "card\n");
+        yield* writeTextFile(path.join(tmp, "Utils.ts"), "utils\n");
+        yield* git(tmp, ["add", "."]);
+        yield* git(tmp, ["commit", "-m", "add components"]);
+        yield* writeTextFile(path.join(tmp, "Components", "Button.tsx"), "edited\n");
+        const checkpointStore = yield* CheckpointStore;
+        const checkpointRef = checkpointRefForThreadTurn(
+          ThreadId.makeUnsafe("thread-checkpoint-case-rename"),
+          1,
+        );
+        yield* checkpointStore.captureCheckpoint({ cwd: tmp, checkpointRef });
+        // Two-step renames work on case-insensitive volumes too.
+        yield* git(tmp, ["mv", "Components", "renaming"]);
+        yield* git(tmp, ["mv", "renaming", "components"]);
+        yield* git(tmp, ["mv", "Utils.ts", "renaming.ts"]);
+        yield* git(tmp, ["mv", "renaming.ts", "utils.ts"]);
+        yield* git(tmp, ["commit", "-am", "lowercase"]);
+
+        expect(yield* checkpointStore.restoreCheckpoint({ cwd: tmp, checkpointRef })).toBe(true);
+
+        const entries = (yield* fileSystem.readDirectory(tmp)).toSorted();
+        expect(entries).toEqual([".git", "Components", "README.md", "Utils.ts"]);
+        const read = (...parts: string[]) => fileSystem.readFileString(path.join(tmp, ...parts));
+        expect(yield* read("Components", "Button.tsx")).toBe("edited\n");
+        expect(yield* read("Components", "Card.tsx")).toBe("card\n");
+        expect(yield* read("Utils.ts")).toBe("utils\n");
+      }),
+    );
+
     it.effect("leaves restored files unstaged before the first commit", () =>
       Effect.gen(function* () {
         const tmp = yield* makeTmpDir();

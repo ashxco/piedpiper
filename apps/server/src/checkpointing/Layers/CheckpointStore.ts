@@ -734,6 +734,13 @@ const makeCheckpointStore = Effect.gen(function* () {
       allowNonZeroExit: true,
     });
     const sparseCheckout = sparseConfig.stdout.trim() === "true";
+    const ignoreCaseConfig = yield* git.execute({
+      operation,
+      cwd: input.cwd,
+      args: ["config", "--bool", "core.ignorecase"],
+      allowNonZeroExit: true,
+    });
+    const ignoreCase = ignoreCaseConfig.stdout.trim() === "true";
     const restore = [
       ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
       ...CHECKPOINT_LONG_PATHS_ARGS,
@@ -746,11 +753,33 @@ const makeCheckpointStore = Effect.gen(function* () {
     // restore leaves skip-worktree paths alone. Outside a sparse checkout every such bit was set
     // by hand and capture recorded the file, so override them all.
     mutationStarted = true;
-    yield* git.execute({
+    const restoreAll = git.execute({
       operation,
       cwd: input.cwd,
       args: [...restore, ...(sparseCheckout ? [] : ["--ignore-skip-worktree-bits"]), "--", "."],
     });
+    yield* restoreAll;
+    if (ignoreCase) {
+      // On a case-insensitive volume one pass writes Components/x and then removes components/x,
+      // which is the same file. The index already matches the checkpoint, so a second pass only
+      // writes back what the first one deleted.
+      const deleted = yield* git.execute({
+        operation,
+        cwd: input.cwd,
+        args: [
+          ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+          ...CHECKPOINT_LONG_PATHS_ARGS,
+          "ls-files",
+          "--deleted",
+          "-z",
+          "--",
+          ".",
+        ],
+        maxOutputBytes: 1,
+        truncateOutputAtMaxBytes: true,
+      });
+      if (deleted.stdout.length > 0) yield* restoreAll;
+    }
     if (sparseCheckout) {
       // Sparse exclusions stay excluded; only skip-worktree paths the rules select are manual.
       const manual = yield* Effect.gen(function* () {

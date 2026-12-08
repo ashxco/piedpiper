@@ -22,6 +22,11 @@ describe("filterBranchesForListQuery", () => {
     expect(filterBranchesForListQuery([branch], "feature/ΟΣ")).toEqual([branch]);
     expect(filterBranchesForListQuery([branch], "feature/Ω")).toEqual([]);
   });
+
+  it("finds a branch whose accent is decomposed differently from the query", () => {
+    const branch = { name: "fix/cafe\u0301", current: false, isDefault: false, worktreePath: null };
+    expect(filterBranchesForListQuery([branch], "CAF\u00c9")).toEqual([branch]);
+  });
 });
 
 describe("isUnbornHeadStderr", () => {

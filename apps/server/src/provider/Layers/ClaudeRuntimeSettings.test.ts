@@ -84,6 +84,13 @@ describe("Claude runtime settings", () => {
         model,
       ]),
     ).toBe("400000");
+    // Claude Code reads k and M suffixes.
+    expect(withEnv({}, [{ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "400k" } }, model])).toBe(
+      "400000",
+    );
+    expect(withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: " 1M " })).toBe("1000000");
+    expect(withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300K" })).toBe("300000");
+    expect(withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "50k" })).toBe("150000");
     // An out-of-range value falls back to the settings keys, as Claude Code does.
     expect(withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "12" })).toBe("150000");
     // Pied Piper's own setting still wins.

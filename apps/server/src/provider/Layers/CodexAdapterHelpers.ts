@@ -947,22 +947,35 @@ export function runtimeEventBase(
 }
 
 /** "Stop hook (user): reason" for a `hook/completed` run that stopped the turn, else undefined. */
-function codexHookStopMessage(payload: Record<string, unknown> | undefined): string | undefined {
+/**
+ * What a finished hook has to tell the user: its warnings (a hook's `systemMessage`), whatever
+ * the run's status, then the reason it gave for stopping the turn. One message, since every
+ * event mapped from one Codex notification shares its id.
+ */
+function codexHookMessage(payload: Record<string, unknown> | undefined): string | undefined {
   const run = asObject(payload?.run);
-  if (run?.status !== "stopped" || !Array.isArray(run.entries)) return undefined;
-  const reason = run.entries
-    .flatMap((entry) => {
-      const record = asObject(entry);
-      const text = record?.kind === "stop" ? asString(record.text)?.trim() : undefined;
-      return text ? [text] : [];
-    })
-    .join("\n");
-  if (!reason) return undefined;
+  if (!run || !Array.isArray(run.entries)) return undefined;
+  const entries = run.entries;
+  const textOf = (kind: string) =>
+    entries
+      .flatMap((entry) => {
+        const record = asObject(entry);
+        const text = record?.kind === kind ? asString(record.text)?.trim() : undefined;
+        return text ? [text] : [];
+      })
+      .join("\n");
+  const warnings = textOf("warning");
+  const stopReason = run.status === "stopped" ? textOf("stop") : "";
+  if (!warnings && !stopReason) return undefined;
   // Codex sends camelCase names ("stop", "preToolUse"); show them as "Stop", "PreToolUse".
   const rawEventName = asString(run.eventName)?.trim();
   const eventName = rawEventName ? rawEventName[0]!.toUpperCase() + rawEventName.slice(1) : "Codex";
   const source = asString(run.source)?.trim();
-  return `${eventName} hook${source ? ` (${source})` : ""}: ${reason}`;
+  const label = `${eventName} hook${source ? ` (${source})` : ""}`;
+  return [warnings, stopReason]
+    .filter(Boolean)
+    .map((text) => `${label}: ${text}`)
+    .join("\n");
 }
 
 function isFailedImageGeneration(item: Record<string, unknown>): boolean {
@@ -1790,7 +1803,7 @@ export function mapToRuntimeEvents(
   }
 
   if (event.method === "hook/completed") {
-    const message = codexHookStopMessage(payload);
+    const message = codexHookMessage(payload);
     return message
       ? [
           {
