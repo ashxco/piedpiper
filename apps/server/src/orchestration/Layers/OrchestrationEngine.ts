@@ -400,13 +400,24 @@ const makeOrchestrationEngine = Effect.gen(function* () {
           ) {
             const run = yield* findV2Run(event.threadId, event.turnId);
             const thread = readModel.threads.get(event.threadId);
+            // The previous turn's capture may still be queued, with no checkpoint in the read
+            // model yet; counting from the read model alone would reuse its number and overwrite it.
+            const queuedTurnCount = run
+              ? yield* effectOutbox.maxQueuedCheckpointTurnCount({
+                  threadId: event.threadId,
+                  excludeEffectId: `checkpoint:${run.id}`,
+                })
+              : 0;
             const checkpointTurnCount =
               thread?.checkpoints.find((checkpoint) => checkpoint.turnId === event.turnId)
                 ?.checkpointTurnCount ??
-              (thread?.checkpoints.reduce(
-                (max, checkpoint) => Math.max(max, checkpoint.checkpointTurnCount),
-                0,
-              ) ?? 0) + 1;
+              Math.max(
+                queuedTurnCount,
+                thread?.checkpoints.reduce(
+                  (max, checkpoint) => Math.max(max, checkpoint.checkpointTurnCount),
+                  0,
+                ) ?? 0,
+              ) + 1;
             if (run)
               yield* effectOutbox.enqueue([
                 {

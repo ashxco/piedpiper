@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, RunId, ThreadId } from "@piedpiper/contracts";
+import { CheckpointScopeId, CommandId, RunId, ThreadId } from "@piedpiper/contracts";
 import { DateTime, Effect, Layer, Option } from "effect";
 import * as SqlClient from "effect/unstable/sql/SqlClient";
 
@@ -108,6 +108,44 @@ it.layer(testLayer)("V2 durable effects", (it) => {
       ]);
     }),
   );
+  it.effect("reports the highest checkpoint turn count still queued for a thread", () =>
+    Effect.gen(function* () {
+      const outbox = yield* EffectOutboxV2;
+      const thread = ThreadId.makeUnsafe("capture-thread");
+      const capture = (id: string, checkpointTurnCount: number, threadId = thread) => ({
+        id,
+        threadId,
+        commandId: CommandId.makeUnsafe(`command-${id}`),
+        request: {
+          type: "checkpoint.capture" as const,
+          runId: RunId.makeUnsafe(`run-${id}`),
+          scopeId: CheckpointScopeId.makeUnsafe(`scope-${id}`),
+          checkpointTurnCount,
+        },
+      });
+      const queued = (excludeEffectId = "none") =>
+        outbox.maxQueuedCheckpointTurnCount({ threadId: thread, excludeEffectId });
+
+      assert.equal(yield* queued(), 0);
+      yield* outbox.enqueue([
+        capture("capture-1", 1),
+        capture("capture-2", 2),
+        capture("capture-other", 7, ThreadId.makeUnsafe("other-capture-thread")),
+      ]);
+      assert.equal(yield* queued(), 2);
+      assert.equal(yield* queued("capture-2"), 1);
+
+      // Claimed captures still count; settled ones do not.
+      for (const workerId of ["worker-1", "worker-2", "worker-3"]) {
+        const claimed = yield* outbox.claimNext({ workerId, effectTypes: ["checkpoint.capture"] });
+        assert.ok(Option.isSome(claimed));
+        if (claimed.value.id === "capture-1") assert.equal(yield* queued(), 2);
+        yield* outbox.succeed({ effectId: claimed.value.id, workerId });
+      }
+      assert.equal(yield* queued(), 0);
+    }),
+  );
+
   it.effect("prunes settled effects older than the retention window only", () =>
     Effect.gen(function* () {
       const outbox = yield* EffectOutboxV2;

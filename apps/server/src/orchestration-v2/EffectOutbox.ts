@@ -220,6 +220,14 @@ export interface EffectOutboxV2Shape {
     readonly effectTypes: ReadonlyArray<OrchestrationEffectRequestV2["type"]>;
     readonly reason: string;
   }) => Effect.Effect<ReadonlyArray<string>, EffectOutboxError>;
+  /**
+   * The highest turn count among this thread's checkpoint captures that are still queued or
+   * running, or 0. A turn that ends before the previous capture lands numbers itself past it.
+   */
+  readonly maxQueuedCheckpointTurnCount: (input: {
+    readonly threadId: ThreadId;
+    readonly excludeEffectId: string;
+  }) => Effect.Effect<number, EffectOutboxError>;
   readonly signalCancellations: (effectIds: ReadonlyArray<string>) => Effect.Effect<void>;
   readonly awaitCancellation: (effectId: string) => Effect.Effect<void>;
   readonly clearCancellation: (effectId: string) => Effect.Effect<void>;
@@ -466,6 +474,20 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
         },
         Effect.mapError((cause) => new EffectOutboxError({ operation: "cancel-unsettled", cause })),
       ),
+      maxQueuedCheckpointTurnCount: ({ threadId, excludeEffectId }) =>
+        sql<{ readonly turn_count: number | null }>`
+          SELECT MAX(json_extract(payload_json, '$.checkpointTurnCount')) AS turn_count
+          FROM orchestration_v2_effect_outbox
+          WHERE thread_id = ${threadId}
+            AND effect_type = 'checkpoint.capture'
+            AND status IN ('pending', 'running')
+            AND effect_id != ${excludeEffectId}
+        `.pipe(
+          Effect.map((rows) => rows[0]?.turn_count ?? 0),
+          Effect.mapError(
+            (cause) => new EffectOutboxError({ operation: "max-queued-checkpoint", cause }),
+          ),
+        ),
       signalCancellations: Effect.fn("EffectOutbox.signalCancellations")(function* (effectIds) {
         yield* Effect.forEach(
           effectIds,
