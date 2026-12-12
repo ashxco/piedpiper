@@ -1820,7 +1820,8 @@ function createWindow(): BrowserWindow {
 }
 
 if (hasSingleInstanceLock) {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (!app.isPackaged && argv.includes("--piedpiper-dev-supervised")) return;
     focusExistingWindow();
   });
 }

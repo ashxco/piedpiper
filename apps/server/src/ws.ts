@@ -31,6 +31,7 @@ import {
 } from "./checkpointing/wireCheckpointFiles";
 import { ServerConfig } from "./config";
 import { cloneGitRepository } from "./git/gitClone";
+import { worktreeInUse } from "./git/worktreeUsage";
 import { syncWorktreeBranches } from "./git/syncWorktreeBranches";
 import { resolveGitHubCliStatus } from "./git/gitHubCliStatus";
 import { GitCore } from "./git/Services/GitCore";
@@ -188,10 +189,24 @@ const WsRpcLayer = WsRpcGroup.toLayer(
       findContainingWorkspaceRoot(inputPath).pipe(Effect.map((root) => root !== null));
 
     return WsRpcGroup.of({
-      [ORCHESTRATION_WS_METHODS.getSnapshot]: (_input) =>
+      [ORCHESTRATION_WS_METHODS.getThreadMessages]: (input) =>
+        observeRpcEffect(
+          ORCHESTRATION_WS_METHODS.getThreadMessages,
+          projectionSnapshotQuery.getThreadMessages(input.threadIds).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationGetSnapshotError({
+                  message: "Failed to load conversation history",
+                  cause,
+                }),
+            ),
+          ),
+          { "rpc.aggregate": "orchestration" },
+        ),
+      [ORCHESTRATION_WS_METHODS.getSnapshot]: (input) =>
         observeRpcEffect(
           ORCHESTRATION_WS_METHODS.getSnapshot,
-          projectionSnapshotQuery.getSnapshot().pipe(
+          projectionSnapshotQuery.getSnapshot(input).pipe(
             Effect.map(capReadModelCheckpointFilesForWire),
             Effect.mapError(
               (cause) =>
@@ -599,6 +614,10 @@ const WsRpcLayer = WsRpcGroup.toLayer(
           }),
           { "rpc.aggregate": "workspace" },
         ),
+      [WS_METHODS.gitPullRequestStatus]: (input) =>
+        observeRpcEffect(WS_METHODS.gitPullRequestStatus, gitManager.pullRequestStatus(input), {
+          "rpc.aggregate": "git",
+        }),
       [WS_METHODS.gitStatus]: (input) =>
         observeRpcEffect(
           WS_METHODS.gitStatus,
@@ -657,9 +676,37 @@ const WsRpcLayer = WsRpcGroup.toLayer(
           { "rpc.aggregate": "git" },
         ),
       [WS_METHODS.gitRemoveWorktree]: (input) =>
-        observeRpcEffect(WS_METHODS.gitRemoveWorktree, git.removeWorktree(input), {
-          "rpc.aggregate": "git",
-        }),
+        observeRpcEffect(
+          WS_METHODS.gitRemoveWorktree,
+          Effect.gen(function* () {
+            // Recheck on the server after confirmation, including archived and symlinked roots.
+            const model = yield* orchestrationEngine.getReadModel();
+            const roots = new Set<string>();
+            for (const project of model.projects.values()) {
+              if (project.deletedAt === null) roots.add(project.workspaceRoot);
+            }
+            for (const thread of model.threads.values()) {
+              if (thread.deletedAt === null && thread.worktreePath) roots.add(thread.worktreePath);
+            }
+            const target = pathService.resolve(input.cwd, input.path);
+            if (
+              yield* worktreeInUse(target, roots).pipe(
+                Effect.provideService(FileSystem.FileSystem, fileSystemService),
+              )
+            ) {
+              return yield* new GitCommandError({
+                operation: "GitCore.removeWorktree",
+                command: "git worktree remove",
+                cwd: input.cwd,
+                detail: "A project or thread still uses this worktree.",
+              });
+            }
+            return yield* git.removeWorktree(input);
+          }),
+          {
+            "rpc.aggregate": "git",
+          },
+        ),
       [WS_METHODS.gitCreateBranch]: (input) =>
         observeRpcEffect(WS_METHODS.gitCreateBranch, git.createBranch(input), {
           "rpc.aggregate": "git",

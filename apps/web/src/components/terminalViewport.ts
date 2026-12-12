@@ -1,4 +1,5 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon, type ISearchResultChangeEvent } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import type { NativeApi, ResolvedKeybindingsConfig, ThreadId } from "@piedpiper/contracts";
 import type { TerminalContextSelection } from "~/lib/terminalContext";
@@ -10,6 +11,8 @@ import {
 import { bindTerminalInteractions } from "./terminalViewportInteractions";
 import { connectTerminalSession } from "./terminalViewportSession";
 import { canFitTerminal, terminalThemeFromApp } from "./terminalViewportHelpers";
+
+export const TERMINAL_FIND_HIGHLIGHT_LIMIT = 1000;
 
 export interface TerminalViewportOptions {
   threadId: ThreadId;
@@ -34,6 +37,8 @@ export function createTerminalViewport(
   font: TerminalFont,
 ) {
   const terminal = new Terminal({
+    // Search decorations use xterm’s marker API.
+    allowProposedApi: true,
     cursorBlink: true,
     // Native terminals use 1 so QR codes and box-drawing glyphs join without seams.
     lineHeight: 1,
@@ -103,6 +108,35 @@ export function createTerminalViewport(
     fit: () => fit(),
     focus: () => {
       if (!disposed) terminal.focus();
+    },
+    startSearch(onResults: (results: ISearchResultChangeEvent) => void) {
+      const addon = new SearchAddon({ highlightLimit: TERMINAL_FIND_HIGHLIGHT_LIMIT });
+      terminal.loadAddon(addon);
+      addon.onDidChangeResults(onResults);
+      const decorations = {
+        matchBorder: "#c79430",
+        matchOverviewRuler: "#c79430",
+        activeMatchBorder: "#f97316",
+        activeMatchColorOverviewRuler: "#f97316",
+      };
+      return {
+        find(term: string, direction: "next" | "previous" | "incremental") {
+          if (disposed) return;
+          if (!term) {
+            addon.clearDecorations();
+            terminal.clearSelection();
+          } else if (direction === "previous") {
+            addon.findPrevious(term, { decorations });
+          } else {
+            addon.findNext(term, { decorations, incremental: direction === "incremental" });
+          }
+        },
+        dispose() {
+          if (disposed) return;
+          addon.dispose();
+          terminal.clearSelection();
+        },
+      };
     },
     setFont(next: TerminalFont) {
       if (!disposed && applyTerminalFontOptions(terminal, next)) fit();

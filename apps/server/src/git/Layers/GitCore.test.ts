@@ -1177,7 +1177,7 @@ it.layer(TestLayer)("git integration", (it) => {
         const realGitCore = yield* GitCore;
         let refreshFetchAttempts = 0;
         const core = yield* makeIsolatedGitCore((input) => {
-          if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+          if (input.operation === "GitCore.fetchRemoteForStatus") {
             refreshFetchAttempts += 1;
             return Effect.fail(
               new GitCommandError({
@@ -1223,7 +1223,7 @@ it.layer(TestLayer)("git integration", (it) => {
         const realGitCore = yield* GitCore;
         let refreshFetchAttempts = 0;
         const core = yield* makeIsolatedGitCore((input) => {
-          if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+          if (input.operation === "GitCore.fetchRemoteForStatus") {
             refreshFetchAttempts += 1;
             return Effect.succeed({
               code: 0,
@@ -1271,13 +1271,16 @@ it.layer(TestLayer)("git integration", (it) => {
             if (input.args[0] === "rev-parse" && input.args[1] === "--git-common-dir") {
               return ok("/repo/.git\n");
             }
-            if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+            if (input.operation === "GitCore.fetchRemoteForStatus") {
               fetchCount += 1;
               expect(input.cwd).toBe("/repo");
               expect(input.args.slice(2)).toEqual([
+                "-c",
+                "core.hooksPath=/dev/null",
                 "fetch",
                 "--quiet",
                 "--no-tags",
+                "--no-write-fetch-head",
                 "--",
                 "origin",
               ]);
@@ -1368,7 +1371,7 @@ it.layer(TestLayer)("git integration", (it) => {
           if (input.args[0] === "rev-parse" && input.args[1] === "--git-common-dir") {
             return ok("/repo/.git\n");
           }
-          if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+          if (input.operation === "GitCore.fetchRemoteForStatus") {
             fetchCount += 1;
             // A non-zero exit (offline, rejected credentials) counts as a failure.
             return Effect.succeed({
@@ -1510,7 +1513,7 @@ it.layer(TestLayer)("git integration", (it) => {
         const realGitCore = yield* GitCore;
         let fetchArgs: readonly string[] | null = null;
         const core = yield* makeIsolatedGitCore((input) => {
-          if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+          if (input.operation === "GitCore.fetchRemoteForStatus") {
             fetchArgs = [...input.args];
             return Effect.succeed({
               code: 0,
@@ -1529,6 +1532,8 @@ it.layer(TestLayer)("git integration", (it) => {
         expect(fetchArgs).toEqual([
           "--git-dir",
           path.join(realpathSync(source), ".git"),
+          "-c",
+          "core.hooksPath=/dev/null",
           "fetch",
           "--quiet",
           "--no-tags",
@@ -2162,6 +2167,27 @@ it.layer(TestLayer)("git integration", (it) => {
         expect(branchOutput).toBe("feature/existing-worktree");
 
         yield* (yield* GitCore).removeWorktree({ cwd: tmp, path: wtPath });
+      }),
+    );
+
+    it.effect("keeps the winning checkout when an existing branch is requested twice", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const core = yield* GitCore;
+        const branch = "feature/shared";
+        yield* core.createBranch({ cwd, branch });
+        const results = yield* Effect.forEach(
+          ["one", "two"],
+          (folder) =>
+            Effect.result(core.createWorktree({ cwd, branch, path: path.join(cwd, folder) })),
+          { concurrency: 2 },
+        );
+        const successful = results.flatMap((result) =>
+          result._tag === "Success" ? [result.success.worktree.path] : [],
+        );
+        expect(successful).toHaveLength(1);
+        expect(yield* git(successful[0]!, ["branch", "--show-current"])).toBe(branch);
       }),
     );
 
@@ -3028,6 +3054,32 @@ it.layer(TestLayer)("git integration", (it) => {
           expect(readdirSync(path.dirname(wtPath))).toEqual([]);
           expect(existsSync(path.join(commonDir, "worktrees", worktreeName))).toBe(false);
         }),
+    );
+
+    it.effect("refuses a dirty worktree even when status exceeds the output budget", () =>
+      Effect.gen(function* () {
+        const tmp = yield* makeTmpDir();
+        const { initialBranch } = yield* initRepoWithCommit(tmp);
+        const wtPath = path.join(yield* makeTmpDir("git-worktrees-"), "large-status");
+        const core = yield* GitCore;
+        yield* core.createWorktree({
+          cwd: tmp,
+          branch: initialBranch,
+          newBranch: "large-status",
+          path: wtPath,
+        });
+        yield* Effect.forEach(
+          Array.from({ length: 350 }, (_, i) => i),
+          (i) => writeTextFile(path.join(wtPath, "x".repeat(200) + i), "draft"),
+          { concurrency: 8, discard: true },
+        );
+        const result = yield* Effect.result(core.removeWorktree({ cwd: tmp, path: wtPath }));
+        expect(result._tag).toBe("Failure");
+        if (result._tag === "Failure")
+          expect(result.failure.detail).toContain("modified or untracked");
+        expect(existsSync(wtPath)).toBe(true);
+        yield* core.removeWorktree({ cwd: tmp, path: wtPath, force: true });
+      }),
     );
 
     it.effect("removeGitWorktree force removes a dirty worktree", () =>
@@ -4024,6 +4076,32 @@ it.layer(TestLayer)("git integration", (it) => {
         }),
     );
 
+    it.effect.skipIf(process.platform === "win32")(
+      "skips repository hooks only for the automatic status fetch",
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTmpDir();
+          const remote = yield* makeTmpDir();
+          const hooks = yield* makeTmpDir();
+          const { initialBranch } = yield* initRepoWithCommit(cwd);
+          yield* git(remote, ["init", "--bare"]);
+          yield* git(cwd, ["remote", "add", "origin", remote]);
+          yield* git(cwd, ["push", "-u", "origin", initialBranch]);
+          yield* git(remote, ["--git-dir=.", "branch", "new-remote", initialBranch]);
+          const hook = path.join(hooks, "reference-transaction");
+          yield* writeTextFile(hook, '#!/bin/sh\ncat >/dev/null\ntouch "$0.ran"\n');
+          yield* (yield* FileSystem.FileSystem).chmod(hook, 0o755);
+          yield* git(cwd, ["config", "core.hooksPath", hooks]);
+
+          yield* (yield* GitCore).statusDetails(cwd, { awaitUpstreamFetch: true });
+          yield* git(cwd, ["rev-parse", "--verify", "refs/remotes/origin/new-remote"]);
+          expect(existsSync(hook + ".ran")).toBe(false);
+
+          yield* git(cwd, ["branch", "local-branch"]);
+          expect(existsSync(hook + ".ran")).toBe(true);
+        }),
+    );
+
     it.effect("leaves FETCH_HEAD to the user's own pulls in background upstream fetches", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -4421,6 +4499,37 @@ describe("GitCore execute timeout", () => {
 });
 
 describe("GitCore output collection", () => {
+  it.live(
+    "ends Git when a reader stops at the output cap in an uninterruptible checkout",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const core = yield* GitCore;
+        const input = { operation: "GitCore.test.outputCap", cwd, timeoutMs: null };
+        yield* core.execute({ ...input, args: ["init", "-q"] });
+        const blob = yield* core.execute({
+          ...input,
+          args: ["hash-object", "-w", "--stdin"],
+          stdin: "x".repeat(4 * 1024 * 1024),
+        });
+        const readBlob = (truncateOutputAtMaxBytes: boolean) =>
+          core
+            .execute({
+              ...input,
+              args: ["cat-file", "blob", blob.stdout.trim()],
+              maxOutputBytes: 1000,
+              truncateOutputAtMaxBytes,
+            })
+            .pipe(Effect.uninterruptible);
+        const partial = yield* readBlob(true);
+        expect(partial.stdout).toHaveLength(1000);
+        expect(partial.stdoutTruncated).toBe(true);
+        const failure = yield* readBlob(false).pipe(Effect.flip);
+        expect(failure.detail).toContain("exceeded 1000 bytes");
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+    15000,
+  );
+
   // One byte per chunk splits every multibyte character and CRLF across reads.
   const byteChunks = (text: string) =>
     Stream.fromIterable(Array.from(new TextEncoder().encode(text), (byte) => Uint8Array.of(byte)));
@@ -4722,7 +4831,7 @@ const statusFetchFake =
     if (input.args[0] === "rev-parse" && input.args[1] === "--git-common-dir") {
       return okResult("/repo/.git\n");
     }
-    if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+    if (input.operation === "GitCore.fetchRemoteForStatus") {
       return onFetch().pipe(Effect.andThen(okResult()));
     }
     if (input.operation === "GitCore.statusDetails.status") {
@@ -5124,7 +5233,7 @@ describe("GitCore background fetch", () => {
       const core = yield* makeGitCoreWithSettings(
         { automaticGitFetchIntervalMs: 3_600_000 },
         (input) => {
-          if (input.args[0] === "--git-dir" && input.args[2] === "fetch") {
+          if (input.operation === "GitCore.fetchRemoteForStatus") {
             fetchCount += 1;
             return Effect.succeed({
               code: 128,

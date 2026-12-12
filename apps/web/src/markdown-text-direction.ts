@@ -7,7 +7,11 @@ const LETTER = /\p{L}/u;
 const SENTENCE_END =
   /(?<=[.!?؟\uFF0E\uFF01\uFF1F])(?<!\b(?:e[.\uFF0E]g|i[.\uFF0E]e)[.\uFF0E])[\s\u200B]+|\n+/i;
 // Whitespace, zero-width spaces, and unspaced en and em dashes all separate words.
-const WORD_SEPARATOR = /[\s\u200B\u2013\u2014]+/;
+// Only split slashes between RTL letters so a file path still counts as one word.
+const WORD_SEPARATOR = new RegExp(
+  `${/[\s\u200B\u2013\u2014]+/.source}|(?<=${RTL_LETTER.source})/(?=${RTL_LETTER.source})`,
+  "u",
+);
 const MARKDOWN_CODE_OR_URL =
   /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|(`{1,2})(?!`)[\s\S]*?(?<!`)\2(?!`)|<https?:\/\/[^\s<>]+>|https?:\/\/\S+/gi;
 

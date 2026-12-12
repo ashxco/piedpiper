@@ -1,3 +1,4 @@
+import { SCRIPT_PUNCTUATION_PATTERN } from "@piedpiper/shared/String";
 import { splitPromptIntoComposerSegments } from "./composer-editor-mentions";
 import { isComposerPathWord } from "./lib/composerProviderCommands";
 import { INLINE_TERMINAL_CONTEXT_PLACEHOLDER } from "./lib/terminalContext";
@@ -39,6 +40,7 @@ function isWhitespace(char: string): boolean {
 function tokenStartForCursor(text: string, cursor: number): number {
   let index = cursor - 1;
   while (index >= 0 && !isWhitespace(text[index] ?? "")) {
+    if (text[index + 1] === "@" && SCRIPT_PUNCTUATION_PATTERN.test(text[index]!)) break;
     index -= 1;
   }
   return index + 1;
@@ -226,7 +228,8 @@ export function detectComposerTrigger(text: string, cursorInput: number): Compos
 
   const tokenStart = tokenStartForCursor(text, cursor);
   const token = text.slice(tokenStart, cursor);
-  if (!token.startsWith("@")) {
+  // A complete file or terminal line reference needs no further suggestions.
+  if (!token.startsWith("@") || /[^:]:\d+(?:-\d+)?[^\p{L}\p{N}_/\\]*$/u.test(token.slice(1))) {
     return null;
   }
 

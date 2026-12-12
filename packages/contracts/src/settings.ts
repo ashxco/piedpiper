@@ -285,6 +285,7 @@ export const ClaudeSettings = Schema.Struct({
   customModelDetails: makeRowTolerantArraySetting(CustomModelEntry),
   // Extra --long flags passed to every Claude Code CLI session (shell-style quoting; flags the adapter sets are ignored).
   launchArgs: TrimmedString.pipe(Schema.withDecodingDefault(() => "")),
+  backgroundCompaction: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
   // Claude Code `autoCompactWindow` in tokens. Empty keeps Claude's own default.
   autoCompactWindow: ClaudeAutoCompactWindow.pipe(Schema.withDecodingDefault(() => "")),
 });
@@ -423,6 +424,7 @@ const ClaudeSettingsPatch = Schema.Struct({
   customModelDetails: Schema.optionalKey(Schema.Array(CustomModelEntry)),
   launchArgs: Schema.optionalKey(Schema.String),
   // Validated at the patch boundary so a typo fails that one update with a schema error.
+  backgroundCompaction: Schema.optionalKey(Schema.Boolean),
   autoCompactWindow: Schema.optionalKey(ClaudeAutoCompactWindow),
 });
 

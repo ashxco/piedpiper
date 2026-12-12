@@ -75,7 +75,10 @@ function searchSnippetLabel(role: SidebarThreadSearchMatch["role"]): string | nu
   return null;
 }
 
+type SearchHistory = { pending: boolean; failed: boolean; retry: () => unknown };
+
 export function SidebarThreadSearchResults(props: {
+  history?: SearchHistory;
   query: string;
   matches: readonly SidebarThreadSearchMatch<ThreadId>[];
   activeIndex: number;
@@ -85,6 +88,21 @@ export function SidebarThreadSearchResults(props: {
   onOpenMatch: (match: SidebarThreadSearchMatch<ThreadId>) => void;
   onHoverIndex: (index: number) => void;
 }) {
+  const historyStatus = props.history?.pending ? (
+    <div role="status" className="px-3 py-2 text-xs text-muted-foreground">
+      {props.history.failed ? (
+        <>
+          Some conversations couldn’t load.{" "}
+          <button type="button" className="underline" onClick={() => void props.history?.retry()}>
+            Retry
+          </button>
+        </>
+      ) : (
+        "Searching conversations…"
+      )}
+    </div>
+  ) : null;
+  if (props.matches.length === 0 && historyStatus) return historyStatus;
   if (props.matches.length === 0) {
     return (
       <p id={SIDEBAR_SEARCH_RESULTS_ID} className="px-3 pt-4 text-xs text-muted-foreground/70">
@@ -93,68 +111,71 @@ export function SidebarThreadSearchResults(props: {
     );
   }
   return (
-    <SidebarMenu
-      id={SIDEBAR_SEARCH_RESULTS_ID}
-      className="gap-0.5"
-      aria-label="Thread search results"
-    >
-      {props.matches.map((match, index) => {
-        const thread = props.threadsById[match.threadId];
-        if (!thread) return null;
-        const projectName = props.projectNameById.get(thread.projectId);
-        const isHighlighted = index === props.activeIndex;
-        const snippetLabel = searchSnippetLabel(match.role);
-        return (
-          <SidebarMenuItem key={match.threadId}>
-            <SidebarMenuButton
-              size="sm"
-              id={sidebarSearchResultElementId(match.threadId)}
-              data-testid={`thread-search-result-${match.threadId}`}
-              data-highlighted={isHighlighted ? "true" : undefined}
-              isActive={props.routeThreadId === match.threadId}
-              className={`h-auto flex-col items-start gap-0.5 px-2 py-1.5 ${
-                isHighlighted ? "bg-accent text-foreground" : ""
-              }`}
-              onMouseEnter={() => props.onHoverIndex(index)}
-              onClick={() => props.onOpenMatch(match)}
-            >
-              <span className="flex w-full min-w-0 items-baseline gap-2">
-                <span
-                  dir={textDirection(thread.title) ?? "auto"}
-                  className="min-w-0 flex-1 truncate text-xs text-foreground/90"
-                >
-                  {match.source === "title" ? (
-                    <HighlightedText text={thread.title} query={props.query} />
-                  ) : (
-                    thread.title
-                  )}
-                </span>
-                {match.pullRequestNumber === undefined ? null : (
-                  <span className="shrink-0 rounded bg-foreground/8 px-1 text-[10px] font-semibold text-foreground tabular-nums">
-                    #{match.pullRequestNumber}
+    <>
+      <SidebarMenu
+        id={SIDEBAR_SEARCH_RESULTS_ID}
+        className="gap-0.5"
+        aria-label="Thread search results"
+      >
+        {props.matches.map((match, index) => {
+          const thread = props.threadsById[match.threadId];
+          if (!thread) return null;
+          const projectName = props.projectNameById.get(thread.projectId);
+          const isHighlighted = index === props.activeIndex;
+          const snippetLabel = searchSnippetLabel(match.role);
+          return (
+            <SidebarMenuItem key={match.threadId}>
+              <SidebarMenuButton
+                size="sm"
+                id={sidebarSearchResultElementId(match.threadId)}
+                data-testid={`thread-search-result-${match.threadId}`}
+                data-highlighted={isHighlighted ? "true" : undefined}
+                isActive={props.routeThreadId === match.threadId}
+                className={`h-auto flex-col items-start gap-0.5 px-2 py-1.5 ${
+                  isHighlighted ? "bg-accent text-foreground" : ""
+                }`}
+                onMouseEnter={() => props.onHoverIndex(index)}
+                onClick={() => props.onOpenMatch(match)}
+              >
+                <span className="flex w-full min-w-0 items-baseline gap-2">
+                  <span
+                    dir={textDirection(thread.title) ?? "auto"}
+                    className="min-w-0 flex-1 truncate text-xs text-foreground/90"
+                  >
+                    {match.source === "title" ? (
+                      <HighlightedText text={thread.title} query={props.query} />
+                    ) : (
+                      thread.title
+                    )}
                   </span>
-                )}
-                {projectName ? (
-                  <span className="max-w-[40%] shrink-0 truncate text-[10px] text-muted-foreground/60">
-                    {projectName}
+                  {match.pullRequestNumber === undefined ? null : (
+                    <span className="shrink-0 rounded bg-foreground/8 px-1 text-[10px] font-semibold text-foreground tabular-nums">
+                      #{match.pullRequestNumber}
+                    </span>
+                  )}
+                  {projectName ? (
+                    <span className="max-w-[40%] shrink-0 truncate text-[10px] text-muted-foreground/60">
+                      {projectName}
+                    </span>
+                  ) : null}
+                </span>
+                {match.snippet ? (
+                  <span className="line-clamp-2 w-full text-[11px] leading-snug text-muted-foreground/80">
+                    {match.source === "branch" ? (
+                      <GitBranchIcon className="mr-1 inline size-3 align-[-2px]" />
+                    ) : null}
+                    {snippetLabel ? (
+                      <span className="font-medium text-muted-foreground">{snippetLabel} </span>
+                    ) : null}
+                    <HighlightedText text={match.snippet} query={props.query} />
                   </span>
                 ) : null}
-              </span>
-              {match.snippet ? (
-                <span className="line-clamp-2 w-full text-[11px] leading-snug text-muted-foreground/80">
-                  {match.source === "branch" ? (
-                    <GitBranchIcon className="mr-1 inline size-3 align-[-2px]" />
-                  ) : null}
-                  {snippetLabel ? (
-                    <span className="font-medium text-muted-foreground">{snippetLabel} </span>
-                  ) : null}
-                  <HighlightedText text={match.snippet} query={props.query} />
-                </span>
-              ) : null}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        );
-      })}
-    </SidebarMenu>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+      {historyStatus}
+    </>
   );
 }

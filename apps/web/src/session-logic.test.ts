@@ -637,6 +637,22 @@ describe("deriveActivePlanState", () => {
 });
 
 describe("findLatestProposedPlan", () => {
+  it("breaks update ties by id and keeps the last revision of the winning plan", () => {
+    const makePlan = (id: string, planMarkdown: string) => ({
+      id,
+      turnId: TurnId.makeUnsafe("active"),
+      createdAt: "2026-02-23T00:00:01.000Z",
+      updatedAt: "2026-02-23T00:00:02.000Z",
+      implementedAt: null,
+      implementationThreadId: null,
+      planMarkdown,
+    });
+    const plans = [makePlan("b", "first"), makePlan("b", "last"), makePlan("a", "other")];
+    expect(findLatestProposedPlan(plans, "active")?.planMarkdown).toBe("last");
+    expect(findLatestProposedPlan(plans, "missing")?.planMarkdown).toBe("last");
+    expect(findLatestProposedPlan([], null)).toBeNull();
+  });
+
   it("prefers the latest proposed plan for the active turn", () => {
     expect(
       findLatestProposedPlan(

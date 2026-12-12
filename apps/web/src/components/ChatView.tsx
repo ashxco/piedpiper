@@ -65,7 +65,6 @@ import { serializeComposerMentionPath } from "../composer-editor-mentions";
 import {
   deriveCompletionDividerBeforeEntryId,
   derivePhase,
-  deriveTimelineEntries,
   deriveActiveWorkStartedAt,
   deriveActivePlanState,
   findSidebarProposedPlan,
@@ -76,6 +75,7 @@ import {
   isLatestTurnSettled,
   formatElapsed,
 } from "../session-logic";
+import { createTimelineEntriesSelector } from "./chat/incrementalTimeline";
 import { getSmoothScrollBehavior, isScrollContainerNearBottom } from "../chat-scroll";
 import {
   buildPendingUserInputAnswers,
@@ -179,7 +179,7 @@ import { useSettings } from "../hooks/useSettings";
 import { resolveAppModelSelection } from "../modelSelection";
 import { isCommandSurfaceOpen } from "../filePickerStore";
 import { isRestartContinuationMessageId } from "../lib/restartContinuation";
-import { isTerminalFocused } from "../lib/terminalFocus";
+import { isTerminalFocused, isTerminalFindShortcut } from "../lib/terminalFocus";
 import {
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
@@ -354,6 +354,7 @@ import {
   isExpandedImageOpen,
   useExpandedImageStore,
 } from "./ChatView.expandedImage";
+import { MAX_COMPRESSIBLE_SOURCE_BYTES } from "~/lib/imageCompression";
 import {
   isComposerImageFile,
   isHeicImageFile,
@@ -1349,12 +1350,13 @@ export default function ChatView({ threadId }: ChatViewProps) {
 
   // Derive persistent Q&A cards from thread activities so they survive refresh.
   const qaCardMessages = useMemo<ChatMessage[]>(
-    () => (activeThread ? deriveQaCardMessages(activeThread.activities ?? []) : []),
-    [activeThread],
+    () => deriveQaCardMessages(threadActivities),
+    [threadActivities],
   );
 
   const timelineMessagesFiltered = useMemo(() => {
     // The card and the provider-history message have the same text, so each answer shows once.
+    if (qaCardMessages.length === 0) return timelineMessages;
     let msgs = [...dropAsyncAnswerMessagesWithQaCards(timelineMessages, qaCardMessages)];
     // Merge persistent Q&A cards, deduplicating with optimistic ones
     if (qaCardMessages.length > 0) {
@@ -1369,14 +1371,15 @@ export default function ChatView({ threadId }: ChatViewProps) {
     return msgs;
   }, [timelineMessages, qaCardMessages]);
 
+  const selectTimelineEntries = useMemo(() => createTimelineEntriesSelector(), []);
   const timelineEntries = useMemo(
     () =>
-      deriveTimelineEntries(
+      selectTimelineEntries(
         timelineMessagesFiltered,
         activeThread?.proposedPlans ?? [],
         workLogEntries,
       ),
-    [activeThread?.proposedPlans, timelineMessagesFiltered, workLogEntries],
+    [selectTimelineEntries, activeThread?.proposedPlans, timelineMessagesFiltered, workLogEntries],
   );
   const { turnDiffSummaries, inferredCheckpointTurnCountByTurnId } =
     useTurnDiffSummaries(activeThread);
@@ -2834,6 +2837,10 @@ export default function ChatView({ threadId }: ChatViewProps) {
         continue;
       }
       // Rejected before it reserves a slot that a readable image later in the batch needs.
+      if (file.size > MAX_COMPRESSIBLE_SOURCE_BYTES) {
+        error = `'${file.name}' exceeds the ${MAX_COMPRESSIBLE_SOURCE_BYTES / (1024 * 1024)} MB image processing limit.`;
+        continue;
+      }
       if (file.size === 0) {
         error = `'${file.name}' could not be read as an image.`;
         continue;
@@ -4711,6 +4718,13 @@ export default function ChatView({ threadId }: ChatViewProps) {
       }
       if (isCommandSurfaceOpen()) return;
       if (!activeThreadId || event.defaultPrevented) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-terminal-viewport]") &&
+        (isTerminalFindShortcut(event) ||
+          (event.key === "Escape" && event.target.closest("[data-terminal-find]")))
+      )
+        return;
       const shortcutContext = {
         terminalFocus: isTerminalFocused(),
         terminalOpen: Boolean(terminalState.terminalOpen),
@@ -5187,7 +5201,8 @@ export default function ChatView({ threadId }: ChatViewProps) {
           nudgeComposerMenuHighlight(key);
           return true;
         }
-        if (key === "Tab" || key === "Enter") {
+        // Leave explicit send shortcuts to the submission handler below.
+        if (key === "Tab" || (key === "Enter" && !event.ctrlKey && !event.metaKey)) {
           const selectedItem = activeComposerMenuItem ?? currentItems[0];
           if (selectedItem) {
             onSelectComposerItem(selectedItem);

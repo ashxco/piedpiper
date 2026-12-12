@@ -3074,6 +3074,12 @@ describe("createTerminalSpawnEnv", () => {
     expect(env.OWD).toBe("/home/user/keep-this");
   });
 
+  vitestIt("defaults to UTF-8 only on macOS when no locale was supplied", () => {
+    expect(createTerminalSpawnEnv({}, null, "darwin").LC_CTYPE).toBe("en_US.UTF-8");
+    expect(createTerminalSpawnEnv({}, { LANG: "fr_FR.UTF-8" }, "darwin").LC_CTYPE).toBeUndefined();
+    expect(createTerminalSpawnEnv({ LC_CTYPE: "C" }, null, "darwin").LC_CTYPE).toBe("C");
+    expect(createTerminalSpawnEnv({}, null, "linux").LC_CTYPE).toBeUndefined();
+  });
   vitestIt("advertises truecolor without replacing explicit COLORTERM values", () => {
     for (const platform of ["linux", "darwin", "win32"] as const) {
       for (const [parentColor, runtimeColor, expected] of [

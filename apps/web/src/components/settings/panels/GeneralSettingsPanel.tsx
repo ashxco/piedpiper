@@ -247,6 +247,8 @@ export function GeneralSettingsPanel() {
       settings.providers.claudeAgent.customModels.length > 0 ||
       settings.providers.claudeAgent.launchArgs !==
         DEFAULT_UNIFIED_SETTINGS.providers.claudeAgent.launchArgs ||
+      settings.providers.claudeAgent.backgroundCompaction !==
+        DEFAULT_UNIFIED_SETTINGS.providers.claudeAgent.backgroundCompaction ||
       settings.providers.claudeAgent.autoCompactWindow !==
         DEFAULT_UNIFIED_SETTINGS.providers.claudeAgent.autoCompactWindow,
     ),
@@ -1142,6 +1144,36 @@ export function GeneralSettingsPanel() {
                             Tokens of context before Claude compacts the conversation, from 100000
                             to 1000000.
                           </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 border-t border-border/60 px-4 py-3 sm:px-5">
+                          <div>
+                            <div className="text-xs font-medium text-foreground">
+                              Background compaction
+                            </div>
+                            <p
+                              id="claude-compaction-description"
+                              className="mt-1 text-xs text-muted-foreground"
+                            >
+                              Prepare a shorter copy of long conversations while Claude is idle.
+                              This can use extra tokens.
+                            </p>
+                          </div>
+                          <Switch
+                            aria-label="Background compaction"
+                            aria-describedby="claude-compaction-description"
+                            checked={settings.providers.claudeAgent.backgroundCompaction}
+                            onCheckedChange={(checked) =>
+                              updateSettings({
+                                providers: {
+                                  ...settings.providers,
+                                  claudeAgent: {
+                                    ...settings.providers.claudeAgent,
+                                    backgroundCompaction: Boolean(checked),
+                                  },
+                                },
+                              })
+                            }
+                          />
                         </div>
                       </>
                     ) : null}

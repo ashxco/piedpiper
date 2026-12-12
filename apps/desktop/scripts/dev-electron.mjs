@@ -24,6 +24,10 @@ const watchedDirectories = [
 // Electron's quit path waits up to 7s for the backend to stop; give it that before SIGKILL.
 const forcedShutdownTimeoutMs = 7_500;
 const restartDebounceMs = 120;
+const quickExitWindowMs = 10_000;
+const maxQuickExits = 3;
+let quickExits = 0;
+let rebuildGeneration = 0;
 const childTreeGracePeriodMs = 1_200;
 // Sampled before anything async, so a parent that dies during startup is still noticed.
 const parentPid = process.ppid;
@@ -67,7 +71,7 @@ function startApp() {
   }
 
   const electronCommand = resolveElectronLaunchCommand(
-    [buildDevRootArgument(desktopDir), "dist-electron/main.js"],
+    [buildDevRootArgument(desktopDir), "dist-electron/main.js", "--piedpiper-dev-supervised"],
     { development: true },
   );
   const app = spawn(electronCommand.electronPath, electronCommand.args, {
@@ -81,26 +85,23 @@ function startApp() {
 
   currentApp = app;
 
-  app.once("error", () => {
-    if (currentApp === app) {
-      currentApp = null;
+  const started = Date.now();
+  const generation = rebuildGeneration;
+  function onExit(abnormal) {
+    // Node may report both error and exit for the same failed launch.
+    if (currentApp !== app) return;
+    currentApp = null;
+    if (!abnormal || shuttingDown || expectedExits.has(app) || generation !== rebuildGeneration)
+      return;
+    quickExits = Date.now() - started < quickExitWindowMs ? quickExits + 1 : 0;
+    if (quickExits >= maxQuickExits) {
+      console.warn("[desktop] Repeated early exits. Waiting for a rebuild.");
+      return;
     }
-
-    if (!shuttingDown) {
-      scheduleRestart();
-    }
-  });
-
-  app.once("exit", (code, signal) => {
-    if (currentApp === app) {
-      currentApp = null;
-    }
-
-    const exitedAbnormally = signal !== null || code !== 0;
-    if (!shuttingDown && !expectedExits.has(app) && exitedAbnormally) {
-      scheduleRestart();
-    }
-  });
+    scheduleRestart(quickExits ? 1000 * 2 ** (quickExits - 1) : restartDebounceMs);
+  }
+  app.once("error", () => onExit(true));
+  app.once("exit", (code, signal) => onExit(signal !== null || code !== 0));
 }
 
 async function stopApp() {
@@ -140,7 +141,7 @@ async function stopApp() {
   });
 }
 
-function scheduleRestart() {
+function scheduleRestart(delay = restartDebounceMs) {
   if (shuttingDown) {
     return;
   }
@@ -159,7 +160,7 @@ function scheduleRestart() {
           startApp();
         }
       });
-  }, restartDebounceMs);
+  }, delay);
 }
 
 function startWatchers() {
@@ -172,6 +173,8 @@ function startWatchers() {
           return;
         }
 
+        rebuildGeneration++;
+        quickExits = 0;
         scheduleRestart();
       },
     );

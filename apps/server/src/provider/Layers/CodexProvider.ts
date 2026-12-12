@@ -83,6 +83,12 @@ const CURRENT_CODEX_CAPABILITIES: ModelCapabilities = {
 /** Fallback when `codex app-server` cannot list its models. */
 const BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
   {
+    slug: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    isCustom: false,
+    capabilities: CURRENT_CODEX_CAPABILITIES,
+  },
+  {
     slug: "gpt-6-astra",
     name: "GPT-6 Astra",
     isCustom: false,

@@ -79,6 +79,7 @@ export interface WsRpcClient {
     }) => ReturnType<NativeApi["shell"]["openInEditor"]>;
   };
   readonly git: {
+    readonly pullRequestStatus: RpcUnaryMethod<typeof WS_METHODS.gitPullRequestStatus>;
     readonly status: RpcUnaryMethod<typeof WS_METHODS.gitStatus>;
     readonly listBranches: RpcUnaryMethod<typeof WS_METHODS.gitListBranches>;
     readonly createWorktree: RpcUnaryMethod<typeof WS_METHODS.gitCreateWorktree>;
@@ -127,7 +128,8 @@ export interface WsRpcClient {
     readonly subscribeLifecycle: RpcStreamMethod<typeof WS_METHODS.subscribeServerLifecycle>;
   };
   readonly orchestration: {
-    readonly getSnapshot: RpcUnaryNoArgMethod<typeof ORCHESTRATION_WS_METHODS.getSnapshot>;
+    readonly getSnapshot: NativeApi["orchestration"]["getSnapshot"];
+    readonly getThreadMessages: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.getThreadMessages>;
     readonly dispatchCommand: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.dispatchCommand>;
     readonly replayEvents: RpcUnaryMethod<typeof ORCHESTRATION_WS_METHODS.replayEvents>;
     readonly onDomainEvent: RpcStreamMethod<typeof WS_METHODS.subscribeOrchestrationDomainEvents>;
@@ -201,6 +203,8 @@ export function createWsRpcClient(transport = new WsTransport()): WsRpcClient {
         transport.request((client) => client[WS_METHODS.shellOpenInEditor](input)),
     },
     git: {
+      pullRequestStatus: (input) =>
+        transport.request((client) => client[WS_METHODS.gitPullRequestStatus](input)),
       status: (input) => transport.request((client) => client[WS_METHODS.gitStatus](input)),
       listBranches: (input) =>
         transport.request((client) => client[WS_METHODS.gitListBranches](input)),
@@ -297,8 +301,10 @@ export function createWsRpcClient(transport = new WsTransport()): WsRpcClient {
         transport.subscribe((client) => client[WS_METHODS.subscribeServerLifecycle]({}), listener),
     },
     orchestration: {
-      getSnapshot: () =>
-        transport.request((client) => client[ORCHESTRATION_WS_METHODS.getSnapshot]({})),
+      getSnapshot: (input = {}) =>
+        transport.request((client) => client[ORCHESTRATION_WS_METHODS.getSnapshot](input)),
+      getThreadMessages: (input) =>
+        transport.request((client) => client[ORCHESTRATION_WS_METHODS.getThreadMessages](input)),
       dispatchCommand: (input) =>
         transport.request((client) => client[ORCHESTRATION_WS_METHODS.dispatchCommand](input), {
           resendAfterSocketLoss: input.type === "thread.turn.start",

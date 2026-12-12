@@ -81,6 +81,8 @@ it.layer(TestLayer)("WorkspaceEntriesLive", (it) => {
         yield* writeTextFile(cwd, "src/index.ts");
         yield* writeTextFile(cwd, "README.md");
         yield* writeTextFile(cwd, ".git/HEAD");
+        yield* writeTextFile(cwd, "linked/.git");
+        yield* writeTextFile(cwd, "linked/.gitignore");
         yield* writeTextFile(cwd, "node_modules/pkg/index.js");
 
         const result = yield* searchWorkspaceEntries({ cwd, query: "", limit: 100 });
@@ -89,6 +91,8 @@ it.layer(TestLayer)("WorkspaceEntriesLive", (it) => {
         expect(paths).toContain("src");
         expect(paths).toContain("src/components");
         expect(paths).toContain("src/components/Composer.tsx");
+        expect(paths).not.toContain("linked/.git");
+        expect(paths).toContain("linked/.gitignore");
         expect(paths).toContain("README.md");
         expect(paths.some((entryPath) => entryPath.startsWith(".git"))).toBe(false);
         expect(paths.some((entryPath) => entryPath.startsWith("node_modules"))).toBe(false);
@@ -177,6 +181,34 @@ it.layer(TestLayer)("WorkspaceEntriesLive", (it) => {
         expect(result.entries).toHaveLength(1);
         expect(result.truncated).toBe(true);
       }),
+    );
+
+    it.effect(
+      "returns the same ranked prefix at every limit, including zero and Unicode queries",
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTempDir();
+          for (const path of [
+            "c-m-p.ts",
+            "a/comp.ts",
+            "cmp/other",
+            "component.ts",
+            "cmp.ts",
+            "雪/🚀.md",
+            "ＣＭＰ.ts",
+            "zcmp.ts",
+          ]) {
+            yield* writeTextFile(cwd, path);
+          }
+          for (const query of ["", "c", "comp", "cMp", "雪", "🚀", "Ｃ", "mp.ts", "missing"]) {
+            const all = yield* searchWorkspaceEntries({ cwd, query, limit: 100 });
+            for (const limit of [0, 1, 2, 5]) {
+              const result = yield* searchWorkspaceEntries({ cwd, query, limit });
+              expect(result.entries).toEqual(all.entries.slice(0, limit));
+              expect(result.truncated).toBe(all.entries.length > limit);
+            }
+          }
+        }),
     );
 
     it.effect("excludes gitignored paths for git repositories", () =>

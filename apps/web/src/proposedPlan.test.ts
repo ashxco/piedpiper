@@ -221,6 +221,12 @@ describe("buildPlanImplementationThreadTitle", () => {
 });
 
 describe("buildProposedPlanMarkdownFilename", () => {
+  it("preserves Unicode titles within the filename byte limit", () => {
+    expect(buildProposedPlanMarkdownFilename("# Cafe\u0301 計画")).toBe("café-計画.md");
+    expect(buildProposedPlanMarkdownFilename("# " + "計".repeat(100))).toBe(
+      "計".repeat(80) + ".md",
+    );
+  });
   it("derives a stable markdown filename from the plan heading", () => {
     expect(buildProposedPlanMarkdownFilename("# Integrate Effect RPC Into Server App")).toBe(
       "integrate-effect-rpc-into-server-app.md",

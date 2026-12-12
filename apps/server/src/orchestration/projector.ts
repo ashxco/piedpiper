@@ -5,17 +5,14 @@ import {
 import type { OrchestrationEvent, ThreadId } from "@piedpiper/contracts";
 import {
   OrchestrationCheckpointSummary,
-  OrchestrationMessage,
+  type OrchestrationMessage,
   OrchestrationSession,
   OrchestrationThread,
-  THREAD_GOAL_ACTIVITY_KIND,
-  THREAD_MODEL_SWITCH_ACTIVITY_KIND,
-  THREAD_REASONING_ACTIVITY_KIND,
 } from "@piedpiper/contracts";
 import { Effect, Schema } from "effect";
 
-import type { ServerReadModel } from "./ServerReadModel.ts";
-import { isHeldUserInputAnswerActivity } from "./userInputRequests.ts";
+import { replaceReadModelThread, type ServerReadModel } from "./ServerReadModel.ts";
+import { appendThreadActivity } from "@piedpiper/shared/threadActivities";
 import { toProjectorDecodeError, type OrchestrationProjectorDecodeError } from "./Errors.ts";
 import {
   MessageSentPayloadSchema,
@@ -39,82 +36,7 @@ import {
 type ThreadPatch = Partial<Omit<OrchestrationThread, "id" | "projectId">>;
 const MAX_THREAD_MESSAGES = 2_000;
 const MAX_THREAD_CHECKPOINTS = 500;
-const MAX_THREAD_ACTIVITIES = 500;
-// Model-switch dividers sit above user messages, so they get the message cap instead.
-const MAX_THREAD_MODEL_SWITCH_ACTIVITIES = MAX_THREAD_MESSAGES;
-// Thinking blocks get their own window so a long reasoning run never evicts tool rows.
-const MAX_THREAD_REASONING_ACTIVITIES = 200;
-/** Goal rows get a small window of their own, so a long goal run cannot evict its Clear button. */
-const MAX_THREAD_GOAL_ACTIVITIES = 20;
-
-function activityPayloadField(
-  activity: { readonly payload?: unknown },
-  field: "requestId" | "responseMode",
-): unknown {
-  return (activity.payload as Record<string, unknown> | null | undefined)?.[field];
-}
-
-function taskIdOf(activity: { readonly payload?: unknown }): unknown {
-  return (activity.payload as { readonly taskId?: unknown } | null | undefined)?.taskId;
-}
-
-/** Keeps the newest activities per cap; expects `activities` sorted oldest first. */
-export function capThreadActivities<
-  T extends { readonly kind: string; readonly payload?: unknown },
->(activities: ReadonlyArray<T>): ReadonlyArray<T> {
-  if (activities.length <= MAX_THREAD_REASONING_ACTIVITIES) return activities;
-  // A resolution closes its request wherever it sorts, as in readUserInputRequestState.
-  const resolvedRequestIds = new Set<unknown>();
-  for (const activity of activities) {
-    if (activity.kind === "user-input.resolved") {
-      resolvedRequestIds.add(activityPayloadField(activity, "requestId"));
-    }
-  }
-  let keptOthers = 0;
-  let keptSwitches = 0;
-  let keptReasoning = 0;
-  let keptGoals = 0;
-  const kept: T[] = [];
-  // Walked newest first, so a start seen before any completion of its id is still running.
-  const completedTaskIds = new Set<unknown>();
-  for (let index = activities.length - 1; index >= 0; index -= 1) {
-    const activity = activities[index]!;
-    if (activity.kind === "task.completed") {
-      completedTaskIds.add(taskIdOf(activity));
-    } else if (activity.kind === "task.started") {
-      const taskId = taskIdOf(activity);
-      // A running task's start cannot be recovered: task.progress does not reopen it.
-      if (!completedTaskIds.delete(taskId)) {
-        kept.push(activity);
-        continue;
-      }
-    }
-    // A long turn must not evict an open non-blocking question or an answer waiting for it to settle.
-    const isOpenNonBlockingQuestion =
-      activity.kind === "user-input.requested" &&
-      activityPayloadField(activity, "responseMode") === "message" &&
-      !resolvedRequestIds.has(activityPayloadField(activity, "requestId"));
-    if (isHeldUserInputAnswerActivity(activity) || isOpenNonBlockingQuestion) {
-      kept.push(activity);
-      continue;
-    }
-    if (activity.kind === THREAD_MODEL_SWITCH_ACTIVITY_KIND) {
-      if (keptSwitches >= MAX_THREAD_MODEL_SWITCH_ACTIVITIES) continue;
-      keptSwitches += 1;
-    } else if (activity.kind === THREAD_REASONING_ACTIVITY_KIND) {
-      if (keptReasoning >= MAX_THREAD_REASONING_ACTIVITIES) continue;
-      keptReasoning += 1;
-    } else if (activity.kind === THREAD_GOAL_ACTIVITY_KIND) {
-      if (keptGoals >= MAX_THREAD_GOAL_ACTIVITIES) continue;
-      keptGoals += 1;
-    } else {
-      if (keptOthers >= MAX_THREAD_ACTIVITIES) continue;
-      keptOthers += 1;
-    }
-    kept.push(activity);
-  }
-  return kept.toReversed();
-}
+export { capThreadActivities } from "@piedpiper/shared/threadActivities";
 
 function checkpointStatusToLatestTurnState(status: "ready" | "missing" | "error") {
   if (status === "error") return "error" as const;
@@ -160,9 +82,7 @@ function updateThread(
 ): ReadonlyMap<ThreadId, OrchestrationThread> {
   const existing = threads.get(threadId);
   if (!existing) return threads;
-  const next = new Map(threads);
-  next.set(threadId, { ...existing, ...patch });
-  return next;
+  return replaceReadModelThread(threads, { ...existing, ...patch });
 }
 
 function decodeForEvent<A>(
@@ -177,26 +97,31 @@ function decodeForEvent<A>(
   });
 }
 
-function compareThreadActivities(
-  left: OrchestrationThread["activities"][number],
-  right: OrchestrationThread["activities"][number],
-): number {
-  if (left.sequence !== undefined && right.sequence !== undefined) {
-    if (left.sequence !== right.sequence) {
-      return left.sequence - right.sequence;
-    }
-  } else if (left.sequence !== undefined) {
-    return 1;
-  } else if (right.sequence !== undefined) {
-    return -1;
-  }
-
-  return left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
-}
-
 export { createEmptyServerReadModel as createEmptyReadModel } from "./ServerReadModel.ts";
 
 export function projectEvent(
+  model: ServerReadModel,
+  event: OrchestrationEvent,
+): Effect.Effect<ServerReadModel, OrchestrationProjectorDecodeError> {
+  // Callers constructing events directly still need runtime payload validation.
+  if (event.type === "thread.message-sent") {
+    return decodeForEvent(MessageSentPayloadSchema, event.payload, event.type, "payload").pipe(
+      Effect.flatMap((payload) => projectPersistedEvent(model, { ...event, payload })),
+    );
+  }
+  if (event.type === "thread.activity-appended") {
+    return decodeForEvent(ThreadActivityAppendedPayload, event.payload, event.type, "payload").pipe(
+      Effect.flatMap((payload) => projectPersistedEvent(model, { ...event, payload })),
+    );
+  }
+  return projectPersistedEvent(model, event);
+}
+
+/**
+ * Both append and readFromSequence decode the full discriminated OrchestrationEvent
+ * in the event store. Handle the two streaming payloads directly after that boundary.
+ */
+export function projectPersistedEvent(
   model: ServerReadModel,
   event: OrchestrationEvent,
 ): Effect.Effect<ServerReadModel, OrchestrationProjectorDecodeError> {
@@ -380,66 +305,51 @@ export function projectEvent(
         })),
       );
 
-    case "thread.message-sent":
-      return Effect.gen(function* () {
-        const payload = yield* decodeForEvent(
-          MessageSentPayloadSchema,
-          event.payload,
-          event.type,
-          "payload",
-        );
-        const thread = nextBase.threads.get(payload.threadId);
-        if (!thread) {
-          return nextBase;
-        }
+    case "thread.message-sent": {
+      const payload = event.payload;
+      const thread = nextBase.threads.get(payload.threadId);
+      if (!thread) return Effect.succeed(nextBase);
+      const message: OrchestrationMessage = {
+        id: payload.messageId,
+        role: payload.role,
+        text: payload.text,
+        ...(payload.attachments !== undefined ? { attachments: payload.attachments } : {}),
+        turnId: payload.turnId,
+        streaming: payload.streaming,
+        createdAt: payload.createdAt,
+        updatedAt: payload.updatedAt,
+      };
 
-        const message: OrchestrationMessage = yield* decodeForEvent(
-          OrchestrationMessage,
-          {
-            id: payload.messageId,
-            role: payload.role,
-            text: payload.text,
-            ...(payload.attachments !== undefined ? { attachments: payload.attachments } : {}),
-            turnId: payload.turnId,
-            streaming: payload.streaming,
-            createdAt: payload.createdAt,
-            updatedAt: payload.updatedAt,
-          },
-          event.type,
-          "message",
-        );
-
-        const existingMessage = thread.messages.find((entry) => entry.id === message.id);
-        const messages = existingMessage
-          ? thread.messages.map((entry) =>
-              entry.id === message.id
-                ? {
-                    ...entry,
-                    text: message.streaming
-                      ? `${entry.text}${message.text}`
-                      : message.text.length > 0
-                        ? message.text
-                        : entry.text,
-                    streaming: message.streaming,
-                    updatedAt: message.updatedAt,
-                    turnId: message.turnId,
-                    ...(message.attachments !== undefined
-                      ? { attachments: message.attachments }
-                      : {}),
-                  }
-                : entry,
-            )
-          : [...thread.messages, message];
-        const cappedMessages = messages.slice(-MAX_THREAD_MESSAGES);
-
-        return {
-          ...nextBase,
-          threads: updateThread(nextBase.threads, payload.threadId, {
-            messages: cappedMessages,
-            updatedAt: event.occurredAt,
-          }),
+      // Most deltas update the last message. Copy the array once and leave older rows alone.
+      const previous = thread.messages;
+      const index =
+        previous.at(-1)?.id === message.id
+          ? previous.length - 1
+          : previous.findIndex((entry) => entry.id === message.id);
+      const start = Math.max(0, previous.length + (index < 0 ? 1 : 0) - MAX_THREAD_MESSAGES);
+      const cappedMessages = previous.slice(start);
+      if (index < 0) {
+        cappedMessages.push(message);
+      } else if (index >= start) {
+        const entry = previous[index]!;
+        cappedMessages[index - start] = {
+          ...entry,
+          text: message.streaming ? entry.text + message.text : message.text || entry.text,
+          streaming: message.streaming,
+          updatedAt: message.updatedAt,
+          turnId: message.turnId,
+          ...(message.attachments !== undefined ? { attachments: message.attachments } : {}),
         };
+      }
+
+      return Effect.succeed({
+        ...nextBase,
+        threads: updateThread(nextBase.threads, payload.threadId, {
+          messages: cappedMessages,
+          updatedAt: event.occurredAt,
+        }),
       });
+    }
 
     case "thread.session-set":
       return Effect.gen(function* () {
@@ -653,34 +563,18 @@ export function projectEvent(
         }),
       );
 
-    case "thread.activity-appended":
-      return decodeForEvent(
-        ThreadActivityAppendedPayload,
-        event.payload,
-        event.type,
-        "payload",
-      ).pipe(
-        Effect.map((payload) => {
-          const thread = nextBase.threads.get(payload.threadId);
-          if (!thread) {
-            return nextBase;
-          }
-
-          const activities = [
-            ...thread.activities.filter((entry) => entry.id !== payload.activity.id),
-            payload.activity,
-          ].toSorted(compareThreadActivities);
-          const cappedActivities = capThreadActivities(activities);
-
-          return {
-            ...nextBase,
-            threads: updateThread(nextBase.threads, payload.threadId, {
-              activities: cappedActivities,
-              updatedAt: event.occurredAt,
-            }),
-          };
+    case "thread.activity-appended": {
+      const { threadId, activity } = event.payload;
+      const thread = nextBase.threads.get(threadId);
+      if (!thread) return Effect.succeed(nextBase);
+      return Effect.succeed({
+        ...nextBase,
+        threads: updateThread(nextBase.threads, threadId, {
+          activities: appendThreadActivity(thread.activities, activity),
+          updatedAt: event.occurredAt,
         }),
-      );
+      });
+    }
 
     default:
       return Effect.succeed(nextBase);

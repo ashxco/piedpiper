@@ -181,6 +181,10 @@ const makeCodexTextGeneration = Effect.gen(function* () {
       })
       .pipe(
         Effect.tap((filePath) => fileSystem.writeFileString(filePath, content)),
+        // Codex may reject paths through a symlinked temporary directory.
+        Effect.flatMap((filePath) =>
+          fileSystem.realPath(filePath).pipe(Effect.orElseSucceed(() => filePath)),
+        ),
         Effect.mapError(
           (cause) =>
             new TextGenerationError({

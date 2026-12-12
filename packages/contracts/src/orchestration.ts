@@ -16,6 +16,7 @@ import {
 } from "./baseSchemas";
 
 export const ORCHESTRATION_WS_METHODS = {
+  getThreadMessages: "orchestration.getThreadMessages",
   getSnapshot: "orchestration.getSnapshot",
   dispatchCommand: "orchestration.dispatchCommand",
   replayEvents: "orchestration.replayEvents",
@@ -424,6 +425,13 @@ export const OrchestrationThread = Schema.Struct({
   updatedAt: IsoDateTime,
   archivedAt: Schema.NullOr(IsoDateTime).pipe(Schema.withDecodingDefault(() => null)),
   deletedAt: Schema.NullOr(IsoDateTime),
+  // Present only for histories omitted from a compact client snapshot.
+  deferredMessages: Schema.optional(
+    Schema.Struct({
+      latestUserMessageAt: Schema.NullOr(IsoDateTime),
+      latestManualUserMessageAt: Schema.NullOr(IsoDateTime),
+    }),
+  ),
   messages: Schema.Array(OrchestrationMessage),
   proposedPlans: Schema.Array(OrchestrationProposedPlan).pipe(Schema.withDecodingDefault(() => [])),
   activities: Schema.Array(OrchestrationThreadActivity),
@@ -1205,7 +1213,24 @@ const DispatchResult = Schema.Struct({
 });
 export type DispatchResult = typeof DispatchResult.Type;
 
-export const OrchestrationGetSnapshotInput = Schema.Struct({});
+export const OrchestrationGetSnapshotInput = Schema.Struct({
+  // Omission retains full snapshots for engine startup and older clients.
+  activeThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+});
+export const OrchestrationGetThreadMessagesInput = Schema.Struct({
+  threadIds: Schema.Array(ThreadId).check(Schema.isMinLength(1), Schema.isMaxLength(16)),
+});
+export type OrchestrationGetThreadMessagesInput = typeof OrchestrationGetThreadMessagesInput.Type;
+export const OrchestrationThreadHistories = Schema.Struct({
+  snapshotSequence: NonNegativeInt,
+  histories: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      messages: Schema.Array(OrchestrationMessage),
+    }),
+  ),
+});
+export type OrchestrationThreadHistories = typeof OrchestrationThreadHistories.Type;
 export type OrchestrationGetSnapshotInput = typeof OrchestrationGetSnapshotInput.Type;
 const OrchestrationGetSnapshotResult = OrchestrationReadModel;
 export type OrchestrationGetSnapshotResult = typeof OrchestrationGetSnapshotResult.Type;

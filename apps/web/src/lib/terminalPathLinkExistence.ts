@@ -83,16 +83,20 @@ export async function filterExistingTerminalPathLinks<T>(
   getPath: (link: T) => string | null,
   cache: TerminalPathKindCache,
   getFallback?: (link: T) => { readonly link: T; readonly path: string } | null,
+  getInner?: (link: T) => ReadonlyArray<T> | undefined,
 ): Promise<T[]> {
   const resolved = await Promise.all(
-    links.map(async (link): Promise<{ readonly link: T } | null> => {
+    links.map(async (link): Promise<T[]> => {
       const path = getPath(link);
-      if (path === null || (await cache.resolve(path)) !== "missing") return { link };
-      const fallback = getFallback?.(link) ?? null;
-      if (fallback === null) return null;
+      if (path === null || (await cache.resolve(path)) !== "missing") return [link];
+      // A quoted sentence may contain several paths. Check them only if the whole name failed.
+      const inner = getInner?.(link);
+      if (inner?.length) return filterExistingTerminalPathLinks(inner, getPath, cache, getFallback);
+      const fallback = getFallback?.(link);
+      if (!fallback) return [];
       const fallbackKind = await cache.resolve(fallback.path);
-      return fallbackKind === null || fallbackKind === "missing" ? null : { link: fallback.link };
+      return fallbackKind === null || fallbackKind === "missing" ? [] : [fallback.link];
     }),
   );
-  return resolved.flatMap((entry) => (entry === null ? [] : [entry.link]));
+  return resolved.flatMap((entries) => entries);
 }

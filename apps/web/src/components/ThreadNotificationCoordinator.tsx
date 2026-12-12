@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
-import { useStore } from "../store";
+import { selectSidebarRows, useStore } from "../store";
 import {
   THREAD_NOTIFICATION_TITLES,
   type ThreadNotificationEvent,
@@ -137,7 +137,7 @@ function ThreadNotificationWatcher() {
     };
     check(useStore.getState().sidebarThreadsById);
     return useStore.subscribe((state, prevState) => {
-      if (state.sidebarThreadsById !== prevState.sidebarThreadsById) {
+      if (selectSidebarRows(state) !== selectSidebarRows(prevState)) {
         check(state.sidebarThreadsById);
       }
     });

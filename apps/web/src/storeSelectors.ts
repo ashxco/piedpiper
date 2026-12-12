@@ -1,6 +1,7 @@
 import { type ThreadId } from "@piedpiper/contracts";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { threadIndex, threadById } from "./lib/threadIndex";
 import { type AppState, useStore } from "./store";
 import {
   type Project,
@@ -25,7 +26,7 @@ export function useThreadById(threadId: ThreadId | null | undefined): Thread | u
   const selector = useMemo(
     () =>
       (state: AppState): Thread | undefined =>
-        threadId ? state.threads.find((thread) => thread.id === threadId) : undefined,
+        threadId ? threadById(state.threads, threadId) : undefined,
     [threadId],
   );
   return useStore(selector);
@@ -53,7 +54,7 @@ export function useSidebarThreadSummaryById(
  * when a thread is actually created, removed, or reordered.
  */
 export function useAllThreadIds(): readonly ThreadId[] {
-  return useStore(useShallow((state) => state.threads.map((thread) => thread.id)));
+  return useStore(useShallow((state) => threadIndex(state.threads).ids));
 }
 
 /**

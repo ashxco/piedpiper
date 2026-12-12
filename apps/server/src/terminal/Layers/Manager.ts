@@ -506,6 +506,10 @@ export function createTerminalSpawnEnv(
   if (!spawnEnv[colorTermKey]) {
     spawnEnv[colorTermKey] = "truecolor";
   }
+  // launchd may start the app without a locale. The C locale mismeasures Unicode prompts.
+  if (platform === "darwin" && !spawnEnv.LC_ALL && !spawnEnv.LC_CTYPE && !spawnEnv.LANG) {
+    spawnEnv.LC_CTYPE = "en_US.UTF-8";
+  }
   return stripAppImageRuntimeEnv(spawnEnv);
 }
 

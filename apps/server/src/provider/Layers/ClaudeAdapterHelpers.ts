@@ -83,6 +83,8 @@ export interface ClaudeResumeState {
   turnCount?: number;
   /** Last root transcript entry of each turn, oldest first; null where unknown (older cursors). */
   turnEndMessageIds?: Array<string | null>;
+  /** Before each fork, turn boundaries belong to the original session. */
+  compactionSources?: Array<{ resume: string; through: number }>;
   /** Rewind point Claude must resume at (truncating later history) until the new branch has output. */
   rewindTo?: string;
   /** The `/goal` Claude keeps across a resume, so its completion is still seen after a restart. */
@@ -455,6 +457,7 @@ export function readClaudeResumeState(resumeCursor: unknown): ClaudeResumeState 
     sessionId?: unknown;
     resumeSessionAt?: unknown;
     turnCount?: unknown;
+    compactionSources?: unknown;
     turnEndMessageIds?: unknown;
     rewindTo?: unknown;
     goal?: unknown;
@@ -481,12 +484,26 @@ export function readClaudeResumeState(resumeCursor: unknown): ClaudeResumeState 
     cursor.turnEndMessageIds.every((id: unknown) => id === null || typeof id === "string")
       ? (cursor.turnEndMessageIds as Array<string | null>)
       : undefined;
+  const sources = Array.isArray(cursor.compactionSources) ? cursor.compactionSources : [];
+  const compactionSources: NonNullable<ClaudeResumeState["compactionSources"]> = [];
+  for (const source of sources) {
+    if (
+      typeof source?.resume !== "string" ||
+      !isUuid(source.resume) ||
+      !Number.isInteger(source.through) ||
+      source.through <= (compactionSources.at(-1)?.through ?? 0) ||
+      source.through > (turnEndMessageIds?.length ?? 0)
+    )
+      break;
+    compactionSources.push({ resume: source.resume, through: source.through });
+  }
   const goal = readClaudeGoal(cursor.goal);
 
   return {
     ...(threadId ? { threadId } : {}),
     ...(resume ? { resume } : {}),
     ...(resumeSessionAt ? { resumeSessionAt } : {}),
+    ...(compactionSources.length ? { compactionSources } : {}),
     ...(turnEndMessageIds ? { turnEndMessageIds: [...turnEndMessageIds] } : {}),
     ...(typeof cursor.rewindTo === "string" && cursor.rewindTo.length > 0
       ? { rewindTo: cursor.rewindTo }

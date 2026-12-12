@@ -9,6 +9,7 @@ import {
   createRootRouteWithContext,
   type ErrorComponentProps,
   useNavigate,
+  useParams,
   useLocation,
 } from "@tanstack/react-router";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -35,6 +36,7 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { isChunkReloadScheduled, shouldRetryByReloading } from "../lib/chunkReloadGuard";
 import { createKeybindingsToastGate } from "../lib/keybindingsIssueToast";
 import { buildErrorReport, errorMessage } from "../lib/rootErrorReport";
+import { createThreadHistoryLoader } from "../threadHistory";
 import { readNativeApi } from "../nativeApi";
 import {
   getServerConfigUpdatedNotification,
@@ -303,6 +305,12 @@ function EventRouter() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (loc) => loc.pathname });
+  const activeThreadId = useParams({
+    strict: false,
+    select: (params) =>
+      typeof params.threadId === "string" ? ThreadId.makeUnsafe(params.threadId) : null,
+  });
+  const readActiveThreadId = useEffectEvent(() => activeThreadId);
   const readPathname = useEffectEvent(() => pathname);
   const handledBootstrapThreadIdRef = useRef<string | null>(null);
   // A notification from before this mount is replayed once, as a report of the current state.
@@ -310,7 +318,9 @@ function EventRouter() {
   const seenServerConfigUpdateIdRef = useRef(0);
   const keybindingsToastGateRef = useRef(createKeybindingsToastGate());
   const disposedRef = useRef(false);
-  const bootstrapFromSnapshotRef = useRef<() => Promise<void>>(async () => undefined);
+  const bootstrapFromSnapshotRef = useRef<(id?: ThreadId | null) => Promise<void>>(
+    async () => undefined,
+  );
   const serverConfig = useServerConfig();
   useServerFreezeToast(serverConfig?.lastEventLoopStall);
   useEffect(() => startLiveBackgroundTaskRefresh(), []);
@@ -321,7 +331,7 @@ function EventRouter() {
     clearThreadTitleRegenerations();
     migrateLocalSettingsToServer();
     void (async () => {
-      await bootstrapFromSnapshotRef.current();
+      await bootstrapFromSnapshotRef.current(payload.bootstrapThreadId);
       if (disposedRef.current) {
         return;
       }
@@ -413,6 +423,12 @@ function EventRouter() {
     let disposed = false;
     disposedRef.current = false;
     const recovery = createOrchestrationRecoveryCoordinator();
+    const histories = createThreadHistoryLoader({
+      read: api.orchestration.getThreadMessages,
+      sequence: () => recovery.getState().latestSequence,
+      recover: () => recoverFromSequenceGap(),
+    });
+    useStore.setState({ loadThreadMessages: histories.load });
     let needsProviderInvalidation = false;
     const pendingGitInvalidationThreadIds = new Set<ThreadId>();
     const pendingGitBranchInvalidationThreadIds = new Set<ThreadId>();
@@ -493,6 +509,7 @@ function EventRouter() {
         return;
       }
 
+      histories.observe(nextEvents);
       const batchEffects = deriveOrchestrationBatchEffects(nextEvents);
       const uiEvents = coalesceOrchestrationUiEvents(nextEvents);
       const needsProjectUiSync = nextEvents.some(
@@ -520,6 +537,14 @@ function EventRouter() {
       }
 
       applyOrchestrationEvents(uiEvents);
+      // A background revert can remove the latest user message used for sidebar sorting.
+      for (const event of nextEvents) {
+        if (event.type === "thread.reverted") {
+          void histories.load([event.payload.threadId]).catch(() => {
+            if (!disposed) void fallbackToSnapshotRecovery();
+          });
+        }
+      }
       applyThreadTitleRegenerationEvents(nextEvents);
       if (needsProjectUiSync) {
         const projects = useStore.getState().projects;
@@ -596,7 +621,10 @@ function EventRouter() {
       }
     };
 
-    const runSnapshotRecovery = async (reason: "bootstrap" | "replay-failed"): Promise<void> => {
+    const runSnapshotRecovery = async (
+      reason: "bootstrap" | "replay-failed",
+      welcomeThread?: ThreadId | null,
+    ): Promise<void> => {
       const started = recovery.beginSnapshotRecovery(reason);
       if (import.meta.env.MODE !== "test") {
         const state = recovery.getState();
@@ -617,8 +645,12 @@ function EventRouter() {
       }
 
       try {
-        const snapshot = await api.orchestration.getSnapshot();
+        const snapshot = await api.orchestration.getSnapshot({
+          activeThreadId:
+            readActiveThreadId() ?? (readPathname() === "/" ? (welcomeThread ?? null) : null),
+        });
         if (!disposed) {
+          histories.reset();
           syncServerReadModel(snapshot);
           // The replay this replaces can carry a settled event, so no row can rely on seeing it.
           clearThreadTitleRegenerations();
@@ -633,8 +665,8 @@ function EventRouter() {
       }
     };
 
-    const bootstrapFromSnapshot = async (): Promise<void> => {
-      await runSnapshotRecovery("bootstrap");
+    const bootstrapFromSnapshot = async (id?: ThreadId | null): Promise<void> => {
+      await runSnapshotRecovery("bootstrap", id);
     };
     bootstrapFromSnapshotRef.current = bootstrapFromSnapshot;
 
@@ -670,6 +702,8 @@ function EventRouter() {
     });
     return () => {
       disposed = true;
+      histories.reset();
+      useStore.setState({ loadThreadMessages: undefined });
       disposedRef.current = true;
       needsProviderInvalidation = false;
       pendingGitInvalidationThreadIds.clear();

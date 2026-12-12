@@ -215,6 +215,13 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
         )
       `;
 
+      // Tied requests use descending turn id. The losing row can still complete later.
+      yield* sql`
+        INSERT INTO projection_turns (thread_id, turn_id, state, requested_at, completed_at, checkpoint_files_json)
+        VALUES ('thread-1', 'turn-0', 'completed', '2026-02-24T00:00:08.000Z', '2026-02-24T00:00:11.000Z', '[]'),
+               ('thread-1', NULL, 'pending', '2026-02-24T00:00:12.000Z', NULL, '[]')
+      `;
+
       let sequence = 5;
       for (const projector of Object.values(ORCHESTRATION_PROJECTOR_NAMES)) {
         yield* sql`
@@ -234,8 +241,25 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
 
       const snapshot = yield* snapshotQuery.getSnapshot();
 
+      const activeThreadId = ThreadId.makeUnsafe("thread-1");
+      const selected = yield* snapshotQuery.getSnapshot({ activeThreadId });
+      assert.deepEqual(selected, snapshot);
+      const compact = yield* snapshotQuery.getSnapshot({ activeThreadId: null });
+      assert.deepEqual(compact.threads[0]?.messages, []);
+      const lastUser =
+        snapshot.threads[0]?.messages.findLast((m) => m.role === "user")?.createdAt ?? null;
+      assert.deepEqual(compact.threads[0]?.deferredMessages, {
+        latestUserMessageAt: lastUser,
+        latestManualUserMessageAt: lastUser,
+      });
+      const page = yield* snapshotQuery.getThreadMessages([activeThreadId]);
+      assert.deepEqual(page, {
+        snapshotSequence: 5,
+        histories: [{ threadId: activeThreadId, messages: snapshot.threads[0]!.messages }],
+      });
+
       assert.equal(snapshot.snapshotSequence, 5);
-      assert.equal(snapshot.updatedAt, "2026-02-24T00:00:09.000Z");
+      assert.equal(snapshot.updatedAt, "2026-02-24T00:00:11.000Z");
       assert.deepEqual(snapshot.projects, [
         {
           id: asProjectId("project-1"),
@@ -744,6 +768,33 @@ projectionSnapshotLayer("ProjectionSnapshotQuery retention window", (it) => {
       }),
   );
 
+  it.effect(
+    "retains the same manual and automatic message timestamps inside the history window",
+    () =>
+      Effect.gen(function* () {
+        yield* seedWindowThreads;
+        const sql = yield* SqlClient.SqlClient;
+        const query = yield* ProjectionSnapshotQuery;
+        yield* sql`UPDATE projection_thread_messages SET role='user' WHERE message_id='thread-window-message-0001'`;
+        const empty = yield* query.getSnapshot({ activeThreadId: null });
+        assert.equal(empty.threads[0]?.deferredMessages?.latestUserMessageAt, null);
+        yield* sql`UPDATE projection_thread_messages SET role='user' WHERE message_id='thread-window-message-0003'`;
+        yield* sql`UPDATE projection_thread_messages SET role='user', message_id='message:restart-continuation:turn'
+        WHERE message_id='thread-window-message-0004'`;
+        const compact = yield* query.getSnapshot({ activeThreadId: null });
+        assert.deepEqual(compact.threads[0]?.deferredMessages, {
+          latestUserMessageAt: "2026-03-01T00:00:04.000Z",
+          latestManualUserMessageAt: "2026-03-01T00:00:03.000Z",
+        });
+        const full = yield* query.getSnapshot();
+        const page = yield* query.getThreadMessages([
+          ThreadId.makeUnsafe("thread-window"),
+          ThreadId.makeUnsafe("thread-window-deleted"),
+        ]);
+        assert.deepEqual(page.histories[0]?.messages, full.threads[0]!.messages);
+        assert.deepEqual(page.histories[1]?.messages, []);
+      }),
+  );
   it.effect("keeps unresolved approval and user-input requests outside the window", () =>
     Effect.gen(function* () {
       yield* seedWindowThreads;

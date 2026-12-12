@@ -92,6 +92,7 @@ function ComboboxInput({
           className,
         )}
         data-slot="combobox-input"
+        aria-label={props.placeholder}
         render={
           <Input
             className={cn("has-disabled:opacity-100", inputClassName)}

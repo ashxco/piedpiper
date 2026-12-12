@@ -805,7 +805,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       <div
         // Reordered rows must not pull the viewport along to their new position.
         className={cn(
-          "flex w-full min-w-0 flex-col gap-2 [overflow-anchor:none] group-data-[collapsible=icon]:overflow-hidden",
+          "flex w-full min-w-0 flex-col gap-2 overflow-x-clip [overflow-anchor:none] group-data-[collapsible=icon]:overflow-hidden",
           className,
         )}
         data-sidebar="content"

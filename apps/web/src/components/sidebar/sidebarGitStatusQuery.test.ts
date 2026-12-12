@@ -2,10 +2,11 @@ import type { GitStatusResult } from "@piedpiper/contracts";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const pullRequestStatus = vi.fn();
 const status = vi.fn<(input: { cwd: string; refreshUpstream?: boolean }) => Promise<unknown>>();
 
 vi.mock("../../nativeApi", () => ({
-  ensureNativeApi: () => ({ git: { status } }),
+  ensureNativeApi: () => ({ git: { status, pullRequestStatus } }),
 }));
 
 vi.mock("../../wsRpcClient", () => ({
@@ -18,7 +19,10 @@ import {
   invalidateGitQueries,
   invalidateGitStatusQuery,
 } from "../../lib/gitReactQuery";
-import { sidebarGitStatusQueryOptions } from "./sidebarGitStatusQuery";
+import {
+  sidebarGitStatusQueryOptions,
+  sidebarPullRequestQueryOptions,
+} from "./sidebarGitStatusQuery";
 
 const CWD = "/repo";
 const passiveResult = { branch: "feature", pr: { number: 7 } } as unknown as GitStatusResult;
@@ -30,6 +34,19 @@ describe("sidebarGitStatusQueryOptions", () => {
     queryClient = new QueryClient();
     status.mockReset();
     status.mockResolvedValue(passiveResult);
+  });
+
+  it("shares recent status with search and refreshes only PR metadata after invalidation", async () => {
+    await queryClient.fetchQuery(sidebarGitStatusQueryOptions(CWD));
+    const search = sidebarPullRequestQueryOptions(CWD);
+    expect(await queryClient.fetchQuery(search)).toEqual(passiveResult);
+    expect(pullRequestStatus).not.toHaveBeenCalled();
+    await invalidateGitStatusQuery(queryClient, CWD);
+    pullRequestStatus.mockResolvedValueOnce({ branch: "new", pr: null });
+    expect(await queryClient.fetchQuery(search)).toEqual({ branch: "new", pr: null });
+    expect(pullRequestStatus).toHaveBeenCalledExactlyOnceWith({ cwd: CWD });
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(gitQueryKeys.status(CWD))).toBe(passiveResult);
   });
 
   it("asks the server not to refresh the upstream, under a passive key", async () => {

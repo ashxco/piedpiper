@@ -4,6 +4,7 @@ import {
 } from "@piedpiper/shared/threadRevert";
 import {
   type OrchestrationEvent,
+  type OrchestrationThreadHistories,
   type OrchestrationReadModel,
   ThreadId,
   type ToolInputPreviewEvent,
@@ -22,7 +23,9 @@ import {
   mapThread,
   mapTurnDiffSummary,
   sidebarThreadSummariesEqual,
+  sameSidebarContent,
 } from "./lib/storeDataMapping";
+import { threadIndex, threadById, replaceThread } from "./lib/threadIndex";
 import { appendLiveCommandOutput, LIVE_COMMAND_OUTPUT_FIELD } from "./lib/liveCommandOutput";
 import {
   MAX_THREAD_CHECKPOINTS,
@@ -77,14 +80,24 @@ function isSessionRunningTurn(thread: Thread, turnId: string | null): boolean {
   );
 }
 
+// Keep the exact updatedAt for the command palette and office. The sidebar uses
+// it only when user/creation timestamps are missing. Reuse the last rendered map
+// for timestamp-only deltas so subscribers skip sorting and scanning every thread.
+type SidebarRows = AppState["sidebarThreadsById"];
+const visibleRows = new WeakMap<SidebarRows, SidebarRows>();
+export function selectSidebarRows(state: AppState): SidebarRows {
+  return visibleRows.get(state.sidebarThreadsById) ?? state.sidebarThreadsById;
+}
+
 function updateThreadState(
   state: AppState,
   threadId: ThreadId,
   updater: (thread: Thread) => Thread,
   upsertedMessageId?: Thread["messages"][number]["id"],
 ): AppState {
-  const index = state.threads.findIndex((thread) => thread.id === threadId);
-  const previousThread = index === -1 ? undefined : state.threads[index];
+  const index = threadIndex(state.threads).positions.get(threadId);
+  if (index === undefined) return state;
+  const previousThread = state.threads[index];
   if (previousThread === undefined) {
     return state;
   }
@@ -92,8 +105,7 @@ function updateThreadState(
   if (updatedThread === previousThread) {
     return state;
   }
-  const threads = state.threads.slice();
-  threads[index] = updatedThread;
+  const threads = replaceThread(state.threads, index, updatedThread);
 
   const previousSummary = state.sidebarThreadsById[threadId];
   const nextSummary = buildSidebarThreadSummary(
@@ -106,18 +118,20 @@ function updateThreadState(
           ...(upsertedMessageId !== undefined ? { upsertedMessageId } : {}),
         },
   );
-  const sidebarThreadsById = sidebarThreadSummariesEqual(previousSummary, nextSummary)
-    ? state.sidebarThreadsById
-    : {
-        ...state.sidebarThreadsById,
-        [threadId]: nextSummary,
-      };
+  const sameContent =
+    previousSummary !== undefined && sameSidebarContent(previousSummary, nextSummary);
+  if (sameContent && previousSummary.updatedAt === nextSummary.updatedAt) {
+    return { ...state, threads };
+  }
 
-  if (sidebarThreadsById === state.sidebarThreadsById) {
-    return {
-      ...state,
-      threads,
-    };
+  const sidebarThreadsById = { ...state.sidebarThreadsById, [threadId]: nextSummary };
+  if (
+    sameContent &&
+    nextSummary.latestUserMessageAt &&
+    Number.isFinite(Date.parse(nextSummary.latestUserMessageAt)) &&
+    Number.isFinite(Date.parse(nextSummary.createdAt))
+  ) {
+    visibleRows.set(sidebarThreadsById, selectSidebarRows(state));
   }
 
   return {
@@ -138,7 +152,7 @@ export function applyToolInputPreviewBatch(
   }
 
   let nextPreviews: Record<string, Record<string, ToolInputStream>> | null = null;
-  let completedItemKeys: Set<string> | null = null;
+  const updatedAt = Date.now();
   for (const event of batch) {
     if (!event.itemId) continue;
     const threadId = event.threadId;
@@ -146,15 +160,8 @@ export function applyToolInputPreviewBatch(
     const source = nextPreviews ?? state.toolInputPreviews;
     const threadBucket = source[threadId];
     const existing = threadBucket?.[itemId];
-    if (existing === undefined) {
-      // rAF-buffered deltas can land after tool.completed cleared the entry;
-      // re-creating it would show a truncated tail in place of the static preview.
-      const key = `${threadId}\u0000${itemId}`;
-      if (completedItemKeys?.has(key) || isToolItemCompleted(state, threadId, itemId)) {
-        (completedItemKeys ??= new Set()).add(key);
-        continue;
-      }
-    }
+    // A buffered delta must not reopen a preview after tool.completed.
+    if (!existing && isToolItemCompleted(state, threadId, itemId)) continue;
     // Bash streams its command preview under the same item id; live output replaces that text.
     const text =
       event.fieldName === LIVE_COMMAND_OUTPUT_FIELD
@@ -165,27 +172,31 @@ export function applyToolInputPreviewBatch(
         : existing
           ? `${existing.text}${event.delta}`
           : event.delta;
-    const updatedAt = Date.now();
     // Sticky: meta fields (filePath, oldString) may not be present on every
     // delta — keep whatever the most recent event provided, or fall back to
     // the previously-captured value so they don't disappear mid-stream.
     const filePath = event.filePath ?? existing?.filePath;
     const oldString = event.oldString ?? existing?.oldString;
-    const nextEntry: ToolInputStream = {
-      toolName: event.toolName,
-      fieldName: event.fieldName,
-      ...(filePath !== undefined ? { filePath } : {}),
-      ...(oldString !== undefined ? { oldString } : {}),
-      text,
-      updatedAt,
-    };
+    const nextEntry: ToolInputStream =
+      filePath === undefined && oldString === undefined
+        ? { toolName: event.toolName, fieldName: event.fieldName, text, updatedAt }
+        : {
+            toolName: event.toolName,
+            fieldName: event.fieldName,
+            text,
+            updatedAt,
+            ...(filePath !== undefined ? { filePath } : {}),
+            ...(oldString !== undefined ? { oldString } : {}),
+          };
     if (nextPreviews === null) {
       nextPreviews = { ...state.toolInputPreviews };
     }
-    nextPreviews[threadId] = {
-      ...(nextPreviews[threadId] ?? threadBucket),
-      [itemId]: nextEntry,
-    };
+    // Clone a thread's bucket only on its first write in this frame.
+    if (!threadBucket || threadBucket === state.toolInputPreviews[threadId]) {
+      nextPreviews[threadId] = { ...threadBucket, [itemId]: nextEntry };
+    } else {
+      threadBucket[itemId] = nextEntry;
+    }
   }
 
   if (nextPreviews === null) {
@@ -195,16 +206,26 @@ export function applyToolInputPreviewBatch(
   return { ...state, toolInputPreviews: nextPreviews };
 }
 
+// A batch can start many tools on the same history. Avoid building a set for
+// the common single lookup; index on the second lookup, until activities change.
+const completedTools = new WeakMap<Thread["activities"], Set<string> | null>();
+
 function isToolItemCompleted(state: AppState, threadId: string, itemId: string): boolean {
-  const thread = state.threads.find((entry) => entry.id === threadId);
-  if (thread === undefined) return false;
-  for (let index = thread.activities.length - 1; index >= 0; index -= 1) {
-    const activity = thread.activities[index]!;
-    if (activity.kind === "tool.completed" && readActivityProviderItemId(activity) === itemId) {
-      return true;
-    }
+  const rows = threadById(state.threads, threadId)?.activities;
+  if (!rows?.length) return false;
+  const cached = completedTools.get(rows);
+  if (cached) return cached.has(itemId);
+  const ids = cached === null ? new Set<string>() : null;
+  completedTools.set(rows, ids);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const activity = rows[i]!;
+    if (activity.kind !== "tool.completed") continue;
+    const id = readActivityProviderItemId(activity);
+    if (id === null) continue;
+    if (ids) ids.add(id);
+    else if (id === itemId) return true;
   }
-  return false;
+  return ids?.has(itemId) ?? false;
 }
 
 export function clearThreadPreviews(state: AppState, threadId: string): AppState {
@@ -242,9 +263,11 @@ export function syncServerReadModel(state: AppState, readModel: OrchestrationRea
   const deletedProjectIds = new Set(
     readModel.projects.filter((project) => project.deletedAt !== null).map((project) => project.id),
   );
-  const threads = readModel.threads
-    .filter((thread) => thread.deletedAt === null && !deletedProjectIds.has(thread.projectId))
-    .map(mapThread);
+  const threads: Thread[] = [];
+  for (const thread of readModel.threads) {
+    if (thread.deletedAt === null && !deletedProjectIds.has(thread.projectId))
+      threads.push(mapThread(thread));
+  }
   const sidebarThreadsById = buildSidebarThreadsById(threads);
   const threadIdsByProjectId = buildThreadIdsByProjectId(threads);
   return {
@@ -503,98 +526,9 @@ export function applyOrchestrationEvent(state: AppState, event: OrchestrationEve
       });
     }
 
-    case "thread.message-sent": {
-      return updateThreadState(
-        state,
-        event.payload.threadId,
-        (thread) => {
-          const message = mapMessage({
-            id: event.payload.messageId,
-            role: event.payload.role,
-            text: event.payload.text,
-            ...(event.payload.attachments !== undefined
-              ? { attachments: event.payload.attachments }
-              : {}),
-            turnId: event.payload.turnId,
-            streaming: event.payload.streaming,
-            createdAt: event.payload.createdAt,
-            updatedAt: event.payload.updatedAt,
-          });
-          const cappedMessages = upsertStreamedMessage(thread.messages, message);
-          // A late image must not take the turn's pointers from the reply.
-          const isAttachmentOnly =
-            event.payload.text.trim().length === 0 && (event.payload.attachments?.length ?? 0) > 0;
-          // The server keeps the first pointer on any turn, so an older turn's summary stays put too.
-          const keepsTurnReply =
-            isAttachmentOnly &&
-            (thread.latestTurn?.turnId === event.payload.turnId
-              ? thread.latestTurn.assistantMessageId !== null
-              : thread.turnDiffSummaries.some(
-                  (summary) =>
-                    summary.turnId === event.payload.turnId &&
-                    summary.assistantMessageId !== undefined,
-                ));
-          const turnDiffSummaries =
-            event.payload.role === "assistant" && event.payload.turnId !== null && !keepsTurnReply
-              ? rebindTurnDiffSummariesForAssistantMessage(
-                  thread.turnDiffSummaries,
-                  event.payload.turnId,
-                  event.payload.messageId,
-                )
-              : thread.turnDiffSummaries;
-          // A finished message only settles the turn once the session stops running it.
-          const settlesTurn =
-            !event.payload.streaming && !isSessionRunningTurn(thread, event.payload.turnId);
-          // Checked before streaming: a failed turn's buffered text still arrives after the failure.
-          const stickyState =
-            thread.latestTurn?.turnId === event.payload.turnId &&
-            (thread.latestTurn.state === "error" || thread.latestTurn.state === "interrupted")
-              ? thread.latestTurn.state
-              : null;
-          const latestTurn: Thread["latestTurn"] =
-            event.payload.role === "assistant" &&
-            event.payload.turnId !== null &&
-            (thread.latestTurn === null || thread.latestTurn.turnId === event.payload.turnId)
-              ? buildLatestTurn({
-                  previous: thread.latestTurn,
-                  turnId: event.payload.turnId,
-                  state: stickyState ?? (settlesTurn ? "completed" : "running"),
-                  requestedAt:
-                    thread.latestTurn?.turnId === event.payload.turnId
-                      ? thread.latestTurn.requestedAt
-                      : event.payload.createdAt,
-                  startedAt:
-                    thread.latestTurn?.turnId === event.payload.turnId
-                      ? (thread.latestTurn.startedAt ?? event.payload.createdAt)
-                      : event.payload.createdAt,
-                  sourceProposedPlan: thread.pendingSourceProposedPlan,
-                  completedAt:
-                    stickyState !== null
-                      ? (thread.latestTurn?.completedAt ?? event.payload.updatedAt)
-                      : settlesTurn
-                        ? isAttachmentOnly
-                          ? (thread.latestTurn?.completedAt ?? event.payload.updatedAt)
-                          : event.payload.updatedAt
-                        : thread.latestTurn?.turnId === event.payload.turnId
-                          ? (thread.latestTurn.completedAt ?? null)
-                          : null,
-                  assistantMessageId:
-                    keepsTurnReply && thread.latestTurn?.assistantMessageId
-                      ? thread.latestTurn.assistantMessageId
-                      : event.payload.messageId,
-                })
-              : thread.latestTurn;
-          return {
-            ...thread,
-            messages: cappedMessages,
-            turnDiffSummaries,
-            latestTurn,
-            updatedAt: event.occurredAt,
-          };
-        },
-        event.payload.messageId,
-      );
-    }
+    case "thread.message-sent":
+    case "thread.activity-appended":
+      return applyStreamBatch(state, event);
 
     case "thread.session-set": {
       const sessionStatus = event.payload.session.status;
@@ -798,23 +732,6 @@ export function applyOrchestrationEvent(state: AppState, event: OrchestrationEve
       });
     }
 
-    case "thread.activity-appended": {
-      const activity = event.payload.activity;
-      // The timeline falls back to the activity's static preview once the tool
-      // completes, so the live stream entry would only pile up across turns.
-      const completedItemId =
-        activity.kind === "tool.completed" ? readActivityProviderItemId(activity) : null;
-      const baseState =
-        completedItemId === null
-          ? state
-          : clearItemPreview(state, event.payload.threadId, completedItemId);
-      return updateThreadState(baseState, event.payload.threadId, (thread) => ({
-        ...thread,
-        activities: appendThreadActivity(thread.activities, activity),
-        updatedAt: event.occurredAt,
-      }));
-    }
-
     case "thread.approval-response-requested":
     case "thread.user-input-response-requested":
       return state;
@@ -823,14 +740,178 @@ export function applyOrchestrationEvent(state: AppState, event: OrchestrationEve
   return state;
 }
 
+type StreamEvent = Extract<
+  OrchestrationEvent,
+  { type: "thread.message-sent" | "thread.activity-appended" }
+>;
+
+type MessageEvent = Extract<StreamEvent, { type: "thread.message-sent" }>;
+
+function mapStreamMessage(event: MessageEvent) {
+  return mapMessage({
+    id: event.payload.messageId,
+    role: event.payload.role,
+    text: event.payload.text,
+    ...(event.payload.attachments !== undefined ? { attachments: event.payload.attachments } : {}),
+    turnId: event.payload.turnId,
+    streaming: event.payload.streaming,
+    createdAt: event.payload.createdAt,
+    updatedAt: event.payload.updatedAt,
+  });
+}
+
+/** Install only message history. Other fields already include live events and local edits. */
+export function hydrateThreadMessages(
+  state: AppState,
+  page: OrchestrationThreadHistories,
+  events: readonly MessageEvent[],
+): AppState {
+  for (const { threadId, messages } of page.histories) {
+    state = updateThreadState(state, threadId, (thread) => {
+      if (!thread.deferredMessages) return thread;
+      let merged = messages.map(mapMessage);
+      for (const event of events) {
+        if (event.sequence > page.snapshotSequence && event.payload.threadId === threadId) {
+          merged = upsertStreamedMessage(merged, mapStreamMessage(event));
+        }
+      }
+      return { ...thread, deferredMessages: undefined, messages: merged };
+    });
+  }
+  return state;
+}
+
+function applyStreamEvent(thread: Thread, event: StreamEvent): Thread {
+  if (event.type === "thread.activity-appended") {
+    return {
+      ...thread,
+      activities: appendThreadActivity(thread.activities, event.payload.activity),
+      updatedAt: event.occurredAt,
+    };
+  }
+  const message = mapStreamMessage(event);
+  const cappedMessages = upsertStreamedMessage(thread.messages, message);
+  // A late image must not take the turn's pointers from the reply.
+  const isAttachmentOnly =
+    event.payload.text.trim().length === 0 && (event.payload.attachments?.length ?? 0) > 0;
+  // The server keeps the first pointer on any turn, so an older turn's summary stays put too.
+  const keepsTurnReply =
+    isAttachmentOnly &&
+    (thread.latestTurn?.turnId === event.payload.turnId
+      ? thread.latestTurn.assistantMessageId !== null
+      : thread.turnDiffSummaries.some(
+          (summary) =>
+            summary.turnId === event.payload.turnId && summary.assistantMessageId !== undefined,
+        ));
+  const turnDiffSummaries =
+    event.payload.role === "assistant" && event.payload.turnId !== null && !keepsTurnReply
+      ? rebindTurnDiffSummariesForAssistantMessage(
+          thread.turnDiffSummaries,
+          event.payload.turnId,
+          event.payload.messageId,
+        )
+      : thread.turnDiffSummaries;
+  // A finished message only settles the turn once the session stops running it.
+  const settlesTurn =
+    !event.payload.streaming && !isSessionRunningTurn(thread, event.payload.turnId);
+  // Checked before streaming: a failed turn's buffered text still arrives after the failure.
+  const stickyState =
+    thread.latestTurn?.turnId === event.payload.turnId &&
+    (thread.latestTurn.state === "error" || thread.latestTurn.state === "interrupted")
+      ? thread.latestTurn.state
+      : null;
+  const latestTurn: Thread["latestTurn"] =
+    event.payload.role === "assistant" &&
+    event.payload.turnId !== null &&
+    (thread.latestTurn === null || thread.latestTurn.turnId === event.payload.turnId)
+      ? buildLatestTurn({
+          previous: thread.latestTurn,
+          turnId: event.payload.turnId,
+          state: stickyState ?? (settlesTurn ? "completed" : "running"),
+          requestedAt:
+            thread.latestTurn?.turnId === event.payload.turnId
+              ? thread.latestTurn.requestedAt
+              : event.payload.createdAt,
+          startedAt:
+            thread.latestTurn?.turnId === event.payload.turnId
+              ? (thread.latestTurn.startedAt ?? event.payload.createdAt)
+              : event.payload.createdAt,
+          sourceProposedPlan: thread.pendingSourceProposedPlan,
+          completedAt:
+            stickyState !== null
+              ? (thread.latestTurn?.completedAt ?? event.payload.updatedAt)
+              : settlesTurn
+                ? isAttachmentOnly
+                  ? (thread.latestTurn?.completedAt ?? event.payload.updatedAt)
+                  : event.payload.updatedAt
+                : thread.latestTurn?.turnId === event.payload.turnId
+                  ? (thread.latestTurn.completedAt ?? null)
+                  : null,
+          assistantMessageId:
+            keepsTurnReply && thread.latestTurn?.assistantMessageId
+              ? thread.latestTurn.assistantMessageId
+              : event.payload.messageId,
+        })
+      : thread.latestTurn;
+  return {
+    ...thread,
+    messages: cappedMessages,
+    turnDiffSummaries,
+    latestTurn,
+    updatedAt: event.occurredAt,
+  };
+}
+
+// The sidebar and thread list are only observed after the batch. Preserve the order of
+// all message and activity updates, but publish a single summary for each contiguous run.
+function applyStreamBatch(state: AppState, first: StreamEvent, rest?: StreamEvent[]): AppState {
+  const { threadId } = first.payload;
+  const clearCompleted = (event: StreamEvent) => {
+    if (
+      event.type !== "thread.activity-appended" ||
+      event.payload.activity.kind !== "tool.completed"
+    )
+      return;
+    const id = readActivityProviderItemId(event.payload.activity);
+    if (id !== null) state = clearItemPreview(state, threadId, id);
+  };
+  clearCompleted(first);
+  rest?.forEach(clearCompleted);
+  return updateThreadState(
+    state,
+    threadId,
+    (thread) => {
+      const next = applyStreamEvent(thread, first);
+      return rest ? rest.reduce(applyStreamEvent, next) : next;
+    },
+    !rest && first.type === "thread.message-sent" ? first.payload.messageId : undefined,
+  );
+}
+
+function isStreamEvent(event: OrchestrationEvent): event is StreamEvent {
+  return event.type === "thread.activity-appended" || event.type === "thread.message-sent";
+}
+
 export function applyOrchestrationEvents(
   state: AppState,
   events: ReadonlyArray<OrchestrationEvent>,
 ): AppState {
-  if (events.length === 0) {
-    return state;
+  for (let i = 0; i < events.length; i++) {
+    const first = events[i]!;
+    if (!isStreamEvent(first)) {
+      state = applyOrchestrationEvent(state, first);
+      continue;
+    }
+    let rest: StreamEvent[] | undefined;
+    while (i + 1 < events.length) {
+      const next = events[i + 1]!;
+      if (!isStreamEvent(next) || next.payload.threadId !== first.payload.threadId) break;
+      (rest ??= []).push(next);
+      i++;
+    }
+    state = applyStreamBatch(state, first, rest);
   }
-  return events.reduce((nextState, event) => applyOrchestrationEvent(nextState, event), state);
+  return state;
 }
 
 export function setError(state: AppState, threadId: ThreadId, error: string | null): AppState {
@@ -861,6 +942,8 @@ function setThreadBranch(
 // ── Zustand store ────────────────────────────────────────────────────
 
 interface AppStore extends AppState {
+  loadThreadMessages?: ((ids: readonly ThreadId[]) => Promise<void>) | undefined;
+  historyEpoch?: number;
   syncServerReadModel: (readModel: OrchestrationReadModel) => void;
   applyOrchestrationEvent: (event: OrchestrationEvent) => void;
   applyOrchestrationEvents: (events: ReadonlyArray<OrchestrationEvent>) => void;
@@ -897,7 +980,11 @@ const BACKGROUND_TASK_REFRESH_INTERVAL_MS = 5 * 60 * 1_000;
 
 export const useStore = create<AppStore>((set) => ({
   ...initialState,
-  syncServerReadModel: (readModel) => set((state) => syncServerReadModel(state, readModel)),
+  syncServerReadModel: (readModel) =>
+    set((state) => ({
+      ...syncServerReadModel(state, readModel),
+      historyEpoch: (state.historyEpoch ?? 0) + 1,
+    })),
   applyOrchestrationEvent: (event) => set((state) => applyOrchestrationEvent(state, event)),
   applyOrchestrationEvents: (events) => set((state) => applyOrchestrationEvents(state, events)),
   setError: (threadId, error) => set((state) => setError(state, threadId, error)),

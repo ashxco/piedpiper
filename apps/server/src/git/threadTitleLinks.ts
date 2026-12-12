@@ -5,7 +5,7 @@
  * @module threadTitleLinks
  */
 import { Effect, Schema } from "effect";
-import { sliceSurrogateSafe } from "@piedpiper/shared/String";
+import { sliceSurrogateSafe, scriptPunctuationAfterAscii } from "@piedpiper/shared/String";
 
 import type { GitHubCliShape } from "./Services/GitHubCli.ts";
 
@@ -73,7 +73,11 @@ function withoutAttachedContext(message: string): string {
 export function extractThreadTitleLinks(message: string): ReadonlyArray<ThreadTitleLink> {
   const links = new Map<string, ThreadTitleLink>();
   for (const match of withoutAttachedContext(message).matchAll(/https?:\/\/[^\s<>"')\]`,;|]+/gi)) {
-    const link = parseThreadTitleLink(match[0].replace(/[.,:;!?*_~|}]+$/, ""));
+    const end = scriptPunctuationAfterAscii(match[0]);
+    const hostStart = match[0].indexOf("://") + 3;
+    const hostEnd = match[0].slice(hostStart).search(/[/\\?#]/);
+    const candidate = hostEnd >= 0 && end > hostStart + hostEnd ? match[0].slice(0, end) : match[0];
+    const link = parseThreadTitleLink(candidate.replace(/[.,:;!?*_~|}]+$/, ""));
     if (!link) continue;
     // Pull requests and issues share one number space, so either URL names the same thread.
     const key = `${link.owner}/${link.repository}#${link.number}`.toLowerCase();

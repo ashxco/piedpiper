@@ -39,7 +39,7 @@ import {
 import type { ServerReadModel } from "../ServerReadModel.ts";
 import { fromContractReadModel } from "../ServerReadModel.ts";
 import { decideOrchestrationCommand } from "../decider.ts";
-import { createEmptyReadModel, projectEvent } from "../projector.ts";
+import { createEmptyReadModel, projectPersistedEvent } from "../projector.ts";
 import { ensureReplayableFrom } from "./OrchestrationEventMaintenance.ts";
 import { OrchestrationProjectionPipeline } from "../Services/ProjectionPipeline.ts";
 import { ProjectionSnapshotQuery } from "../Services/ProjectionSnapshotQuery.ts";
@@ -129,7 +129,7 @@ const makeOrchestrationEngine = Effect.gen(function* () {
 
       let nextReadModel = readModel;
       for (const persistedEvent of persistedEvents) {
-        nextReadModel = yield* projectEvent(nextReadModel, persistedEvent);
+        nextReadModel = yield* projectPersistedEvent(nextReadModel, persistedEvent);
       }
       readModel = nextReadModel;
 
@@ -195,7 +195,7 @@ const makeOrchestrationEngine = Effect.gen(function* () {
                 const previousThread = nextReadModel.threads.get(
                   savedEvent.aggregateId as ThreadId,
                 );
-                nextReadModel = yield* projectEvent(nextReadModel, savedEvent);
+                nextReadModel = yield* projectPersistedEvent(nextReadModel, savedEvent);
                 yield* recordV2Transition(
                   savedEvent,
                   previousThread,

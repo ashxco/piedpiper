@@ -30,7 +30,7 @@ const IGNORED_DIRECTORY_NAMES = new Set([
 ]);
 
 interface WorkspaceIndex {
-  scannedAt: number;
+  letterMasks: Uint32Array;
   entries: SearchableWorkspaceEntry[];
   truncated: boolean;
 }
@@ -119,21 +119,42 @@ export function scoreSubsequenceMatch(value: string, query: string): number | nu
   return null;
 }
 
-function scoreEntry(entry: SearchableWorkspaceEntry, query: string): number | null {
-  if (!query) {
-    return entry.kind === "directory" ? 0 : 1;
+// A subsequence needs every ASCII letter in the query. Keep this filter separate
+// from the entries returned to clients. Unicode and repeated letters still use the full scorer.
+function letterMask(text: string): number {
+  let mask = 0;
+  for (let i = 0; i < text.length; i++) {
+    const bit = text.charCodeAt(i) - 97;
+    if (bit >= 0 && bit < 26) mask |= 1 << bit;
   }
+  return mask;
+}
 
+function makeIndex(entries: SearchableWorkspaceEntry[], truncated: boolean): WorkspaceIndex {
+  return {
+    entries,
+    truncated,
+    letterMasks: Uint32Array.from(entries, (entry) => letterMask(entry.normalizedPath)),
+  };
+}
+
+function scoreEntry(
+  entry: SearchableWorkspaceEntry,
+  query: string,
+  segment: string,
+  skipFuzzy: boolean,
+): number | null {
   const { normalizedPath, normalizedName } = entry;
 
   if (normalizedName === query) return 0;
   if (normalizedPath === query) return 1;
   if (normalizedName.startsWith(query)) return 2;
   if (normalizedPath.startsWith(query)) return 3;
-  if (normalizedPath.includes(`/${query}`)) return 4;
+  if (normalizedPath.includes(segment)) return 4;
   if (normalizedName.includes(query)) return 5;
   if (normalizedPath.includes(query)) return 6;
 
+  if (skipFuzzy || query.length === 1) return null;
   const nameFuzzyScore = scoreSubsequenceMatch(normalizedName, query);
   if (nameFuzzyScore !== null) {
     return 100 + nameFuzzyScore;
@@ -204,7 +225,10 @@ function insertRankedEntry(
 }
 
 function isPathInIgnoredDirectory(relativePath: string): boolean {
-  const firstSegment = relativePath.split("/")[0];
+  const segments = relativePath.split("/");
+  // Linked checkouts and submodules use a .git file instead of a directory.
+  if (segments.includes(".git")) return true;
+  const firstSegment = segments[0];
   if (!firstSegment) return false;
   return IGNORED_DIRECTORY_NAMES.has(firstSegment);
 }
@@ -300,11 +324,10 @@ const makeWorkspaceEntries = Effect.gen(function* () {
         .map(toSearchableWorkspaceEntry);
 
       const entries = [...directoryEntries, ...fileEntries];
-      return {
-        scannedAt: Date.now(),
-        entries: entries.slice(0, WORKSPACE_INDEX_MAX_ENTRIES),
-        truncated: listedFiles.truncated || entries.length > WORKSPACE_INDEX_MAX_ENTRIES,
-      };
+      return makeIndex(
+        entries.slice(0, WORKSPACE_INDEX_MAX_ENTRIES),
+        listedFiles.truncated || entries.length > WORKSPACE_INDEX_MAX_ENTRIES,
+      );
     },
   );
 
@@ -420,11 +443,15 @@ const makeWorkspaceEntries = Effect.gen(function* () {
       }
     }
 
-    return {
-      scannedAt: Date.now(),
-      entries,
-      truncated,
-    };
+    // Use the same stable order as the Git index. Sort after applying the scan limit.
+    entries.sort((left, right) =>
+      left.kind === right.kind
+        ? left.path.localeCompare(right.path)
+        : left.kind === "directory"
+          ? -1
+          : 1,
+    );
+    return makeIndex(entries, truncated);
   });
 
   const buildWorkspaceIndex = Effect.fn("WorkspaceEntries.buildWorkspaceIndex")(function* (
@@ -479,16 +506,36 @@ const makeWorkspaceEntries = Effect.gen(function* () {
         Effect.map((index) => {
           const normalizedQuery = normalizeQuery(input.query);
           const limit = Math.max(0, Math.floor(input.limit));
+          if (!normalizedQuery) {
+            return {
+              entries: index.entries.slice(0, limit),
+              truncated: index.truncated || index.entries.length > limit,
+            };
+          }
           const rankedEntries: RankedWorkspaceEntry[] = [];
+          const mask = letterMask(normalizedQuery);
+          const segment = "/" + normalizedQuery;
           let matchedEntryCount = 0;
-
-          for (const entry of index.entries) {
-            const score = scoreEntry(entry, normalizedQuery);
-            if (score === null) {
+          for (let i = 0; i < index.entries.length; i++) {
+            if ((index.letterMasks[i]! & mask) !== mask) continue;
+            const entry = index.entries[i]!;
+            const worst = rankedEntries.length === limit ? rankedEntries[limit - 1] : undefined;
+            // Once truncation is certain and all winners are substring matches,
+            // no fuzzy score (100+) can affect the result.
+            const skipFuzzy =
+              worst !== undefined &&
+              worst.score < 100 &&
+              (index.truncated || matchedEntryCount > limit);
+            const score = scoreEntry(entry, normalizedQuery, segment, skipFuzzy);
+            if (score === null) continue;
+            matchedEntryCount++;
+            if (limit === 0) break;
+            // Same-kind ties are already in path order in both indexes.
+            if (
+              worst &&
+              (score > worst.score || (score === worst.score && entry.kind === worst.entry.kind))
+            )
               continue;
-            }
-
-            matchedEntryCount += 1;
             insertRankedEntry(rankedEntries, { entry, score }, limit);
           }
 

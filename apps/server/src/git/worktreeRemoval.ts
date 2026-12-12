@@ -21,6 +21,7 @@ import { GitCommandError } from "@piedpiper/contracts";
 
 import type { GitCoreShape } from "./Services/GitCore.ts";
 
+const STATUS_CHECK_MAX_BYTES = 64 * 1024;
 const INDEX_LIST_MAX_BYTES = 64 * 1024 * 1024;
 // Git's own removal and the checks that mirror it share one bound.
 export const WORKTREE_REMOVE_TIMEOUT_MS = 5 * 60_000;
@@ -177,12 +178,23 @@ export const removeLinkedWorktree = Effect.fn("removeLinkedWorktree")(function* 
       const submodule = entry.slice(entry.indexOf("\t") + 1);
       if (yield* present(path.join(worktreePath, submodule, ".git"))) return yield* submodules;
     }
-    const status = yield* gitOutput(
-      worktreePath,
-      [...STATUS_CONFIG_ARGS, "status", "--porcelain", "--ignore-submodules=none"],
-      boundEnv,
-    );
-    if (status !== "") {
+    // A single path suffices. Keep the complete index read above for submodule checks.
+    const status = yield* input.execute({
+      operation: input.operation,
+      cwd: worktreePath,
+      args: [
+        ...STATUS_CONFIG_ARGS,
+        "status",
+        "--porcelain",
+        "--untracked-files=normal",
+        "--ignore-submodules=none",
+      ],
+      env: boundEnv,
+      maxOutputBytes: STATUS_CHECK_MAX_BYTES,
+      truncateOutputAtMaxBytes: true,
+      timeoutMs: WORKTREE_REMOVE_TIMEOUT_MS,
+    });
+    if (status.stdout !== "" || status.stdoutTruncated || status.stderrTruncated) {
       return yield* refuse(
         `'${worktreePath}' contains modified or untracked files, use --force to delete it`,
       );

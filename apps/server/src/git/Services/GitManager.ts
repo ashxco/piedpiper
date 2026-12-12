@@ -11,6 +11,7 @@ import {
   GitPreparePullRequestThreadResult,
   GitPullRequestRefInput,
   GitResolvePullRequestResult,
+  GitPullRequestStatus,
   GitStatusInput,
   GitStatusResult,
 } from "@piedpiper/contracts";
@@ -22,6 +23,10 @@ import type { GitManagerServiceError } from "@piedpiper/contracts";
  * GitManagerShape - Service API for high-level Git workflow actions.
  */
 export interface GitManagerShape {
+  readonly pullRequestStatus: (input: {
+    cwd: string;
+  }) => Effect.Effect<GitPullRequestStatus, GitManagerServiceError>;
+
   /**
    * Read current repository Git status plus open PR metadata when available.
    */

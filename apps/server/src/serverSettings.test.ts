@@ -106,6 +106,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
         customModels: ["claude-custom"],
         customModelDetails: [],
         launchArgs: "",
+        backgroundCompaction: false,
         autoCompactWindow: "",
       });
       assert.deepEqual(next.textGenerationModelSelection, {
@@ -170,6 +171,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
           claudeAgent: {
             binaryPath: "  /opt/homebrew/bin/claude  ",
             launchArgs: "  --chrome  ",
+            backgroundCompaction: true,
             autoCompactWindow: " 300000 ",
           },
         },
@@ -190,6 +192,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
         customModels: [],
         customModelDetails: [],
         launchArgs: "--chrome",
+        backgroundCompaction: true,
         autoCompactWindow: "300000",
       });
     }).pipe(Effect.provide(makeServerSettingsLayer())),

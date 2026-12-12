@@ -20,6 +20,13 @@ describe("threadSelectionStore", () => {
     useThreadSelectionStore.getState().clearSelection();
   });
 
+  it("does not reselect a thread that Cmd-click deselected", () => {
+    const store = useThreadSelectionStore.getState();
+    store.toggleThread(THREAD_E);
+    store.toggleThread(THREAD_E);
+    store.rangeSelectTo(THREAD_C, ORDERED);
+    expect([...useThreadSelectionStore.getState().selectedThreadIds]).toEqual([THREAD_C]);
+  });
   describe("bulk deletion", () => {
     it("continues past a failed delete and reports only the first error", async () => {
       const firstFailure = new Error("first failure");

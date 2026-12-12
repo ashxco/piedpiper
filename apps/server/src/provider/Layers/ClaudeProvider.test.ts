@@ -325,6 +325,7 @@ describe("makePendingClaudeProvider", () => {
       customModels: ["claude-custom-model"],
       customModelDetails: [],
       launchArgs: "",
+      backgroundCompaction: false,
       autoCompactWindow: "",
     });
     expect(snapshot.enabled).toBe(true);
@@ -346,6 +347,7 @@ describe("makePendingClaudeProvider", () => {
       customModels: [],
       customModelDetails: [],
       launchArgs: "",
+      backgroundCompaction: false,
       autoCompactWindow: "",
     });
     expect(snapshot.enabled).toBe(false);

@@ -301,6 +301,18 @@ describe("fitImageForAttachment", () => {
     expect(close).toHaveBeenCalled();
   });
 
+  it.each([
+    ["fake", new Uint8Array([1, 2, 3])],
+    ["truncated", pngHeader(200, 100)],
+  ] as const)("rejects a %s image even below the byte cap", async (_, bytes) => {
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("decode failed")));
+    const file = imageFile(bytes, 500, "image/png");
+    expect(await fitImageForAttachment(file, maxBytes)).toEqual({
+      ok: false,
+      reason: "unreadable",
+    });
+  });
+
   it("rejects an empty image instead of attaching it", async () => {
     const { encodes } = stubCanvas({ bitmap: { width: 1, height: 1 }, sizeFor: () => 1 });
     const empty = new File([], "empty.png", { type: "image/png" });

@@ -78,7 +78,11 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
       }
       return {
         selectedThreadIds: next,
-        anchorThreadId: next.has(threadId) ? threadId : state.anchorThreadId,
+        anchorThreadId: next.has(threadId)
+          ? threadId
+          : state.anchorThreadId === threadId
+            ? null
+            : state.anchorThreadId,
       };
     });
   },

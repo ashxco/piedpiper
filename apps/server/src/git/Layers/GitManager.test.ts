@@ -505,6 +505,14 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
         },
       });
 
+      // PR search reads refs even while a writer holds the index lock.
+      const fs = yield* FileSystem.FileSystem;
+      const lock = path.join(repoDir, ".git", "index.lock");
+      yield* fs.writeFileString(lock, "");
+      const summary = yield* manager.pullRequestStatus({ cwd: repoDir });
+      yield* fs.remove(lock);
+      expect(summary.branch).toBe("feature/status-open-pr");
+      expect(summary.pr?.number).toBe(13);
       const status = yield* manager.status({ cwd: repoDir });
       expect(status.isRepo).toBe(true);
       expect(status.hasOriginRemote).toBe(true);

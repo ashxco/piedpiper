@@ -81,13 +81,13 @@ export const ModelCapabilities = Schema.Struct({
 export type ModelCapabilities = typeof ModelCapabilities.Type;
 
 export const DEFAULT_MODEL_BY_PROVIDER: Record<ProviderKind, string> = {
-  codex: "gpt-6-astra",
+  codex: "gpt-6.3-astra",
   claudeAgent: "claude-opus-5-5",
 };
 
 /** Current built-in model family, kept disjoint from LEGACY_MODEL_SLUGS_BY_PROVIDER. Update both with each model release. */
 export const CURRENT_MODEL_SLUGS_BY_PROVIDER: Record<ProviderKind, ReadonlyArray<string>> = {
-  codex: ["gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"],
+  codex: ["gpt-6.3-astra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"],
   claudeAgent: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"],
 };
 

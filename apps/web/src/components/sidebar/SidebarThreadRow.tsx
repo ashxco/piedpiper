@@ -302,6 +302,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         // cn (tailwind-merge) lets the draft tint's hover color win over the base hover.
         className={cn(
           resolveThreadRowClassName({ isActive, isSelected }),
+          isHighlighted &&
+            "forced-colors:outline-2 forced-colors:outline-solid forced-colors:outline-[Highlight] forced-colors:-outline-offset-2",
           "relative isolate",
           fileDragActive && "ring-1 ring-inset ring-primary bg-accent",
           isOfficeHovered

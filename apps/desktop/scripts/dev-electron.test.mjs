@@ -43,7 +43,9 @@ function makeFakeClock() {
   };
 }
 
-it("dev supervisor stops Electron and exits once its parent process goes away", async () => {
+async function supervisor() {
+  const apps = [];
+  let rebuild;
   const clock = makeFakeClock();
   let ppid = 4242;
   const exitCodes = [];
@@ -58,10 +60,14 @@ it("dev supervisor stops Electron and exits once its parent process goes away", 
         appSignals.push(signal);
         app.emit("exit", null, signal);
       };
+      apps.push(app);
       return app;
     },
     spawnSync: () => undefined,
-    watch: () => ({ close: () => undefined }),
+    watch: (_dir, _options, listener) => {
+      rebuild = () => listener("change", "bin.mjs");
+      return { close: () => undefined };
+    },
     join: (...parts) => parts.join("/"),
     buildDevRootArgument: () => "--piedpiper-dev-root=/repo/apps/desktop",
     buildDevRootCleanupPattern: () => "pattern",
@@ -88,11 +94,45 @@ it("dev supervisor stops Electron and exits once its parent process goes away", 
     },
   });
 
+  return {
+    clock,
+    apps,
+    appSignals,
+    exitCodes,
+    rebuild,
+    orphan: () => {
+      ppid = 1;
+    },
+  };
+}
+
+it("backs off rapid failures and waits for a rebuild after the third", async () => {
+  const { clock, apps, rebuild } = await supervisor();
+  apps[0].emit("error", new Error("failed"));
+  apps[0].emit("exit", 1, null);
+  await clock.advance(999);
+  assert.equal(apps.length, 1);
+  await clock.advance(1);
+  apps[1].emit("exit", 1, null);
+  await clock.advance(2000);
+  apps[2].emit("exit", null, "SIGABRT");
+  await clock.advance(60000);
+  assert.equal(apps.length, 3);
+  rebuild();
+  await clock.advance(120);
+  assert.equal(apps.length, 4);
+  apps[3].emit("exit", 0, null);
+  await clock.advance(10000);
+  assert.equal(apps.length, 4);
+});
+
+it("dev supervisor stops Electron and exits once its parent process goes away", async () => {
+  const { clock, appSignals, exitCodes, orphan } = await supervisor();
   await clock.advance(5_000);
   assert.deepEqual(appSignals, [], "supervisor stopped Electron while its parent was alive");
 
   // The launching process died without signalling us; the OS reparented the supervisor.
-  ppid = 1;
+  orphan();
   await clock.advance(5_000);
 
   assert.include(appSignals, "SIGTERM", "supervisor kept Electron running after its parent died");

@@ -8,6 +8,13 @@ import {
 import { INLINE_TERMINAL_CONTEXT_PLACEHOLDER } from "./lib/terminalContext";
 
 describe("splitPromptIntoComposerSegments", () => {
+  it("keeps the punctuation before an inline mention", () => {
+    expect(splitPromptIntoComposerSegments("请看，@app.ts ")).toEqual([
+      { type: "text", text: "请看，" },
+      { type: "mention", path: "app.ts", tokenLength: 7 },
+      { type: "text", text: " " },
+    ]);
+  });
   it("splits mention tokens followed by whitespace into mention segments", () => {
     expect(splitPromptIntoComposerSegments("Inspect @AGENTS.md please")).toEqual([
       { type: "text", text: "Inspect " },

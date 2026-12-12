@@ -41,6 +41,15 @@ describe("getOrphanedWorktreePathForThread", () => {
     expect(result).toBeNull();
   });
 
+  it("keeps checkouts containing a registered project even without a second thread", () => {
+    const thread = makeThread({ worktreePath: "/repo/wt" });
+    expect(
+      getOrphanedWorktreePathForThread([thread], thread.id, [{ cwd: "/repo/wt/sub" }]),
+    ).toBeNull();
+    expect(getOrphanedWorktreePathForThread([thread], thread.id, [{ cwd: "/repo/wt-other" }])).toBe(
+      "/repo/wt",
+    );
+  });
   it("returns null when the target thread has no worktree", () => {
     const threads = [makeThread()];
     const result = getOrphanedWorktreePathForThread(threads, ThreadId.makeUnsafe("thread-1"));

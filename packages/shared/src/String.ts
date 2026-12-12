@@ -35,3 +35,13 @@ export function surrogateSafeEnd(text: string, end: number): number {
 export function sliceSurrogateSafe(text: string, end: number): string {
   return text.slice(0, surrogateSafeEnd(text, end));
 }
+
+// Punctuation and symbols from CJK Symbols and Punctuation and from Halfwidth and Fullwidth Forms,
+// plus the Arabic-script comma, semicolon, question mark, and full stop.
+export const SCRIPT_PUNCTUATION_PATTERN =
+  /(?=[\u3000-\u303F\uFF00-\uFFEF\u060C\u061B\u061F\u06D4])[\p{P}\p{S}]/u;
+/** Where ASCII text runs into such a mark, or -1. Unicode before it may make the mark part of the text. */
+export function scriptPunctuationAfterAscii(text: string): number {
+  const index = text.search(/[^!-~]/u);
+  return index > 0 && SCRIPT_PUNCTUATION_PATTERN.test(text.charAt(index)) ? index : -1;
+}

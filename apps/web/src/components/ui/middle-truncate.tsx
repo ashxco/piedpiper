@@ -42,6 +42,7 @@ export function MiddleTruncate({
   );
 }
 
+let graphemes: Intl.Segmenter | undefined;
 const DEFAULT_TAIL = 10;
 const MAX_SEGMENT_TAIL = 16;
 
@@ -65,8 +66,25 @@ export function splitForMiddleTruncate(
     }
   }
   if (keep <= 0 || chars.length <= keep + 4) return null;
-  let cut = chars.length - keep;
-  // Never start the tail on a combining mark cut off its base letter.
-  while (cut > 0 && /\p{M}/u.test(chars[cut]!)) cut -= 1;
-  return { head: chars.slice(0, cut).join(""), tail: chars.slice(cut).join("") };
+  const cut = chars.length - keep;
+  const boundary = snapToGraphemeStart(value, chars.slice(0, cut).join("").length);
+  if (boundary === 0) return null;
+  return { head: value.slice(0, boundary), tail: value.slice(boundary) };
+}
+
+function snapToGraphemeStart(text: string, index: number) {
+  // Printable ASCII has no multi-character clusters, so skip the segmenter for it.
+  if (typeof Intl.Segmenter === "undefined") {
+    while (index > 0 && /^\p{M}/u.test(text.slice(index, index + 2))) index -= 1;
+    return index;
+  }
+  if (!/[^\x20-\x7E]/.test(text)) return index;
+  graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const segments = graphemes.segment(text);
+  let boundary = segments.containing(index)!.index;
+  // Segmenter splits some dependent vowel signs (Myanmar ာ) off their letter; move before the letter.
+  while (boundary > 0 && /^\p{M}/u.test(text.slice(boundary, boundary + 2))) {
+    boundary = segments.containing(boundary - 1)!.index;
+  }
+  return boundary;
 }

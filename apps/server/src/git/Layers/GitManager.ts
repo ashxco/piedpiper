@@ -1,4 +1,4 @@
-import { Cache, Duration, Effect, Exit, Layer, Option } from "effect";
+import { Cache, Duration, Effect, Exit, Layer, Option, Semaphore } from "effect";
 
 import { GitManager, type GitManagerShape } from "../Services/GitManager.ts";
 import { GitCore, GitStatusDetails } from "../Services/GitCore.ts";
@@ -744,6 +744,22 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
     );
   });
 
+  // Keep bulk sidebar searches from occupying all the git/gh workers.
+  const searchPermits = yield* Semaphore.make(4);
+  const pullRequestStatus: GitManagerShape["pullRequestStatus"] = ({ cwd }) =>
+    searchPermits.withPermits(1)(
+      Effect.gen(function* () {
+        const root = yield* normalizeStatusCacheKey(cwd);
+        const refs = yield* gitCore.checkoutRefs(root);
+        if (!refs) return { branch: null, pr: null };
+        const pr = yield* lookupStatusPr(root, {
+          ...refs,
+          isDefaultBranch: isDefaultBranchName(refs.branch, refs.defaultBranch),
+        });
+        return { branch: refs.branch, pr };
+      }),
+    );
+
   const status: GitManagerShape["status"] = Effect.fn("status")(function* (input) {
     const cwd = yield* normalizeStatusCacheKey(input.cwd);
     const passive = input.refreshUpstream === false;
@@ -1131,6 +1147,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
   });
 
   return {
+    pullRequestStatus,
     status,
     refreshMissingPullRequest,
     resolvePullRequest,

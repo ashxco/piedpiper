@@ -72,6 +72,22 @@ describe("createTerminalPathKindCache", () => {
 });
 
 describe("filterExistingTerminalPathLinks", () => {
+  it("checks paths in quoted prose only when the full name is missing", async () => {
+    const cache = createTerminalPathKindCache({
+      statPath: async (path) => (path === "/repo/a" ? "file" : "missing"),
+    });
+    const inside = vi.fn(() => ["/repo/a", "/repo/b"]);
+    expect(
+      await filterExistingTerminalPathLinks(
+        ["/repo/a", "/repo/bad, a"],
+        (path) => path,
+        cache,
+        undefined,
+        inside,
+      ),
+    ).toEqual(["/repo/a", "/repo/a"]);
+    expect(inside).toHaveBeenCalledTimes(1);
+  });
   it("drops only links whose path is missing", async () => {
     const cache = createTerminalPathKindCache({
       statPath: async (path) => (path === "/repo/real.ts" ? "file" : "missing"),

@@ -19,6 +19,7 @@ import type {
   GitListBranchesResult,
   GitRemoveWorktreeInput,
   GitResolvePullRequestResult,
+  GitPullRequestStatus,
   GitStatusInput,
   GitStatusResult,
 } from "./git";
@@ -64,6 +65,9 @@ import type {
 import type {
   ClientOrchestrationCommand,
   OrchestrationEvent,
+  OrchestrationGetSnapshotInput,
+  OrchestrationGetThreadMessagesInput,
+  OrchestrationThreadHistories,
   OrchestrationReadModel,
 } from "./orchestration";
 import { EditorId } from "./editor";
@@ -238,6 +242,7 @@ export interface NativeApi {
     preparePullRequestThread: (
       input: GitPreparePullRequestThreadInput,
     ) => Promise<GitPreparePullRequestThreadResult>;
+    pullRequestStatus: (input: { cwd: string }) => Promise<GitPullRequestStatus>;
     status: (input: GitStatusInput) => Promise<GitStatusResult>;
   };
   contextMenu: {
@@ -262,7 +267,10 @@ export interface NativeApi {
     ) => Promise<ProviderListSlashCommandsResult>;
   };
   orchestration: {
-    getSnapshot: () => Promise<OrchestrationReadModel>;
+    getSnapshot: (input?: OrchestrationGetSnapshotInput) => Promise<OrchestrationReadModel>;
+    getThreadMessages: (
+      input: OrchestrationGetThreadMessagesInput,
+    ) => Promise<OrchestrationThreadHistories>;
     dispatchCommand: (command: ClientOrchestrationCommand) => Promise<{ sequence: number }>;
     replayEvents: (fromSequenceExclusive: number) => Promise<OrchestrationEvent[]>;
     onDomainEvent: (callback: (event: OrchestrationEvent) => void) => () => void;

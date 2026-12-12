@@ -411,39 +411,46 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
             ),
           );
         // The spawner's forceKillAfter only bounds sending SIGTERM, not the exit wait, so escalate here.
-        yield* Effect.addFinalizer(() =>
-          child.isRunning.pipe(
-            Effect.flatMap((running) =>
-              running
-                ? child.kill().pipe(
-                    Effect.timeoutOrElse({
-                      duration: GIT_FORCE_KILL_AFTER,
-                      orElse: () => child.kill({ killSignal: "SIGKILL" }),
-                    }),
-                  )
-                : Effect.void,
-            ),
-            Effect.ignore,
+        const stopGit = child.isRunning.pipe(
+          Effect.flatMap((running) =>
+            running
+              ? child.kill().pipe(
+                  Effect.timeoutOrElse({
+                    duration: GIT_FORCE_KILL_AFTER,
+                    orElse: () => child.kill({ killSignal: "SIGKILL" }),
+                  }),
+                )
+              : Effect.void,
           ),
+          Effect.ignore,
         );
+        yield* Effect.addFinalizer(() => stopGit);
+        // A stopped reader can leave Git waiting for pipe space while an uninterruptible
+        // caller waits for exit. Kill it on I/O failure without hiding the reader's error.
+        const endGitOnError = <A>(io: Effect.Effect<A, GitCommandError>) =>
+          io.pipe(Effect.onError(() => Effect.forkScoped(stopGit)));
 
         const [stdout, stderr, exitCode] = yield* Effect.all(
           [
-            collectOutput(
-              commandInput,
-              child.stdout,
-              maxOutputBytes,
-              truncateOutputAtMaxBytes,
-              input.progress?.onStdoutLine,
-              input.keepLineCallbacksAfterTruncation,
+            endGitOnError(
+              collectOutput(
+                commandInput,
+                child.stdout,
+                maxOutputBytes,
+                truncateOutputAtMaxBytes,
+                input.progress?.onStdoutLine,
+                input.keepLineCallbacksAfterTruncation,
+              ),
             ),
-            collectOutput(
-              commandInput,
-              child.stderr,
-              maxOutputBytes,
-              truncateOutputAtMaxBytes,
-              input.progress?.onStderrLine,
-              input.keepLineCallbacksAfterTruncation,
+            endGitOnError(
+              collectOutput(
+                commandInput,
+                child.stderr,
+                maxOutputBytes,
+                truncateOutputAtMaxBytes,
+                input.progress?.onStderrLine,
+                input.keepLineCallbacksAfterTruncation,
+              ),
             ),
             child.exitCode.pipe(
               Effect.map((value) => Number(value)),
@@ -451,8 +458,10 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
             ),
             input.stdin === undefined
               ? Effect.void
-              : Stream.run(Stream.encodeText(Stream.make(input.stdin)), child.stdin).pipe(
-                  Effect.mapError(toGitCommandError(commandInput, "failed to write stdin.")),
+              : endGitOnError(
+                  Stream.run(Stream.encodeText(Stream.make(input.stdin)), child.stdin).pipe(
+                    Effect.mapError(toGitCommandError(commandInput, "failed to write stdin.")),
+                  ),
                 ),
           ],
           { concurrency: "unbounded" },
@@ -803,6 +812,9 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       [
         "--git-dir",
         gitCommonDir,
+        // Automatic polling can update refs, but must never start a repository's hooks.
+        "-c",
+        "core.hooksPath=/dev/null",
         "fetch",
         "--quiet",
         "--no-tags",
@@ -1351,6 +1363,32 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       ["diff-index", "-M", "--numstat", "-z", emptyTree, "--"],
       { maxOutputBytes: STATUS_MAX_OUTPUT_BYTES },
     );
+  });
+
+  const checkoutRefs: GitCoreShape["checkoutRefs"] = Effect.fn("checkoutRefs")(function* (cwd) {
+    const head = yield* executeGit(
+      "GitCore.checkoutRefs.head",
+      cwd,
+      ["symbolic-ref", "--quiet", "HEAD"],
+      { allowNonZeroExit: true },
+    );
+    const ref = head.stdout.trim();
+    if (head.code !== 0 || !ref.startsWith("refs/heads/")) return null;
+    const upstream = yield* runGitStdout("GitCore.checkoutRefs.upstream", cwd, [
+      "for-each-ref",
+      "--count=1",
+      "--format=%(refname)%00%(upstream:short)",
+      ref,
+    ]);
+    const [matched, tracking] = upstream.trim().split("\0");
+    const info = yield* Cache.get(statusStaticInfoCache, cwd).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    return {
+      branch: ref.slice("refs/heads/".length),
+      upstreamRef: matched === ref && tracking ? tracking : null,
+      defaultBranch: info?.defaultBranch ?? null,
+    };
   });
 
   const statusDetails: GitCoreShape["statusDetails"] = Effect.fn("statusDetails")(
@@ -2361,18 +2399,18 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
           );
         });
 
-      if (requestedBranch) {
-        // Serialised per branch so a concurrent add of the same branch never deletes the winner's branch.
-        yield* withWorktreeBranchLock(
-          requestedBranch,
-          Effect.gen(function* () {
-            const existedBefore = yield* branchExists(input.cwd, requestedBranch);
-            yield* addAndFinishWorktree(existedBefore ? null : requestedBranch);
-          }),
-        );
-      } else {
-        yield* addAndFinishWorktree(null);
-      }
+      // Existing branches need the same protection as new ones. Two concurrent checkouts
+      // must not both pass Git's branch check or clean up each other's worktree.
+      const commonDir = yield* resolveGitCommonDir(input.cwd).pipe(
+        Effect.orElseSucceed(() => input.cwd),
+      );
+      yield* withWorktreeBranchLock(
+        `${commonDir}\0${targetBranch}`,
+        Effect.gen(function* () {
+          const creating = requestedBranch && !(yield* branchExists(input.cwd, requestedBranch));
+          yield* addAndFinishWorktree(creating ? requestedBranch : null);
+        }),
+      );
 
       return {
         worktree: {
@@ -2675,6 +2713,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
   return {
     execute,
     status,
+    checkoutRefs,
     statusDetails,
     readConfigValue,
     isInsideWorkTree,

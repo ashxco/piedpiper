@@ -950,8 +950,10 @@ export function isComposerPdfFile(file: Pick<File, "name" | "type">): boolean {
 export function isComposerTextFile(file: Pick<File, "name" | "type">): boolean {
   return (
     file.type.startsWith("text/") ||
-    /^(application\/(json|xml|javascript|x-sh|toml|yaml))$/i.test(file.type) ||
-    /\.(txt|md|mdx|log|csv|tsv|json|jsonl|xml|yaml|yml|toml|ini|cfg|conf|env|gitignore|js|jsx|ts|tsx|mjs|cjs|css|scss|html|htm|py|rb|go|rs|java|c|h|cpp|hpp|cs|sh|bash|zsh|sql|swift|kt|lua|r|vue|svelte)$/i.test(
+    /^(application\/(json|xml|xml-dtd|xml-external-parsed-entity|javascript|x-sh|toml|yaml))$/i.test(
+      file.type.split(";", 1)[0]!.trim(),
+    ) ||
+    /\.(txt|md|mdx|log|csv|tsv|json|jsonl|xml|dtd|ent|yaml|yml|toml|ini|cfg|conf|env|gitignore|js|jsx|ts|tsx|mjs|cjs|css|scss|html|htm|py|rb|go|rs|java|c|h|cpp|hpp|cs|sh|bash|zsh|sql|swift|kt|lua|r|vue|svelte)$/i.test(
       file.name,
     ) ||
     /^(Dockerfile|Makefile|LICENSE|README|\.gitignore|\.env)$/i.test(file.name)

@@ -87,6 +87,7 @@ export function createWsNativeApi(): NativeApi {
       },
     },
     git: {
+      pullRequestStatus: rpcClient.git.pullRequestStatus,
       status: rpcClient.git.status,
       listBranches: rpcClient.git.listBranches,
       createWorktree: rpcClient.git.createWorktree,
@@ -127,6 +128,7 @@ export function createWsNativeApi(): NativeApi {
       checkOtlpEndpoint: rpcClient.server.checkOtlpEndpoint,
     },
     orchestration: {
+      getThreadMessages: rpcClient.orchestration.getThreadMessages,
       getSnapshot: rpcClient.orchestration.getSnapshot,
       dispatchCommand: rpcClient.orchestration.dispatchCommand,
       replayEvents: (fromSequenceExclusive) =>

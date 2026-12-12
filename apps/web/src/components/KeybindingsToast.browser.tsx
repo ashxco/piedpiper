@@ -84,6 +84,7 @@ function createBaseServerConfig(): ServerConfig {
           customModels: [],
           customModelDetails: [],
           launchArgs: "",
+          backgroundCompaction: false,
           autoCompactWindow: "",
         },
       },

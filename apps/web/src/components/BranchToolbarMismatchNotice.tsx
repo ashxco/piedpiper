@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useComposerDraftStore } from "../composerDraftStore";
 import { gitStatusQueryOptions, invalidateGitAfterMutation } from "../lib/gitReactQuery";
+import { threadById } from "../lib/threadIndex";
 import { readNativeApi } from "../nativeApi";
 import { useStore } from "../store";
 import { useProjectById } from "../storeSelectors";
@@ -41,13 +42,11 @@ export function BranchToolbarMismatchNotice({
   const queryClient = useQueryClient();
   // Select primitives only, so streamed thread updates don't re-render the notice.
   const threadProjectId = useStore(
-    (store) => store.threads.find((thread) => thread.id === threadId)?.projectId ?? null,
+    (store) => threadById(store.threads, threadId)?.projectId ?? null,
   );
-  const threadBranch = useStore(
-    (store) => store.threads.find((thread) => thread.id === threadId)?.branch ?? null,
-  );
+  const threadBranch = useStore((store) => threadById(store.threads, threadId)?.branch ?? null);
   const threadWorktreePath = useStore(
-    (store) => store.threads.find((thread) => thread.id === threadId)?.worktreePath ?? null,
+    (store) => threadById(store.threads, threadId)?.worktreePath ?? null,
   );
   const hasServerThread = threadProjectId !== null;
   const project = useProjectById(threadProjectId);

@@ -27,6 +27,7 @@ import {
   GitPullRequestRefInput,
   GitRemoveWorktreeInput,
   GitResolvePullRequestResult,
+  GitPullRequestStatus,
   GitStatusInput,
   GitStatusResult,
 } from "./git";
@@ -41,6 +42,8 @@ import {
   OrchestrationGetSnapshotInput,
   OrchestrationReplayEventsError,
   OrchestrationReplayEventsInput,
+  OrchestrationGetThreadMessagesInput,
+  OrchestrationThreadHistories,
   OrchestrationRpcSchemas,
 } from "./orchestration";
 import {
@@ -118,6 +121,7 @@ export const WS_METHODS = {
   shellOpenInEditor: "shell.openInEditor",
 
   // Git methods
+  gitPullRequestStatus: "git.pullRequestStatus",
   gitStatus: "git.status",
   gitListBranches: "git.listBranches",
   gitCreateWorktree: "git.createWorktree",
@@ -300,6 +304,12 @@ const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   error: OpenError,
 });
 
+const WsGitPullRequestStatusRpc = Rpc.make(WS_METHODS.gitPullRequestStatus, {
+  payload: Schema.Struct({ cwd: GitStatusInput.fields.cwd }),
+  success: GitPullRequestStatus,
+  error: GitManagerServiceError,
+});
+
 const WsGitStatusRpc = Rpc.make(WS_METHODS.gitStatus, {
   payload: GitStatusInput,
   success: GitStatusResult,
@@ -419,6 +429,12 @@ const WsTerminalCloseRpc = Rpc.make(WS_METHODS.terminalClose, {
   error: TerminalError,
 });
 
+const WsOrchestrationGetThreadMessagesRpc = Rpc.make(ORCHESTRATION_WS_METHODS.getThreadMessages, {
+  payload: OrchestrationGetThreadMessagesInput,
+  success: OrchestrationThreadHistories,
+  error: OrchestrationGetSnapshotError,
+});
+
 const WsOrchestrationGetSnapshotRpc = Rpc.make(ORCHESTRATION_WS_METHODS.getSnapshot, {
   payload: OrchestrationGetSnapshotInput,
   success: OrchestrationRpcSchemas.getSnapshot.output,
@@ -498,6 +514,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsBrowseDirectoriesRpc,
   WsProjectsScanAgentSessionsRpc,
   WsShellOpenInEditorRpc,
+  WsGitPullRequestStatusRpc,
   WsGitStatusRpc,
   WsGitResolvePullRequestRpc,
   WsGitPreparePullRequestThreadRpc,
@@ -525,6 +542,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeToolInputPreviewRpc,
+  WsOrchestrationGetThreadMessagesRpc,
   WsOrchestrationGetSnapshotRpc,
   WsOrchestrationDispatchCommandRpc,
   WsOrchestrationReplayEventsRpc,

@@ -360,7 +360,7 @@ export function bindTerminalInteractions(
         return;
       }
 
-      const links = extractTerminalLinks(wrappedLine.text)
+      const links = extractTerminalLinks(wrappedLine.text, cwd)
         .map((match) => ({
           match,
           range: resolveWrappedTerminalLinkRange(wrappedLine, match),
@@ -438,6 +438,11 @@ export function bindTerminalInteractions(
         getLinkPath,
         terminalPathKindCache,
         getFallbackLink,
+        ({ match }) =>
+          match.inner?.map((inner) => ({
+            match: inner,
+            range: resolveWrappedTerminalLinkRange(wrappedLine, inner),
+          })),
       ).then((existing) =>
         deliverLinks(
           // A shortened fallback can end before this row of a wrapped line.

@@ -1,3 +1,4 @@
+import type { GitStatusResult } from "@piedpiper/contracts";
 import { queryOptions } from "@tanstack/react-query";
 
 import { gitQueryKeys } from "../../lib/gitReactQuery";
@@ -25,5 +26,33 @@ export function sidebarGitStatusQueryOptions(cwd: string | null) {
     enabled: cwd !== null,
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
+  });
+}
+
+/** Reuse a fresh badge or checkout read. A search result must never seed full status. */
+export function sidebarPullRequestQueryOptions(cwd: string) {
+  const active = gitQueryKeys.status(cwd);
+  const passive = sidebarGitStatusQueryOptions(cwd).queryKey;
+  const staleTime = 30_000;
+  return queryOptions({
+    queryKey: [...active, "pullRequest"] as const,
+    queryFn: async ({ client }) => {
+      let newest = 0;
+      let cached: GitStatusResult | undefined;
+      for (const key of [active, passive]) {
+        const state = client.getQueryState<GitStatusResult>(key);
+        if (state?.data && !state.isInvalidated && state.dataUpdatedAt > newest) {
+          newest = state.dataUpdatedAt;
+          cached = state.data;
+        }
+      }
+      if (cached && Date.now() - newest < staleTime)
+        return { branch: cached.branch, pr: cached.pr };
+      return ensureNativeApi().git.pullRequestStatus({ cwd });
+    },
+    staleTime,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }

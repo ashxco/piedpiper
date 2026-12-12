@@ -2754,7 +2754,28 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
       yield* buildAppUnderTest({
         layers: {
           projectionSnapshotQuery: {
-            getSnapshot: () => Effect.succeed(snapshot),
+            getSnapshot: (input) =>
+              Effect.succeed(
+                input?.activeThreadId === null
+                  ? {
+                      ...snapshot,
+                      threads: [
+                        {
+                          ...snapshot.threads[0]!,
+                          deferredMessages: {
+                            latestUserMessageAt: now,
+                            latestManualUserMessageAt: now,
+                          },
+                        },
+                      ],
+                    }
+                  : snapshot,
+              ),
+            getThreadMessages: (ids) =>
+              Effect.succeed({
+                snapshotSequence: 1,
+                histories: ids.map((threadId) => ({ threadId, messages: [] })),
+              }),
           },
           orchestrationEngine: {
             dispatch: () => Effect.succeed({ sequence: 7 }),
@@ -2767,6 +2788,19 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
       const snapshotResult = yield* Effect.scoped(
         withWsRpcClient(wsUrl, (client) => client[ORCHESTRATION_WS_METHODS.getSnapshot]({})),
       );
+      const compact = yield* Effect.scoped(
+        withWsRpcClient(wsUrl, (client) =>
+          client[ORCHESTRATION_WS_METHODS.getSnapshot]({ activeThreadId: null }),
+        ),
+      );
+      assert.equal(compact.threads[0]?.deferredMessages?.latestUserMessageAt, now);
+      const threadId = ThreadId.makeUnsafe("thread-1");
+      const history = yield* Effect.scoped(
+        withWsRpcClient(wsUrl, (client) =>
+          client[ORCHESTRATION_WS_METHODS.getThreadMessages]({ threadIds: [threadId] }),
+        ),
+      );
+      assert.deepEqual(history, { snapshotSequence: 1, histories: [{ threadId, messages: [] }] });
       assert.equal(snapshotResult.snapshotSequence, 1);
 
       const dispatchResult = yield* Effect.scoped(

@@ -34,6 +34,7 @@ import {
   parsePullRequestRepository,
   resolveSidebarSearchHighlightIndex,
   searchSidebarThreads,
+  createSidebarSearch,
   sidebarSearchMayMatchPullRequest,
   splitSearchHighlights,
   stepSidebarSearchIndex,
@@ -1812,6 +1813,41 @@ describe("resolveThreadStatusPill with a live background task", () => {
 });
 
 const noMessages = () => undefined;
+
+it("reuses search misses and invalidates metadata, PRs and changed histories in order", () => {
+  const search = createSidebarSearch<string>("123");
+  const first = { id: "123", title: "other" };
+  const second = { id: "two", title: "other" };
+  const read = vi.fn(() => "nothing");
+  const messages = [
+    {
+      role: "assistant" as const,
+      get text() {
+        return read();
+      },
+    },
+  ];
+  const other = [] as typeof messages;
+  const get = (id: string) => (id === "two" ? messages : other);
+  expect(search([first, second], get).map((m) => m.source)).toEqual(["id"]);
+  read.mockClear();
+  expect(search([second, first], get).map((m) => m.source)).toEqual(["id"]);
+  expect(read).not.toHaveBeenCalled();
+  expect(
+    search([first, second], get, (id) =>
+      id === "two" ? { number: 123, url: "https://github.com/a/b/pull/123" } : null,
+    ).map((m) => m.source),
+  ).toEqual(["pull-request", "id"]);
+  expect(search([first, { ...second, branch: "fix-123" }], get).map((m) => m.source)).toEqual([
+    "branch",
+    "id",
+  ]);
+  expect(
+    search([{ ...first, title: "123" }, second], (id) =>
+      id === "two" ? [{ role: "user", text: "123" }] : other,
+    ).map((m) => m.source),
+  ).toEqual(["title", "message"]);
+});
 
 describe("searchSidebarThreads by thread ID", () => {
   const id = "0c9f4add-cafe-4b1e-9a77-2d1e5f6a7b8c";

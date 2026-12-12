@@ -1250,6 +1250,68 @@ function pullRequestMatchesSearch(
   return search.tokens.every((token) => terms.includes(/^\d+$/.test(token) ? `#${token}` : token));
 }
 
+/** One query per search session. Immutable message lists let unchanged threads reuse misses too. */
+export function createSidebarSearch<TId extends string>(
+  query: string,
+  snippetOptions?: { maxLength?: number; leadContext?: number },
+) {
+  type Match = SidebarThreadSearchMatch<TId>;
+  const cache = new WeakMap<
+    ReadonlyArray<SidebarThreadSearchMessage>,
+    {
+      id: TId;
+      title: string;
+      branch: string | null | undefined;
+      number: number | undefined;
+      url: string | undefined;
+      match: Match | undefined;
+    }
+  >();
+  return (
+    threads: Parameters<typeof searchSidebarThreads<TId>>[0],
+    getMessages: Parameters<typeof searchSidebarThreads<TId>>[2],
+    getPullRequest?: Parameters<typeof searchSidebarThreads<TId>>[4],
+  ) => {
+    const matches: Match[] = [];
+    const ids: Match[] = [];
+    for (const thread of threads) {
+      const messages = getMessages(thread.id);
+      const pr = getPullRequest?.(thread.id);
+      const cached = messages && cache.get(messages);
+      let match: Match | undefined;
+      if (
+        cached &&
+        cached.id === thread.id &&
+        cached.title === thread.title &&
+        cached.branch === thread.branch &&
+        cached.number === pr?.number &&
+        cached.url === pr?.url
+      ) {
+        match = cached.match;
+      } else {
+        match = searchSidebarThreads(
+          [thread],
+          query,
+          () => messages,
+          snippetOptions,
+          () => pr,
+        )[0];
+        if (messages)
+          cache.set(messages, {
+            id: thread.id,
+            title: thread.title,
+            branch: thread.branch,
+            number: pr?.number,
+            url: pr?.url,
+            match,
+          });
+      }
+      if (match) (match.source === "id" ? ids : matches).push(match);
+    }
+    return [...matches, ...ids];
+  };
+}
+
 const THREAD_ID_SEARCH_MIN_PREFIX_LENGTH = 8;
 
 // A plain substring would hit UUID fragments such as "add" or "cafe" in unrelated threads.

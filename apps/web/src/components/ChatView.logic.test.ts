@@ -2036,6 +2036,20 @@ describe("chatEmptyStateHeading", () => {
   });
 });
 
+it.each([
+  ["attachment", "application/xml-external-parsed-entity"],
+  ["attachment", "application/xml-dtd; charset=utf-8"],
+  ["notes.ent", ""],
+  ["schema.DTD", "application/octet-stream"],
+])("keeps XML attachment %s (%s) as literal text", async (name, type) => {
+  const source = '<!ENTITY project "Pied Piper">';
+  const file = new File([source], name, { type });
+  expect(isComposerTextFile(file)).toBe(true);
+  const attachment = buildComposerFileAttachment("xml", file);
+  expect(attachment.file.type).toBe("text/plain");
+  expect(await attachment.file.text()).toBe(source);
+});
+
 it("normalizes source files to text attachments for upload and optimistic display", async () => {
   const file = new File(["const x = 1;"], "source.ts", { type: "application/typescript" });
   expect(isComposerTextFile(file)).toBe(true);

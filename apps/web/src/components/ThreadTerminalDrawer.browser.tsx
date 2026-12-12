@@ -573,6 +573,44 @@ describe("ThreadTerminalDrawer selection menu copy", () => {
     vi.restoreAllMocks();
   });
 
+  it("finds scrollback in the focused terminal and returns focus on Escape", async () => {
+    nativeApiHolder.api = createNativeApiStub({ history: "hello world\r\nhello again\r\n" });
+    const screen = await renderDrawer(() => undefined, 400);
+    await vi.waitFor(() =>
+      expect(document.querySelector(".xterm-rows")?.textContent).toContain("hello again"),
+    );
+    const terminal = document.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")!;
+    terminal.focus();
+    const mac = navigator.platform.toLowerCase().includes("mac");
+    const shortcut = new KeyboardEvent("keydown", {
+      key: "f",
+      metaKey: mac,
+      ctrlKey: !mac,
+      shiftKey: !mac,
+      bubbles: true,
+      cancelable: true,
+    });
+    terminal.dispatchEvent(shortcut);
+    expect(shortcut.defaultPrevented).toBe(true);
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Find in terminal"),
+    );
+    await userEvent.keyboard("hello");
+    const findBar = document.querySelector("[data-terminal-find]");
+    const count = () => findBar?.querySelector("[aria-live]")?.textContent;
+    await vi.waitFor(() => expect(count()).toBe("1/2"));
+    await userEvent.keyboard("{Enter}");
+    expect(count()).toBe("2/2");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(count()).toBe("1/2");
+    await userEvent.keyboard("z");
+    expect(count()).toBe("0/0");
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(terminal);
+    expect(document.querySelector("[data-terminal-find]")).toBeNull();
+    await screen.unmount();
+  });
+
   it("copies the raw selection when Copy is picked", async () => {
     const show = vi.fn((_items: unknown, _position: unknown) =>
       Promise.resolve<string | null>("copy"),

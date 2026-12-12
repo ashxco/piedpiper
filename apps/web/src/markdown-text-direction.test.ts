@@ -10,6 +10,8 @@ import {
 describe("textDirection", () => {
   it.each([
     ["Arabic", "اكتب دالة تجمع الأرقام", "rtl"],
+    ["slash-joined Hebrew words", "English. שלום/עולם", "rtl"],
+    ["Arabic around a path", "راجع src/components/ui/forms/زر.tsx", "rtl"],
     ["Hebrew", "תקן את הבאג", "rtl"],
     ["English", "fix the failing test", "ltr"],
     [

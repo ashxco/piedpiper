@@ -67,6 +67,7 @@ export const NewThreadLanding = memo(function NewThreadLanding({
                   <input
                     className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none"
                     placeholder="Search projects"
+                    aria-label="Search projects"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     autoFocus

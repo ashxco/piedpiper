@@ -100,6 +100,12 @@ describe("recallableComposerPrompt", () => {
     expect(PLAN_IMPLEMENTATION_PROMPT_PREFIX.length).toBeGreaterThan(0);
     expect(buildPlanImplementationPrompt("x")).toBe(`${PLAN_IMPLEMENTATION_PROMPT_PREFIX}x`);
   });
+
+  it("keeps the first line's indentation", () => {
+    const code = '    if ready:\n        print("go")';
+    expect(recallableComposerPrompt(code)).toBe(code);
+    expect(recallableComposerPrompt(`Ultrathink:\n${code}`)).toBe(code);
+  });
 });
 
 describe("buildComposerPromptHistoryEntries", () => {

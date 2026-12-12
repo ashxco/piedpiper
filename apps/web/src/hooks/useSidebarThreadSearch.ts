@@ -5,17 +5,17 @@ import { useDeferredValue, useMemo } from "react";
 import {
   normalizeSidebarSearchQuery,
   resolveSidebarThreadPr,
-  searchSidebarThreads,
+  createSidebarSearch,
   sidebarSearchMayMatchPullRequest,
   type SidebarThreadSearchMatch,
 } from "../components/Sidebar.logic";
-import { sidebarGitStatusQueryOptions } from "../components/sidebar/sidebarGitStatusQuery";
+import { sidebarPullRequestQueryOptions } from "../components/sidebar/sidebarGitStatusQuery";
+import { useThreadHistories } from "./useThreadHistories";
 import { useStore } from "../store";
 import type { SidebarThreadSummary, Thread } from "../types";
 
 const EMPTY_THREADS: readonly Thread[] = [];
 const SIDEBAR_SNIPPET_OPTIONS = { maxLength: 120, leadContext: 36 } as const;
-const SEARCH_GIT_STATUS_STALE_TIME_MS = 30_000;
 
 function resolveThreadCwd(
   thread: SidebarThreadSummary,
@@ -27,7 +27,7 @@ function resolveThreadCwd(
 /**
  * Client-side thread search for the sidebar. Full threads (with messages) are only
  * subscribed to while a query is active, so idle sidebars ignore streaming deltas.
- * Git status is read only for queries that can hit a PR, and a PR is known only while
+ * PR metadata is read only for queries that can hit a PR, and a PR is known only while
  * the branch matches the cwd's checkout, as with the row badge.
  */
 export function useSidebarThreadSearch(input: {
@@ -37,6 +37,7 @@ export function useSidebarThreadSearch(input: {
   projectCwdById: ReadonlyMap<ProjectId, string>;
 }): {
   normalizedQuery: string;
+  history: ReturnType<typeof useThreadHistories>;
   matches: SidebarThreadSearchMatch<ThreadId>[];
 } {
   const deferredQuery = useDeferredValue(input.query);
@@ -47,6 +48,8 @@ export function useSidebarThreadSearch(input: {
     useStore((state) => (isSearching ? state.threads : EMPTY_THREADS)),
   );
   const { orderedThreadIds, threadsById, projectCwdById } = input;
+
+  const history = useThreadHistories(isSearching ? orderedThreadIds : []);
 
   const searchesPullRequests = isSearching && sidebarSearchMayMatchPullRequest(normalizedQuery);
   const gitCwds = useMemo(() => {
@@ -61,17 +64,14 @@ export function useSidebarThreadSearch(input: {
     return [...cwds];
   }, [searchesPullRequests, orderedThreadIds, threadsById, projectCwdById]);
   const gitStatuses = useQueries({
-    queries: gitCwds.map((cwd) => ({
-      ...sidebarGitStatusQueryOptions(cwd),
-      staleTime: SEARCH_GIT_STATUS_STALE_TIME_MS,
-      refetchInterval: false as const,
-      // Every distinct cwd is read here, so a window focus must not re-ask them all.
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-    })),
+    queries: gitCwds.map(sidebarPullRequestQueryOptions),
     combine: (results) => results.map((result) => result.data),
   });
 
+  const search = useMemo(
+    () => createSidebarSearch<ThreadId>(normalizedQuery, SIDEBAR_SNIPPET_OPTIONS),
+    [normalizedQuery],
+  );
   const matches = useMemo(() => {
     if (!isSearching) return [];
     const messagesById = new Map(threads.map((thread) => [thread.id, thread.messages] as const));
@@ -80,11 +80,9 @@ export function useSidebarThreadSearch(input: {
       return thread && thread.archivedAt === null ? [thread] : [];
     });
     const statusByCwd = new Map(gitCwds.map((cwd, index) => [cwd, gitStatuses[index]] as const));
-    return searchSidebarThreads(
+    return search(
       orderedThreads,
-      normalizedQuery,
       (threadId) => messagesById.get(threadId),
-      SIDEBAR_SNIPPET_OPTIONS,
       (threadId) => {
         const thread = threadsById[threadId];
         if (!thread) return null;
@@ -99,12 +97,12 @@ export function useSidebarThreadSearch(input: {
     gitCwds,
     gitStatuses,
     isSearching,
-    normalizedQuery,
+    search,
     orderedThreadIds,
     projectCwdById,
     threads,
     threadsById,
   ]);
 
-  return { normalizedQuery, matches };
+  return { normalizedQuery, matches, history };
 }

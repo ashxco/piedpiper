@@ -178,6 +178,12 @@ export const GitStatusResult = Schema.Struct({
 });
 export type GitStatusResult = typeof GitStatusResult.Type;
 
+export const GitPullRequestStatus = Schema.Struct({
+  branch: GitStatusResult.fields.branch,
+  pr: GitStatusResult.fields.pr,
+});
+export type GitPullRequestStatus = typeof GitPullRequestStatus.Type;
+
 export const GitListBranchesResult = Schema.Struct({
   branches: Schema.Array(GitBranch),
   isRepo: Schema.Boolean,

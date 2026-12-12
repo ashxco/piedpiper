@@ -1105,7 +1105,8 @@ it.live("emits one change for a save despite the watcher seeing the same write",
     const { keybindingsConfigPath } = yield* ServerConfig;
     yield* writeKeybindingsConfig(keybindingsConfigPath, DEFAULT_KEYBINDINGS);
     const keybindings = yield* Keybindings;
-    yield* keybindings.start;
+    // Concurrent startup callers share the initial sync and a single watcher.
+    yield* Effect.all([keybindings.start, keybindings.start], { concurrency: 2 });
 
     const events = yield* Ref.make(0);
     yield* keybindings.streamChanges.pipe(

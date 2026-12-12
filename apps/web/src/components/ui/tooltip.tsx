@@ -174,7 +174,7 @@ function TooltipPopup({
         align={align}
         anchor={anchor}
         collisionPadding={appCollisionPadding}
-        className="z-50 max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none"
+        className="z-50 max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none motion-reduce:transition-none"
         data-slot="tooltip-positioner"
         side={side}
         sideOffset={sideOffset}

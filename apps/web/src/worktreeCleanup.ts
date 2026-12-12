@@ -1,4 +1,4 @@
-import { normalizeWorktreePathForComparison } from "@piedpiper/shared/path";
+import { isInWorktree } from "@piedpiper/shared/path";
 
 import type { Thread } from "./types";
 
@@ -13,6 +13,7 @@ function normalizeWorktreePath(path: string | null): string | null {
 export function getOrphanedWorktreePathForThread(
   threads: readonly Thread[],
   threadId: Thread["id"],
+  projects: readonly { cwd: string }[] = [],
 ): string | null {
   const targetThread = threads.find((thread) => thread.id === threadId);
   if (!targetThread) {
@@ -24,23 +25,14 @@ export function getOrphanedWorktreePathForThread(
     return null;
   }
 
-  // Threads can store one worktree as `C:\repo\wt` and `c:/repo/wt/`, and
-  // confirming deletion force-removes the checkout for every thread on it.
-  const targetKey = normalizeWorktreePathForComparison(targetWorktreePath);
-  const isShared = threads.some((thread) => {
-    if (thread.id === threadId) {
-      return false;
-    }
-    const otherPath = normalizeWorktreePath(thread.worktreePath);
-    if (otherPath === null) return false;
-    // A thread working in a folder inside this worktree needs it too.
-    const otherKey = normalizeWorktreePathForComparison(otherPath);
-    return (
-      otherKey === targetKey ||
-      otherKey.startsWith(`${targetKey}/`) ||
-      otherKey.startsWith(`${targetKey}\\`)
+  const isShared =
+    projects.some((project) => isInWorktree(targetWorktreePath, project.cwd)) ||
+    threads.some(
+      (thread) =>
+        thread.id !== threadId &&
+        thread.worktreePath &&
+        isInWorktree(targetWorktreePath, thread.worktreePath),
     );
-  });
 
   return isShared ? null : targetWorktreePath;
 }

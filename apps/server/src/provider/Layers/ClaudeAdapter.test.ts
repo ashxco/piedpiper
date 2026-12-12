@@ -208,6 +208,7 @@ function makeHarness(config?: {
   readonly cwd?: string;
   readonly baseDir?: string;
   /** Hand each started session its own fake query (the first one is `query`). */
+  readonly beginCompaction?: ClaudeAdapterLiveOptions["beginCompaction"];
   readonly newQueryPerSession?: boolean;
   readonly settings?: Parameters<typeof ServerSettingsService.layerTest>[0];
 }) {
@@ -225,6 +226,7 @@ function makeHarness(config?: {
     | undefined;
 
   const adapterOptions: ClaudeAdapterLiveOptions = {
+    ...(config?.beginCompaction ? { beginCompaction: config.beginCompaction } : {}),
     createQuery: (input) => {
       createInput = input;
       createInputs.push(input);
@@ -4111,6 +4113,100 @@ describe("ClaudeAdapterLive", () => {
       );
     },
   );
+
+  for (const scenario of ["ready", "stale", "disabled", "slash", "failed"] as const) {
+    it.effect(`background compaction keeps the live session safe (${scenario})`, () => {
+      const copyId = "cb8a115f-a89c-4fd1-864f-88f49a6b4a38";
+      let prepared = 0;
+      let discarded = 0;
+      const harness = makeHarness({
+        newQueryPerSession: true,
+        settings: { providers: { claudeAgent: { backgroundCompaction: scenario !== "disabled" } } },
+        beginCompaction: () => {
+          prepared++;
+          return {
+            settled: Promise.resolve(),
+            cancel: () => {},
+            take: () => ({
+              sessionId: copyId,
+              unchanged: async () => {
+                if (scenario === "failed") throw new Error("copy missing");
+                return scenario !== "stale";
+              },
+              discard: () => {
+                discarded++;
+              },
+              boundary: {
+                type: "system",
+                subtype: "compact_boundary",
+                session_id: copyId,
+                uuid: "5aea9521-868c-427b-b79e-7a01d4586838",
+                compact_metadata: { trigger: "manual", pre_tokens: 150000, post_tokens: 12000 },
+              },
+            }),
+          };
+        },
+      });
+      return Effect.gen(function* () {
+        const adapter = yield* ClaudeAdapter;
+        yield* adapter.startSession({
+          threadId: THREAD_ID,
+          provider: "claudeAgent",
+          runtimeMode: "full-access",
+        });
+        const original = harness.getLastCreateQueryInput()?.options.sessionId;
+        const run = (input: string, id: string, tokens: number) =>
+          Effect.gen(function* () {
+            yield* adapter.sendTurn({ threadId: THREAD_ID, input });
+            const completed = yield* adapter.streamEvents.pipe(
+              Stream.filter((event) => event.type === "turn.completed"),
+              Stream.runHead,
+              Effect.forkChild,
+            );
+            const session_id = scenario === "ready" && id === "second" ? copyId : original;
+            const live = session_id === copyId ? harness.getLatestQuery() : harness.query;
+            live.emit({
+              type: "assistant",
+              session_id,
+              uuid: id,
+              parent_tool_use_id: null,
+              message: {
+                id,
+                model: "claude-opus-4-6",
+                content: [],
+                usage: { input_tokens: tokens, output_tokens: 10 },
+              },
+            } as unknown as SDKMessage);
+            live.emit({
+              type: "result",
+              subtype: "success",
+              session_id,
+              is_error: false,
+              errors: [],
+              modelUsage: { "claude-opus-4-6": { contextWindow: 200000 } },
+            } as unknown as SDKMessage);
+            yield* Fiber.join(completed);
+            yield* Effect.yieldNow;
+          });
+        yield* run("hello", "first", 150000);
+        assert.equal(prepared, scenario === "disabled" ? 0 : 1);
+        yield* run(scenario === "slash" ? "/compact focus" : "continue", "second", 1000);
+        const [session] = yield* adapter.listSessions();
+        assert.equal(
+          (session?.resumeCursor as { resume: string } | undefined)?.resume,
+          scenario === "ready" ? copyId : original,
+        );
+        assert.equal(discarded, scenario === "ready" || scenario === "disabled" ? 0 : 1);
+        assert.equal(prepared, scenario === "disabled" ? 0 : 1);
+        if (scenario === "ready") {
+          yield* adapter.rollbackThread(THREAD_ID, 1);
+          const options = harness.getLastCreateQueryInput()?.options;
+          assert.equal(options?.resume, original);
+          assert.equal(options?.resumeSessionAt, "first");
+        }
+      }).pipe(Effect.provide(harness.layer));
+    });
+  }
 
   it.effect("rewinds Claude's own history to the last kept turn on rollbackThread", () => {
     const harness = makeHarness({ newQueryPerSession: true });
@@ -10503,6 +10599,7 @@ describe("ClaudeAdapterLive", () => {
         },
       ],
       launchArgs: "",
+      backgroundCompaction: false,
       autoCompactWindow: "" as const,
     };
     return Effect.gen(function* () {

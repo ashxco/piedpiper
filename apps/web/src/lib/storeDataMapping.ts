@@ -187,6 +187,7 @@ export function mapThread(thread: OrchestrationThread): Thread {
     interactionMode: thread.interactionMode,
     ...(thread.systemPrompt != null ? { systemPrompt: thread.systemPrompt } : {}),
     session: thread.session ? mapSession(thread.session) : null,
+    ...(thread.deferredMessages ? { deferredMessages: thread.deferredMessages } : {}),
     messages: thread.messages.map(mapMessage),
     proposedPlans: thread.proposedPlans.map(mapProposedPlan),
     error: thread.session?.lastError ?? null,
@@ -224,6 +225,10 @@ function isManualUserMessage(message: Thread["messages"][number]): boolean {
     !isRestartContinuationMessageId(message.id) &&
     !message.id.startsWith(USAGE_LIMIT_RESUME_MESSAGE_ID_PREFIX)
   );
+}
+
+function laterTime(current: string | null, deferred: string | null | undefined) {
+  return deferred && (!current || deferred > current) ? deferred : current;
 }
 
 function getLatestUserMessageAt(
@@ -327,35 +332,42 @@ export function buildSidebarThreadSummary(
     reusePendingFlags &&
     previous !== undefined &&
     previous.previousThread.session?.orchestrationStatus === thread.session?.orchestrationStatus;
-  const hasPendingApprovals =
-    reusePendingFlags && previous !== undefined
-      ? previous.previousSummary.hasPendingApprovals
-      : derivePendingApprovals(thread.activities).length > 0;
-  const awaitedUserInputs =
-    reusePendingInput && previous !== undefined
-      ? null
-      : derivePendingUserInputs(thread.activities).filter((question) =>
-          isPendingUserInputAwaitingUser(question, sessionIsWorking),
-        );
-  const hasPendingUserInput =
-    awaitedUserInputs === null
-      ? (previous as SidebarThreadSummaryReuse).previousSummary.hasPendingUserInput
-      : awaitedUserInputs.length > 0;
-  const pendingUserInputAt =
-    awaitedUserInputs === null
-      ? (previous as SidebarThreadSummaryReuse).previousSummary.pendingUserInputAt
-      : awaitedUserInputs.reduce<string | null>(
-          (latest, question) =>
-            latest === null || question.createdAt > latest ? question.createdAt : latest,
-          null,
-        );
-  // The result depends on the provider, and a session can arrive after its activities.
-  const hasLiveBackgroundTask =
-    reusePendingFlags &&
-    previous !== undefined &&
-    previous.previousThread.session?.provider === thread.session?.provider
-      ? previous.previousSummary.hasLiveBackgroundTask === true
-      : deriveHasLiveBackgroundTask(thread.activities, thread.session?.provider, Date.now());
+  const reuseTasks =
+    reusePendingFlags && previous.previousThread.session?.provider === thread.session?.provider;
+  // A resolution, completion or progress row cannot open anything on its own.
+  // Most histories consist entirely of tool output, so avoid three full sorts.
+  let approvals = false;
+  let questions = false;
+  let tasks = false;
+  if (!reusePendingInput || !reuseTasks) {
+    for (const row of thread.activities) {
+      if (row.kind === "approval.requested") approvals = true;
+      else if (row.kind === "user-input.requested") questions = true;
+      else if (row.kind === "task.started") tasks = true;
+    }
+  }
+  const hasPendingApprovals = reusePendingFlags
+    ? previous.previousSummary.hasPendingApprovals
+    : approvals && derivePendingApprovals(thread.activities).length > 0;
+  let pendingUserInputAt: SidebarThreadSummary["pendingUserInputAt"] = null;
+  if (reusePendingInput) {
+    pendingUserInputAt = previous.previousSummary.pendingUserInputAt;
+  } else if (questions) {
+    for (const question of derivePendingUserInputs(thread.activities)) {
+      if (
+        isPendingUserInputAwaitingUser(question, sessionIsWorking) &&
+        (pendingUserInputAt === null || question.createdAt > pendingUserInputAt)
+      ) {
+        pendingUserInputAt = question.createdAt;
+      }
+    }
+  }
+  const hasPendingUserInput = reusePendingInput
+    ? previous.previousSummary.hasPendingUserInput
+    : pendingUserInputAt !== null;
+  const hasLiveBackgroundTask = reuseTasks
+    ? previous.previousSummary.hasLiveBackgroundTask === true
+    : tasks && deriveHasLiveBackgroundTask(thread.activities, thread.session?.provider, Date.now());
   const latestTurnId = thread.latestTurn?.turnId ?? null;
   const actionablePlan =
     previous !== undefined &&
@@ -375,8 +387,14 @@ export function buildSidebarThreadSummary(
     latestTurn: thread.latestTurn,
     branch: thread.branch,
     worktreePath: thread.worktreePath,
-    latestUserMessageAt,
-    latestManualUserMessageAt,
+    latestUserMessageAt: laterTime(
+      latestUserMessageAt,
+      thread.deferredMessages?.latestUserMessageAt,
+    ),
+    latestManualUserMessageAt: laterTime(
+      latestManualUserMessageAt,
+      thread.deferredMessages?.latestManualUserMessageAt,
+    ),
     hasPendingApprovals,
     hasPendingUserInput,
     pendingUserInputAt,
@@ -390,7 +408,15 @@ export function sidebarThreadSummariesEqual(
   right: SidebarThreadSummary,
 ): boolean {
   return (
-    left !== undefined &&
+    left !== undefined && left.updatedAt === right.updatedAt && sameSidebarContent(left, right)
+  );
+}
+
+export function sameSidebarContent(
+  left: SidebarThreadSummary,
+  right: SidebarThreadSummary,
+): boolean {
+  return (
     left.id === right.id &&
     left.projectId === right.projectId &&
     left.title === right.title &&
@@ -398,7 +424,6 @@ export function sidebarThreadSummariesEqual(
     left.session === right.session &&
     left.createdAt === right.createdAt &&
     left.archivedAt === right.archivedAt &&
-    left.updatedAt === right.updatedAt &&
     left.latestTurn === right.latestTurn &&
     left.branch === right.branch &&
     left.worktreePath === right.worktreePath &&
@@ -415,7 +440,15 @@ export function sidebarThreadSummariesEqual(
 export function buildSidebarThreadsById(
   threads: ReadonlyArray<Thread>,
 ): Record<string, SidebarThreadSummary> {
-  return Object.fromEntries(
-    threads.map((thread) => [thread.id, buildSidebarThreadSummary(thread)]),
-  );
+  // For smaller lists fromEntries gives V8 a compact object that is cheap to
+  // spread during streaming. Large lists use dictionary storage either way,
+  // so build them directly without a second array and one pair per thread.
+  if (threads.length <= 1_024) {
+    return Object.fromEntries(
+      threads.map((thread) => [thread.id, buildSidebarThreadSummary(thread)]),
+    );
+  }
+  const summaries: Record<string, SidebarThreadSummary> = Object.create(null);
+  for (const thread of threads) summaries[thread.id] = buildSidebarThreadSummary(thread);
+  return summaries;
 }

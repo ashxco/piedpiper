@@ -48,6 +48,15 @@ export function normalizeWorktreePathForComparison(value: string): string {
   return normalized;
 }
 
+/** Removing a checkout also removes every project or thread folder beneath it. */
+export function isInWorktree(worktree: string, candidate: string): boolean {
+  const root = normalizeWorktreePathForComparison(worktree);
+  const path = normalizeWorktreePathForComparison(candidate);
+  if (!root) return false;
+  const separator = isWindowsAbsolutePath(root) ? "\\" : "/";
+  return path === root || path.startsWith(root.endsWith(separator) ? root : root + separator);
+}
+
 /**
  * How a picked project icon is saved: workspace-relative when inside, else the picked absolute path.
  * Compares strings only, so pass a real path: a symlink leaving the workspace must stay absolute.

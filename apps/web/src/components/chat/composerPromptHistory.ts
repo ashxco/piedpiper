@@ -1,3 +1,4 @@
+import { trimMessageText } from "@piedpiper/shared/model";
 import { restoreTrailingMentionSpace } from "../../composer-editor-mentions";
 import { ULTRATHINK_PROMPT_PREFIX } from "../../composer-logic";
 import { isImageOnlyBootstrapPrompt } from "../../lib/imageOnlyBootstrapPrompt";
@@ -78,7 +79,7 @@ function stripInlineTerminalLabels(prompt: string, headers: ReadonlyArray<string
  * in a file mention keeps one trailing space, so the composer shows it as a chip again.
  */
 export function recallableComposerPrompt(messageText: string): string {
-  let prompt = messageText.trim();
+  let prompt = trimMessageText(messageText);
   if (prompt.startsWith(ULTRATHINK_PROMPT_PREFIX)) {
     prompt = prompt.slice(ULTRATHINK_PROMPT_PREFIX.length);
   }
@@ -92,7 +93,7 @@ export function recallableComposerPrompt(messageText: string): string {
   } else {
     prompt = stripTrailingReviewComments(prompt);
   }
-  const trimmed = prompt.trim();
+  const trimmed = trimMessageText(prompt);
   if (
     isImageOnlyBootstrapPrompt(trimmed) ||
     trimmed.startsWith(PLAN_IMPLEMENTATION_PROMPT_PREFIX)

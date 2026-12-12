@@ -22,6 +22,43 @@ const restores = (
   });
 
 describe("claudeAutoMemoryRestores", () => {
+  it("leaves inherited memory writes alone when reverting a whole fork", () => {
+    const path = MEMORY + "/note.md";
+    expect(
+      restores(
+        [
+          JSON.stringify({
+            uuid: "fork",
+            forkedFrom: { sessionId: "original" },
+            toolUseResult: { filePath: path, content: "kept", originalFile: null },
+          }),
+          line("local", "fork", { filePath: path, content: "new", originalFile: "kept" }),
+        ],
+        null,
+      ),
+    ).toEqual([{ filePath: path, expected: "new", restore: "kept" }]);
+  });
+
+  it("follows logical parents across malformed lines, unrelated writes and sidechains", () => {
+    expect(
+      restores(
+        [
+          line("cursor", null),
+          line("other", "cursor", { filePath: "/tmp/a", content: "x", originalFile: null }),
+          JSON.stringify({
+            uuid: "note",
+            logicalParentUuid: "other",
+            toolUseResult: { filePath: MEMORY + "/note.md", content: "🗂️", originalFile: null },
+          }),
+          "",
+          "{",
+          JSON.stringify({ uuid: "ignored", isSidechain: true }),
+        ],
+        "cursor",
+      ),
+    ).toEqual([{ filePath: MEMORY + "/note.md", expected: "🗂️", restore: null }]);
+  });
+
   const transcript = [
     line("a", null, {
       type: "create",

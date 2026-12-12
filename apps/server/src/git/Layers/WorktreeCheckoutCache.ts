@@ -13,8 +13,11 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import { cloneCheckout } from "./CheckoutCloner.ts";
-import type { GitCoreShape } from "../Services/GitCore.ts";
+import type { ExecuteGitResult, GitCoreShape } from "../Services/GitCore.ts";
 import { indexEntryStat, parseIndex, restatIndex, type IndexEntryStat } from "./GitIndexStat.ts";
+
+const completeStdout = (result: ExecuteGitResult) =>
+  result.code === 0 && !result.stdoutTruncated ? result.stdout : null;
 
 const KEEP_PER_REPOSITORY = 3;
 // Moving a cached checkout costs about 0.1 ms per changed file when a worktree is created, while
@@ -131,10 +134,11 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         args,
         allowNonZeroExit: true,
         timeoutMs: null,
+        maxOutputBytes: MAX_LIST_BYTES,
         ...(env ? { env } : {}),
       }),
     ).pipe(
-      Effect.map((result) => (result.code === 0 ? result.stdout : null)),
+      Effect.map(completeStdout),
       Effect.orElseSucceed(() => null),
     );
 
@@ -454,7 +458,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
         allowNonZeroExit: true,
         maxOutputBytes: MAX_LIST_BYTES,
         ...(stdin === undefined ? {} : { stdin }),
-      }).pipe(Effect.map((result) => (result.code === 0 ? result.stdout : null)));
+      }).pipe(Effect.map(completeStdout));
     return yield* Effect.gen(function* () {
       if ((yield* run([...CACHE_INDEX_CONFIG, "read-tree", tree])) === null) return true;
       const files = yield* run(["ls-files", "-z"]);
@@ -481,7 +485,7 @@ export const makeWorktreeCheckoutCache = Effect.fn("WorktreeCheckoutCache.make")
       allowNonZeroExit: true,
       maxOutputBytes: MAX_LIST_BYTES,
     }).pipe(
-      Effect.map((result) => (result.code === 0 ? result.stdout : null)),
+      Effect.map(completeStdout),
       Effect.orElseSucceed(() => null),
     );
     return output === null || namesFilter(output);

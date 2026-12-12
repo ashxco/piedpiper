@@ -1,3 +1,4 @@
+import { SCRIPT_PUNCTUATION_PATTERN } from "@piedpiper/shared/String";
 import {
   INLINE_TERMINAL_CONTEXT_PLACEHOLDER,
   type TerminalContextDraft,
@@ -19,7 +20,11 @@ export type ComposerPromptSegment =
       context: TerminalContextDraft | null;
     };
 
-const MENTION_TOKEN_REGEX = /(^|\s)@(?:"((?:\\.|[^"\\])*)"|([^\s@"]+))(?=\s)/g;
+const MENTION_TOKEN_REGEX = new RegExp(
+  String.raw`(^|\s|${SCRIPT_PUNCTUATION_PATTERN.source})@(?:"((?:\\.|[^"\\])*)"|([^\s@"]+))(?=\s)`,
+  "gu",
+);
+
 const SIMPLE_MENTION_PATH_REGEX = /^[^\s@"]+$/;
 // Unquoted `@name(` tokens are pasted decorators (`@Injectable()`), not file mentions.
 const DECORATOR_CALL_REFERENCE_REGEX = /^[\p{ID_Start}_$][\p{ID_Continue}.$\u200c\u200d]*\(/u;

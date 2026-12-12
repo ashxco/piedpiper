@@ -82,7 +82,6 @@ import { UserMessageReviewComments } from "./UserMessageReviewComments";
 import { useSettings } from "../../hooks/useSettings";
 import {
   MAX_VISIBLE_WORK_LOG_ENTRIES,
-  deriveMessagesTimelineRows,
   estimateMessagesTimelineRowHeight,
   findFirstConversationMessageRowIndex,
   buildToolCallExpandedBody,
@@ -112,11 +111,11 @@ import {
   type ToolGroupSummary,
 } from "./MessagesTimeline.logic";
 import {
-  deriveTimelineMinimapItems,
   TIMELINE_MINIMAP_JUMP_TOP_OFFSET_PX,
   type TimelineMinimapItem,
   type TimelineMinimapItemBounds,
 } from "./MessagesTimeline.minimap.logic";
+import { createTimelineRowsSelector } from "./incrementalTimeline";
 import { partitionMessageAttachments } from "./MessagesTimeline.attachments";
 import { useTimelineRowVirtualizer } from "./MessagesTimeline.virtualizer";
 import { MessagesTimelineMinimap } from "./MessagesTimelineMinimap";
@@ -334,13 +333,14 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       turnDiffSummaryByAssistantMessageId,
     ],
   );
-  const rows = useMemo(
+  const selectRows = useMemo(() => createTimelineRowsSelector(), []);
+  const { rows, minimapItems } = useMemo(
     () =>
-      deriveMessagesTimelineRows({
+      selectRows({
         ...unfoldedRowsInput,
         ...(latestTurn === undefined ? {} : { latestTurn }),
       }),
-    [unfoldedRowsInput, latestTurn],
+    [selectRows, unfoldedRowsInput, latestTurn],
   );
 
   const firstUnvirtualizedRowIndex = useMemo(() => {
@@ -484,7 +484,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   }, [hasMessages, threadId]);
 
   const virtualRowsContainerRef = useRef<HTMLDivElement | null>(null);
-  const minimapItems = useMemo(() => deriveTimelineMinimapItems(rows), [rows]);
+
   const resolveMinimapItemBounds = useStableCallback(
     (item: TimelineMinimapItem): TimelineMinimapItemBounds | null => {
       if (item.rowIndex < virtualizedRowCount) {

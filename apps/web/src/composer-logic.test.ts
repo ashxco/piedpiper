@@ -106,6 +106,23 @@ describe("detectComposerTrigger", () => {
     });
   });
 
+  it.each(["@file.ts:12", "@file.ts:12-14.", "@terminal-1:30", "@file.ts:3:5"])(
+    "does not search for a completed line reference %s",
+    (text) => {
+      expect(detectComposerTrigger(text, text.length)).toBeNull();
+    },
+  );
+  it.each(["请看，@src", "@first，@src"])(
+    "opens file suggestions for the last mention in %s",
+    (text) => {
+      expect(detectComposerTrigger(text, text.length)).toEqual({
+        kind: "path",
+        query: "src",
+        rangeStart: text.length - 4,
+        rangeEnd: text.length,
+      });
+    },
+  );
   it("detects @path trigger with query typed mid-text", () => {
     // User typed @sr between "inspect " and "in this sentence"
     const text = "Please inspect @srin this sentence";

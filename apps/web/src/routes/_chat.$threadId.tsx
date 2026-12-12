@@ -6,6 +6,8 @@ import ChatView from "../components/ChatView";
 import { ThreadErrorBoundary } from "../components/ThreadErrorBoundary";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useStore } from "../store";
+import { useThreadHistories } from "../hooks/useThreadHistories";
+import { Button } from "~/components/ui/button";
 import { SidebarInset } from "~/components/ui/sidebar";
 
 function ChatThreadRouteView() {
@@ -14,6 +16,7 @@ function ChatThreadRouteView() {
   const threadId = Route.useParams({
     select: (params) => ThreadId.makeUnsafe(params.threadId),
   });
+  const history = useThreadHistories([threadId]);
   const threadExists = useStore((store) => store.threads.some((thread) => thread.id === threadId));
   const draftThreadExists = useComposerDraftStore((store) =>
     Object.hasOwn(store.draftThreadsByThreadId, threadId),
@@ -38,7 +41,22 @@ function ChatThreadRouteView() {
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none bg-background text-foreground">
       <ThreadErrorBoundary threadId={threadId}>
-        <ChatView threadId={threadId} />
+        {history.pending ? (
+          <div role="status" className="m-auto text-sm text-muted-foreground">
+            {history.failed ? (
+              <>
+                Couldn’t load this conversation.{" "}
+                <Button variant="ghost" size="sm" onClick={() => void history.retry()}>
+                  Retry
+                </Button>
+              </>
+            ) : (
+              "Loading conversation…"
+            )}
+          </div>
+        ) : (
+          <ChatView threadId={threadId} />
+        )}
       </ThreadErrorBoundary>
     </SidebarInset>
   );

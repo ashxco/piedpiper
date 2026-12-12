@@ -13,9 +13,12 @@ import {
 } from "@piedpiper/contracts";
 import { describe, expect, it, vi } from "vitest";
 
+import { createThreadHistoryLoader } from "./threadHistory";
+import { threadIndex, threadById } from "./lib/threadIndex";
 import { LIVE_COMMAND_OUTPUT_FIELD, LIVE_COMMAND_OUTPUT_MAX_CHARS } from "./lib/liveCommandOutput";
 import {
   refreshLiveBackgroundTaskSummaries,
+  selectSidebarRows,
   applyOrchestrationEvent,
   applyOrchestrationEvents,
   applyToolInputPreviewBatch,
@@ -182,6 +185,98 @@ function makeReadModelProject(
   };
 }
 
+describe("deferred message history", () => {
+  const now = "2026-02-27T00:00:01.000Z";
+  const threadId = ThreadId.makeUnsafe("thread-1");
+  const messageId = MessageId.makeUnsafe("msg");
+  const turnId = TurnId.makeUnsafe("turn");
+  const message = {
+    id: messageId,
+    turnId,
+    createdAt: now,
+    updatedAt: now,
+    text: "original",
+    role: "assistant" as const,
+    streaming: true,
+  };
+  function page(snapshotSequence: number) {
+    return { snapshotSequence, histories: [{ threadId, messages: [message] }] };
+  }
+  function setup() {
+    const before = useStore.getState();
+    const snapshot = makeReadModel(
+      makeReadModelThread({
+        deferredMessages: { latestUserMessageAt: now, latestManualUserMessageAt: now },
+      }),
+    );
+    useStore.getState().syncServerReadModel(snapshot);
+    return () => useStore.setState(before, true);
+  }
+  it("retains ordering, shares reads and merges raw deltas only after the returned sequence", async () => {
+    const cleanup = setup();
+    try {
+      const read = vi.fn(async () => page(2));
+      let sequence = 1;
+      const loader = createThreadHistoryLoader({
+        read,
+        sequence: () => sequence,
+        recover: async () => {},
+      });
+      const first = loader.load([threadId]);
+      const second = loader.load([threadId]);
+      const events = [2, 3].map((seq) =>
+        makeEvent(
+          "thread.message-sent",
+          {
+            threadId,
+            messageId,
+            turnId,
+            role: "assistant",
+            streaming: true,
+            createdAt: now,
+            updatedAt: now,
+            text: seq === 2 ? "original" : " more",
+          },
+          { sequence: seq },
+        ),
+      );
+      loader.observe(events);
+      useStore.getState().applyOrchestrationEvents(events);
+      expect(useStore.getState().sidebarThreadsById[threadId]?.latestManualUserMessageAt).toBe(now);
+      sequence = 3;
+      await Promise.all([first, second]);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(useStore.getState().threads[0]?.messages[0]?.text).toBe("original more");
+      expect(useStore.getState().threads[0]?.deferredMessages).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+  });
+  it("discards pre-reconnect responses and recovers missing events before installing newer pages", async () => {
+    const cleanup = setup();
+    try {
+      let sequence = 1;
+      const recover = vi.fn(async () => {
+        sequence = 2;
+      });
+      const loader = createThreadHistoryLoader({
+        read: async () => page(2),
+        sequence: () => sequence,
+        recover,
+      });
+      const stale = loader.load([threadId]);
+      loader.reset();
+      await stale;
+      expect(useStore.getState().threads[0]?.messages).toEqual([]);
+      await loader.load([threadId]);
+      expect(recover).toHaveBeenCalledTimes(1);
+      expect(useStore.getState().threads[0]?.messages[0]?.text).toBe("original");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
 describe("store read model sync", () => {
   it("marks bootstrap complete after snapshot sync", () => {
     const initialState: AppState = {
@@ -247,6 +342,22 @@ describe("store read model sync", () => {
     expect(next.threads).toEqual([]);
     expect(next.sidebarThreadsById).toEqual({});
     expect(next.threadIdsByProjectId).toEqual({});
+  });
+
+  it("indexes large project snapshots without mutating earlier project buckets", () => {
+    const first = makeReadModelThread({});
+    const original = syncServerReadModel(makeState(makeThread()), makeReadModel(first));
+    const threads = [
+      first,
+      ...Array.from({ length: 1200 }, (_, i) =>
+        makeReadModelThread({ id: ThreadId.makeUnsafe("extra-" + i) }),
+      ),
+    ];
+    const next = syncServerReadModel(original, { ...makeReadModel(first), threads });
+    expect(original.threadIdsByProjectId[first.projectId]).toEqual([first.id]);
+    expect(next.threadIdsByProjectId[first.projectId]).toEqual(threads.map((t) => t.id));
+    expect(Object.keys(next.sidebarThreadsById)).toEqual(threads.map((t) => t.id));
+    expect(next.sidebarThreadsById[first.id]).toEqual(original.sidebarThreadsById[first.id]);
   });
 
   it("preserves project and thread updatedAt timestamps from the read model", () => {
@@ -1436,6 +1547,109 @@ describe("incremental thread updates", () => {
     );
   }
 
+  it("keeps timestamp-only updates out of sidebar renders without losing canonical timestamps", () => {
+    const thread = makeThread({
+      messages: [
+        {
+          id: MessageId.makeUnsafe("user"),
+          role: "user",
+          text: "hi",
+          createdAt: "2026-02-27T00:00:00.000Z",
+          streaming: false,
+        },
+      ],
+    });
+    const delta = (second: number) => {
+      const time = `2026-02-27T00:00:0${second}.000Z`;
+      return makeEvent(
+        "thread.message-sent",
+        {
+          threadId: thread.id,
+          messageId: MessageId.makeUnsafe("answer"),
+          role: "assistant",
+          text: "a",
+          streaming: true,
+          turnId: TurnId.makeUnsafe("turn"),
+          createdAt: time,
+          updatedAt: time,
+        },
+        { occurredAt: time },
+      );
+    };
+    const first = applyOrchestrationEvent(makeState(thread), delta(1));
+    const second = applyOrchestrationEvent(first, delta(2));
+    const third = applyOrchestrationEvent(second, delta(3));
+    expect(selectSidebarRows(third)).toBe(selectSidebarRows(first));
+    expect(third.sidebarThreadsById[thread.id]?.updatedAt).toBe(delta(3).occurredAt);
+    expect(threadIndex(third.threads).ids).toBe(threadIndex(first.threads).ids);
+    expect(threadById(first.threads, thread.id)?.messages.at(-1)?.text).toBe("a");
+    expect(threadById(third.threads, thread.id)?.messages.at(-1)?.text).toBe("aaa");
+    const approval = appendActivity(third, approvalRequested("req", 4, "request"));
+    expect(selectSidebarRows(approval)[thread.id]?.hasPendingApprovals).toBe(true);
+    const removed = applyOrchestrationEvent(
+      approval,
+      makeEvent("thread.deleted", { threadId: thread.id, deletedAt: delta(4).occurredAt }),
+    );
+    expect(threadIndex(removed.threads).ids).toEqual([]);
+    expect(threadById(removed.threads, thread.id)).toBeUndefined();
+    const fallback = applyOrchestrationEvent(makeState(makeThread()), delta(1));
+    expect(selectSidebarRows(applyOrchestrationEvent(fallback, delta(2)))).not.toBe(
+      selectSidebarRows(fallback),
+    );
+  });
+
+  it("matches ordered single events with previews, late messages and an intervening deletion", () => {
+    const thread = makeThread();
+    const now = thread.createdAt;
+    const state = applyToolInputPreviewBatch(makeState(thread), [
+      {
+        threadId: thread.id,
+        itemId: ProviderItemId.makeUnsafe("tool"),
+        toolName: "Read",
+        fieldName: "path",
+        delta: "file.ts",
+      },
+    ]);
+    const delta = makeEvent("thread.message-sent", {
+      threadId: thread.id,
+      messageId: MessageId.makeUnsafe("message"),
+      turnId: TurnId.makeUnsafe("turn"),
+      role: "assistant",
+      text: "token",
+      streaming: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const complete = makeEvent("thread.activity-appended", {
+      threadId: thread.id,
+      activity: makeActivity("done", 2, {
+        kind: "tool.completed",
+        payload: { providerItemId: "tool" },
+      }),
+    });
+    const request = makeEvent("thread.activity-appended", {
+      threadId: thread.id,
+      activity: approvalRequested("ask", 3, "request"),
+    });
+    const events = [
+      delta,
+      complete,
+      request,
+      delta,
+      makeEvent("thread.deleted", { threadId: thread.id, deletedAt: now }),
+      delta,
+      complete,
+    ];
+    for (let length = 1; length <= events.length; length++) {
+      const batch = events.slice(0, length);
+      expect(applyOrchestrationEvents(state, batch)).toEqual(
+        batch.reduce(applyOrchestrationEvent, state),
+      );
+    }
+    expect(state.toolInputPreviews[thread.id]?.tool?.text).toBe("file.ts");
+    expect(state.threads[0]?.messages).toEqual([]);
+  });
+
   it("appends in-order activities and keeps the array sorted", () => {
     let state = makeState(makeThread());
     state = appendActivity(state, makeActivity("a-1", 1));
@@ -2005,6 +2219,31 @@ describe("tool input preview slice", () => {
 
     expect(late.toolInputPreviews["thread-1"]?.["item-1"]).toBeUndefined();
     expect(late.toolInputPreviews["thread-1"]?.["item-2"]?.text).toBe("next");
+  });
+
+  it("keeps previews immutable across frames and refreshes completed ids after a change", () => {
+    const one = makePreviewEvent();
+    const two = makePreviewEvent({ itemId: ProviderItemId.makeUnsafe("two") });
+    const thread = makeThread({
+      activities: [
+        {
+          id: EventId.makeUnsafe("done"),
+          tone: "tool",
+          kind: "tool.completed",
+          summary: "Done",
+          payload: { providerItemId: two.itemId },
+          turnId: null,
+          createdAt: "2026-02-27T00:00:01.000Z",
+        },
+      ],
+    });
+    const initial = applyToolInputPreviewBatch(makeState(thread), [one, two, two]);
+    const next = applyToolInputPreviewBatch(initial, [one, two, one]);
+    expect(initial.toolInputPreviews[thread.id]?.[one.itemId]?.text).toBe("hello");
+    expect(next.toolInputPreviews[thread.id]?.[one.itemId]?.text).toBe("hellohellohello");
+    expect(next.toolInputPreviews[thread.id]?.[two.itemId]).toBeUndefined();
+    const rewound = applyToolInputPreviewBatch({ ...next, threads: [makeThread()] }, [two]);
+    expect(rewound.toolInputPreviews[thread.id]?.[two.itemId]?.text).toBe("hello");
   });
 
   it("tool.updated keeps the live preview streaming", () => {

@@ -104,6 +104,10 @@
       "types": "./src/providerRuntime.ts",
       "import": "./src/providerRuntime.ts"
     },
+    "./threadActivities": {
+      "types": "./src/threadActivities.ts",
+      "import": "./src/threadActivities.ts"
+    },
     "./threadRevert": {
       "types": "./src/threadRevert.ts",
       "import": "./src/threadRevert.ts"

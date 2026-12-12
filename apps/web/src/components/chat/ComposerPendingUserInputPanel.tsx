@@ -303,6 +303,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     className={cn(
                       "flex w-full items-start gap-2 border-b border-border/40 px-1 py-1.5 transition-colors",
                       questionTextAlign,
+                      isSelected &&
+                        "forced-colors:outline-2 forced-colors:outline-solid forced-colors:outline-[Highlight] forced-colors:-outline-offset-2",
                       isSelected
                         ? "text-foreground"
                         : "text-foreground/70 hover:text-foreground hover:bg-accent/30",

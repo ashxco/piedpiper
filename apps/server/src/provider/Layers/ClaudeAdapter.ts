@@ -74,6 +74,11 @@ import {
 import { ToolInputStreamExtractor } from "./ClaudeToolInputStream.ts";
 
 import { redactProviderRuntimeEvent } from "../providerErrorRedaction.ts";
+import {
+  beginClaudeCompaction,
+  type CompactionJob,
+  type PreparedCompaction,
+} from "./ClaudeBackgroundCompaction.ts";
 import { readClaudeRuntimeSettings, claudeAutoCompactThreshold } from "./ClaudeRuntimeSettings.ts";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
@@ -89,7 +94,7 @@ import {
   tailClaudeTaskOutput,
 } from "./ClaudeTaskOutputTail.ts";
 import {
-  claudeAutoMemoryRestores,
+  createClaudeAutoMemoryRestoreCollector,
   isUnchangedSinceRemovedWrite,
 } from "./claudeAutoMemoryRollback.ts";
 import {
@@ -365,6 +370,9 @@ interface ClaudeSessionContext {
   startInput: ProviderSessionStartInput;
   /** Last root transcript entry of each completed turn (resumed ones included); null where unknown. */
   readonly turnEndMessageIds: Array<string | null>;
+  readonly compactionSources: Array<{ resume: string; through: number }>;
+  readonly queryOptions: ClaudeQueryOptions;
+  compaction: (CompactionJob & { sessionId: string; head: string }) | undefined;
   /** Set after a rewind until Claude writes to the new branch, so a restart still resumes there. */
   pendingRewindAt: string | undefined;
   readonly promptQueue: Queue.Queue<PromptQueueItem>;
@@ -501,6 +509,7 @@ type ClaudeLiveFlagSettings = {
 };
 
 interface ClaudeQueryRuntime extends AsyncIterable<SDKMessage> {
+  readonly initializationResult?: () => Promise<unknown>;
   readonly interrupt: () => Promise<void>;
   readonly setModel: (model?: string) => Promise<void>;
   readonly setPermissionMode: (mode: PermissionMode) => Promise<void>;
@@ -511,6 +520,7 @@ interface ClaudeQueryRuntime extends AsyncIterable<SDKMessage> {
 }
 
 export interface ClaudeAdapterLiveOptions {
+  readonly beginCompaction?: typeof beginClaudeCompaction;
   readonly createQuery?: (input: {
     readonly prompt: AsyncIterable<SDKUserMessage>;
     readonly options: ClaudeQueryOptions;
@@ -665,6 +675,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       threadId,
       ...(context.resumeSessionId ? { resume: context.resumeSessionId } : {}),
       ...(context.lastAssistantUuid ? { resumeSessionAt: context.lastAssistantUuid } : {}),
+      ...(context.compactionSources.length ? { compactionSources: context.compactionSources } : {}),
       turnCount: context.turnEndMessageIds.length,
       turnEndMessageIds: [...context.turnEndMessageIds],
       ...(context.pendingRewindAt ? { rewindTo: context.pendingRewindAt } : {}),
@@ -1850,6 +1861,9 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       ...(status === "failed" && errorMessage ? { lastError: errorMessage } : {}),
     };
     yield* updateResumeCursor(context);
+    if (status === "completed" && !turnState.synthetic && rootRequestSnapshot && result) {
+      yield* prepareIfNeeded(context, rootRequestSnapshot);
+    }
   });
 
   const handleStreamEvent = Effect.fn("handleStreamEvent")(function* (
@@ -2723,7 +2737,12 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         // Claude resumes only from the compacted chain, so only the messages it kept can be rewound to.
         const preservedIds = claudeCompactPreservedMessageIds(message);
         context.turnEndMessageIds.forEach((id, index) => {
-          if (id !== null && !preservedIds.has(id)) context.turnEndMessageIds[index] = null;
+          if (
+            index >= (context.compactionSources.at(-1)?.through ?? 0) &&
+            id !== null &&
+            !preservedIds.has(id)
+          )
+            context.turnEndMessageIds[index] = null;
         });
         const lastRootEntryUuid = context.turnState?.lastRootEntryUuid;
         if (context.turnState && lastRootEntryUuid && !preservedIds.has(lastRootEntryUuid)) {
@@ -3492,6 +3511,8 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   ) {
     if (context.stopped) return;
 
+    context.compaction?.cancel();
+    context.compaction = undefined;
     context.stopped = true;
     yield* stopRetryBudgetWatch(context);
     yield* stopUnansweredRequestWatch(context);
@@ -3616,9 +3637,20 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     return Effect.succeed(context);
   };
 
-  /** Starts or replaces the session even when that kills live background tasks (rollback). */
-  const startSessionUnguarded: ClaudeAdapterShape["startSession"] = Effect.fn("startSession")(
-    function* (input) {
+  type Adoption = {
+    source: ClaudeSessionContext;
+    copy: PreparedCompaction;
+    head: string;
+    resume: string;
+  };
+  type StartSession = (
+    input: ProviderSessionStartInput,
+    adoption?: Adoption,
+  ) => ReturnType<ClaudeAdapterShape["startSession"]>;
+
+  /** A rollback may replace a busy query. A prepared fork only replaces its idle source. */
+  const startSessionUnguarded: StartSession = Effect.fn("startSession")(
+    function* (input, adoption) {
       if (input.provider !== undefined && input.provider !== PROVIDER) {
         return yield* new ProviderAdapterValidationError({
           provider: PROVIDER,
@@ -3674,7 +3706,15 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
       // A restart replaces the live query; close the old one so its process exits.
       const previousContext = sessions.get(input.threadId);
-      if (previousContext) {
+      if (
+        adoption &&
+        (!claudeSettings.backgroundCompaction ||
+          resolveClaudeConfigDir(claudeSettings.homePath) !== adoption.source.claudeConfigDir ||
+          previousContext !== adoption.source ||
+          !canCompact(adoption.source))
+      )
+        return adoption.source.session;
+      if (previousContext && !adoption) {
         yield* stopSessionInternal(previousContext, { emitExitEvent: false });
       }
 
@@ -3937,6 +3977,30 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }),
       });
 
+      if (adoption) {
+        // Keep the live query until the fork has initialized. A failed or stale
+        // candidate must leave the original process and its pending work alone.
+        const { source, copy, head, resume } = adoption;
+        const valid = yield* Effect.tryPromise(async () => {
+          await queryRuntime.initializationResult?.();
+          return copy.unchanged();
+        }).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.orElseSucceed(() => false),
+        );
+        if (
+          !valid ||
+          sessions.get(threadId) !== source ||
+          !canCompact(source) ||
+          source.resumeSessionId !== resume ||
+          source.lastAssistantUuid !== head
+        ) {
+          queryRuntime.close();
+          return source.session;
+        }
+        yield* stopSessionInternal(source, { emitExitEvent: false });
+      }
+
       const session: ProviderSession = {
         threadId,
         provider: PROVIDER,
@@ -3949,6 +4013,9 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           ...(threadId ? { threadId } : {}),
           ...(sessionId ? { resume: sessionId } : {}),
           ...(resumeState?.resumeSessionAt ? { resumeSessionAt: resumeState.resumeSessionAt } : {}),
+          ...(resumeState?.compactionSources
+            ? { compactionSources: resumeState.compactionSources }
+            : {}),
           turnCount: turnEndMessageIds.length,
           turnEndMessageIds: [...turnEndMessageIds],
           ...(resumeState?.rewindTo ? { rewindTo: resumeState.rewindTo } : {}),
@@ -3963,6 +4030,9 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
       const context: ClaudeSessionContext = {
         session,
+        compactionSources: resumeState?.compactionSources ?? [],
+        compaction: undefined,
+        queryOptions,
         startInput: input,
         turnEndMessageIds,
         pendingRewindAt: existingResumeSessionId ? resumeState?.rewindTo : undefined,
@@ -4104,6 +4174,70 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       backgroundRoster: context.backgroundRoster,
       turnActive: context.turnState !== undefined,
     });
+
+  const canCompact = (context: ClaudeSessionContext) =>
+    !context.stopped &&
+    !context.serverShuttingDown &&
+    !context.turnState &&
+    !context.goal &&
+    !context.pendingRewindAt &&
+    !context.runningCompactionItemId &&
+    !context.hasSessionCrons &&
+    context.scheduledWakeup.scheduledFor === undefined &&
+    !context.pendingTaskEnds.size &&
+    !context.pendingTaskToolCalls.size &&
+    !context.pendingApprovals.size &&
+    !context.pendingUserInputs.size &&
+    !context.inFlightTools.size &&
+    liveBackgroundWork(context) === 0 &&
+    context.turnEndMessageIds.at(-1) === context.lastAssistantUuid;
+
+  const prepareIfNeeded = Effect.fn("prepareClaudeCompaction")(function* (
+    context: ClaudeSessionContext,
+    usage: ThreadTokenUsageSnapshot,
+  ) {
+    const threshold =
+      claudeAutoCompactThreshold(context.autoCompactWindow, usage.maxTokens).autoCompactThreshold ??
+      (usage.maxTokens ? usage.maxTokens - 33_000 : undefined);
+    const sessionId = context.resumeSessionId;
+    const head = context.lastAssistantUuid;
+    if (
+      !sessionId ||
+      !head ||
+      !threshold ||
+      threshold <= 0 ||
+      usage.usedTokens < threshold * 0.65 ||
+      !canCompact(context)
+    )
+      return;
+    const enabled = yield* serverSettingsService.getSettings.pipe(
+      Effect.map((settings) => settings.providers.claudeAgent.backgroundCompaction),
+      Effect.orElseSucceed(() => false),
+    );
+    // SDK fork/delete helpers use the server's config directory, unlike query().
+    const root = process.env.CLAUDE_CONFIG_DIR ?? Path.join(OS.homedir(), ".claude");
+    if (
+      !enabled ||
+      !canCompact(context) ||
+      context.lastAssistantUuid !== head ||
+      Path.resolve(context.queryOptions.env?.CLAUDE_CONFIG_DIR ?? root) !== Path.resolve(root)
+    )
+      return;
+    context.compaction?.cancel();
+    const runPromise = Effect.runPromiseWith(yield* Effect.services());
+    const job = (options?.beginCompaction ?? beginClaudeCompaction)({
+      sessionId,
+      head,
+      threshold,
+      cwd: context.session.cwd ?? serverConfig.cwd,
+      options: {
+        ...context.queryOptions,
+        ...(context.currentApiModelId ? { model: context.currentApiModelId } : {}),
+      },
+      locate: () => runPromise(locateClaudeTranscript(Path.resolve(root, "projects"), sessionId)),
+    });
+    context.compaction = { ...job, sessionId, head };
+  });
 
   const startSession: ClaudeAdapterShape["startSession"] = (input) =>
     Effect.suspend(() => {
@@ -4266,10 +4400,67 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     return true;
   });
 
+  const adoptCompaction = Effect.fn("adoptClaudeCompaction")(function* (
+    source: ClaudeSessionContext,
+    copy: PreparedCompaction,
+  ) {
+    const head = source.lastAssistantUuid;
+    const resume = source.resumeSessionId;
+    if (!head || !resume || !canCompact(source)) {
+      copy.discard();
+      return source;
+    }
+    const through = source.turnEndMessageIds.length;
+    const threadId = source.session.threadId;
+    const started = yield* startSessionUnguarded(
+      {
+        ...source.startInput,
+        freshContext: false,
+        runtimeMode: source.session.runtimeMode,
+        resumeCursor: {
+          threadId,
+          resume: copy.sessionId,
+          turnCount: through,
+          turnEndMessageIds: source.turnEndMessageIds,
+          compactionSources: [...source.compactionSources, { resume, through }],
+        },
+      },
+      { source, copy, head, resume },
+    ).pipe(Effect.option);
+    const current = sessions.get(threadId);
+    if (
+      Option.isNone(started) ||
+      !current ||
+      current === source ||
+      current.resumeSessionId !== copy.sessionId
+    ) {
+      copy.discard();
+      return source;
+    }
+    current.turns.push(...source.turns);
+    current.lastKnownContextWindow = source.lastKnownContextWindow;
+    yield* handleSystemMessage(current, copy.boundary);
+    return current;
+  });
+
   const sendTurn: ClaudeAdapterShape["sendTurn"] = Effect.fn("sendTurn")(function* (input) {
-    const context = yield* requireSession(input.threadId);
+    let context = yield* requireSession(input.threadId);
     const modelSelection =
       input.modelSelection?.provider === "claudeAgent" ? input.modelSelection : undefined;
+
+    const job = context.compaction;
+    const copy = job?.take();
+    context.compaction = undefined;
+    if (copy) {
+      if (
+        job?.sessionId !== context.resumeSessionId ||
+        job?.head !== context.lastAssistantUuid ||
+        input.input?.trimStart().startsWith("/") ||
+        (modelSelection && resolveApiModelId(modelSelection) !== context.currentApiModelId)
+      )
+        copy.discard();
+      else context = yield* Effect.uninterruptible(adoptCompaction(context, copy));
+    }
 
     if (context.turnState) {
       // Auto-close a stale synthetic turn (from background agent responses
@@ -4480,23 +4671,24 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       const projectsDir = Path.resolve(configDir, "projects");
       const transcriptPath = yield* locateClaudeTranscript(projectsDir, sessionId);
       if (transcriptPath === undefined) return;
-      const restores = claudeAutoMemoryRestores({
-        transcriptLines: (yield* fileSystem.readFileString(transcriptPath)).split("\n"),
-        headUuid: undefined,
-        cursorUuid,
-        isMemoryPath: (filePath) => {
-          const relative = Path.relative(projectsDir, Path.resolve(filePath));
-          const [project, folder, ...rest] = relative.split(Path.sep);
-          return (
-            !Path.isAbsolute(relative) &&
-            project !== undefined &&
-            project !== "" &&
-            project !== ".." &&
-            folder === "memory" &&
-            rest.length > 0
-          );
-        },
+      const collector = createClaudeAutoMemoryRestoreCollector((filePath) => {
+        const relative = Path.relative(projectsDir, Path.resolve(filePath));
+        const [project, folder, ...rest] = relative.split(Path.sep);
+        return (
+          !Path.isAbsolute(relative) &&
+          project !== undefined &&
+          project !== "" &&
+          project !== ".." &&
+          folder === "memory" &&
+          rest.length > 0
+        );
       });
+      yield* fileSystem.stream(transcriptPath).pipe(
+        Stream.decodeText(),
+        Stream.splitLines,
+        Stream.runForEach((line) => Effect.sync(() => collector.push(line))),
+      );
+      const restores = collector.resolve({ headUuid: undefined, cursorUuid });
       for (const restore of restores) {
         const current = yield* fileSystem
           .readFileString(restore.filePath)
@@ -4522,10 +4714,16 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const rollbackThread: ClaudeAdapterShape["rollbackThread"] = Effect.fn("rollbackThread")(
     function* (threadId, numTurns) {
       const context = yield* requireSession(threadId);
+      context.compaction?.cancel();
+      context.compaction = undefined;
       const retainedCount = Math.max(0, context.turnEndMessageIds.length - numTurns);
       const rollbackAt =
         retainedCount > 0 ? context.turnEndMessageIds[retainedCount - 1] : undefined;
-      const sessionId = context.resumeSessionId;
+      const original = context.compactionSources.find((source) => retainedCount <= source.through);
+      const sessionId = original?.resume ?? context.resumeSessionId;
+      const earlierSources = context.compactionSources.filter(
+        (source) => source.through < retainedCount,
+      );
       // More turns than recorded means older history this cursor never counted.
       const boundariesKnown =
         numTurns <= context.turnEndMessageIds.length &&
@@ -4550,6 +4748,14 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       const previousGoal = context.goal;
       const goalKept = previousGoal !== null && retainedCount > (context.goalSetAtTurn ?? 0);
       if (sessionId !== undefined && (retainedCount === 0 || rollbackAt)) {
+        // Walk newer forks backwards before restoring the kept session. The
+        // collector ignores inherited writes, which belong to their original fork.
+        let newer = context.resumeSessionId;
+        for (const source of context.compactionSources.toReversed()) {
+          if (!newer || source.through < retainedCount) break;
+          yield* undoRemovedAutoMemoryWrites(context, newer, null);
+          newer = source.resume;
+        }
         yield* undoRemovedAutoMemoryWrites(context, sessionId, rollbackAt ?? null);
       }
       // Resuming at the kept turn's last entry trims Claude's history; no kept turns starts fresh.
@@ -4564,6 +4770,7 @@ const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               resumeSessionAt: rollbackAt,
               rewindTo: rollbackAt,
               turnCount: retainedCount,
+              ...(earlierSources.length ? { compactionSources: earlierSources } : {}),
               turnEndMessageIds: retainedBoundaries,
               ...(goalKept
                 ? {

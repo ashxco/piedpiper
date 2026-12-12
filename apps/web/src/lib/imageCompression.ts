@@ -465,17 +465,25 @@ async function reencodeWithinBytes(
 export async function fitImageForAttachment(file: File, maxBytes: number): Promise<FitImageResult> {
   // An empty file would otherwise pass as "already fits" and attach as a broken preview.
   if (file.size === 0) return { ok: false, reason: "unreadable" };
-  const header = downscalableImageMimeType(file.type)
-    ? await readFileHeader(file)
-        .then(readImageDimensions)
-        .catch(() => null)
-    : null;
+  const header = await readFileHeader(file)
+    .then(readDecodeDimensions)
+    .catch(() => null);
   if (exceedsDecodablePixels(header)) return { ok: false, reason: "too-large" };
   const fitted = await fitImageToMaxEdge(file, header);
   if (fitted && fitted.file.size <= maxBytes) {
     return { ok: true, file: fitted.file, recompressed: true, imageSize: fitted.imageSize };
   }
-  if (!fitted && file.size <= maxBytes) return { ok: true, file, recompressed: false };
+  if (!fitted && file.size <= maxBytes) {
+    // A truncated image may still have a valid header. Decode without changing the original bytes.
+    if (typeof createImageBitmap === "function") {
+      try {
+        (await createImageBitmap(file)).close();
+      } catch {
+        return { ok: false, reason: "unreadable" };
+      }
+    }
+    return { ok: true, file, recompressed: false };
+  }
   if (file.size > MAX_COMPRESSIBLE_SOURCE_BYTES) return { ok: false, reason: "too-large" };
   const reencoded = await reencodeWithinBytes(fitted?.file ?? file, maxBytes);
   if (!reencoded.ok) return reencoded;

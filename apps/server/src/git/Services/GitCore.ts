@@ -128,6 +128,16 @@ export interface GitCoreShape {
    */
   readonly status: (input: GitStatusInput) => Effect.Effect<GitStatusResult, GitCommandError>;
 
+  /** Only local refs, for searches that need no working-tree or ahead/behind data. */
+  readonly checkoutRefs: (cwd: string) => Effect.Effect<
+    {
+      branch: string;
+      upstreamRef: string | null;
+      defaultBranch: string | null;
+    } | null,
+    GitCommandError
+  >;
+
   /**
    * Read detailed working tree / branch status for a repository.
    */

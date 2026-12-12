@@ -39,6 +39,7 @@ import Migration0024 from "./Migrations/024_OrchestrationEventMaintenance.ts";
 import Migration0025 from "./Migrations/025_OrchestrationV2.ts";
 import Migration0026 from "./Migrations/026_OrchestrationV2RunIndexes.ts";
 import Migration0027 from "./Migrations/027_DropCommandReceiptSequenceIndex.ts";
+import Migration0028 from "./Migrations/028_LatestThreadTurn.ts";
 
 /**
  * Migration loader with all migrations defined inline.
@@ -78,6 +79,7 @@ export const migrationEntries = [
   [25, "OrchestrationV2", Migration0025],
   [26, "OrchestrationV2RunIndexes", Migration0026],
   [27, "DropCommandReceiptSequenceIndex", Migration0027],
+  [28, "LatestThreadTurn", Migration0028],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

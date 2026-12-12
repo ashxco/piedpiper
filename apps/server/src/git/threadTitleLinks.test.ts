@@ -27,6 +27,12 @@ const TERMINAL_BLOCK =
   "<terminal_context>\n  1 | see https://github.com/acme/app/pull/9\n</terminal_context>";
 
 describe("extractThreadTitleLinks", () => {
+  it("ends a link before adjacent full-width punctuation", () => {
+    expect(
+      extractThreadTitleLinks("检查https://github.com/acme/app/pull/12。谢谢")[0]?.number,
+    ).toBe("12");
+    expect(extractThreadTitleLinks("https://github。com/acme/app/issues/2")[0]?.number).toBe("2");
+  });
   it("accepts pull and issue URL forms and strips surrounding punctuation", () => {
     expect(
       extractThreadTitleLinks("Take over https://github.com/acme/app/pull/12. Thanks").map(

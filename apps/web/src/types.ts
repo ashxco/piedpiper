@@ -1,5 +1,6 @@
 import type {
   ModelSelection,
+  OrchestrationThread,
   OrchestrationLatestTurn,
   OrchestrationProposedPlanId,
   OrchestrationSessionStatus,
@@ -113,6 +114,7 @@ export interface Thread {
   interactionMode: ProviderInteractionMode;
   systemPrompt?: string | null;
   session: ThreadSession | null;
+  deferredMessages?: OrchestrationThread["deferredMessages"];
   messages: ChatMessage[];
   proposedPlans: ProposedPlan[];
   error: string | null;

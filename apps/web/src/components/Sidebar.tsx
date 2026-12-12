@@ -34,7 +34,7 @@ import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { clampIntegerSetting } from "@piedpiper/shared/serverSettings";
 import { isElectron } from "../env";
 import { isLinuxPlatform, isMacPlatform, newCommandId } from "../lib/utils";
-import { useStore } from "../store";
+import { selectSidebarRows, useStore } from "../store";
 import { useTerminalStateStore } from "../terminalStateStore";
 import { isThreadTitleRegenerating } from "../threadTitleRegenerationStore";
 import { useUiStateStore } from "../uiStateStore";
@@ -189,7 +189,7 @@ function useStableValue<T>(value: T, isEqual: (previous: T, next: T) => boolean)
 
 export default function Sidebar() {
   const projects = useStore((store) => store.projects);
-  const sidebarThreadsById = useStore((store) => store.sidebarThreadsById);
+  const sidebarThreadsById = useStore(selectSidebarRows);
   const threadIdsByProjectId = useStore((store) => store.threadIdsByProjectId);
   const {
     projectExpandedById,
@@ -1145,14 +1145,16 @@ export default function Sidebar() {
     ),
     arrayElementsEqual,
   );
-  const { normalizedQuery: searchNormalizedQuery, matches: searchMatches } = useSidebarThreadSearch(
-    {
-      query: searchQuery,
-      orderedThreadIds: searchableThreadIds,
-      threadsById: sidebarThreadsById,
-      projectCwdById,
-    },
-  );
+  const {
+    normalizedQuery: searchNormalizedQuery,
+    matches: searchMatches,
+    history: searchHistory,
+  } = useSidebarThreadSearch({
+    query: searchQuery,
+    orderedThreadIds: searchableThreadIds,
+    threadsById: sidebarThreadsById,
+    projectCwdById,
+  });
   const isSearchActive = searchQuery.trim().length > 0;
   // PR hits arrive late and can shift the rows; Enter must still open the highlighted thread.
   const searchActiveIndex = resolveSidebarSearchHighlightIndex(
@@ -1576,6 +1578,7 @@ export default function Sidebar() {
         {isSearchActive ? (
           <SidebarGroup className="px-1 pb-2 pt-1" data-sidebar-search-results>
             <SidebarThreadSearchResults
+              history={searchHistory}
               query={searchNormalizedQuery}
               matches={searchMatches}
               activeIndex={searchActiveIndex}

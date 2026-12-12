@@ -2676,6 +2676,11 @@ describe("ChatView timeline estimator parity (full app)", () => {
         "Unable to find the message scroll container.",
       );
 
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 2;
+      const png = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encoding failed")))),
+      );
       dispatchFileDragEvent(scrollContainer, "dragenter");
       await vi.waitFor(() => {
         expect(document.querySelector('[data-chat-workspace-drop-overlay="true"]')).not.toBeNull();
@@ -2684,7 +2689,7 @@ describe("ChatView timeline estimator parity (full app)", () => {
       dispatchFileDragEvent(
         scrollContainer,
         "drop",
-        new File(["png"], "column.png", { type: "image/png" }),
+        new File([png], "column.png", { type: "image/png" }),
       );
       await vi.waitFor(() => {
         expect(draftImageCount()).toBe(1);
@@ -2700,12 +2705,21 @@ describe("ChatView timeline estimator parity (full app)", () => {
       dispatchFileDragEvent(
         composerDropZone!,
         "drop",
-        new File(["png"], "composer.png", { type: "image/png" }),
+        new File([png], "composer.png", { type: "image/png" }),
       );
       await vi.waitFor(() => {
         expect(draftImageCount()).toBe(2);
       });
       await waitForLayout();
+      expect(draftImageCount()).toBe(2);
+      dispatchFileDragEvent(
+        scrollContainer,
+        "drop",
+        new File([png.slice(0, 32)], "broken.png", { type: "image/png" }),
+      );
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain("'broken.png' could not be read as an image."),
+      );
       expect(draftImageCount()).toBe(2);
     } finally {
       await mounted.cleanup();
@@ -6088,6 +6102,108 @@ describe("ChatView timeline estimator parity (full app)", () => {
     } finally {
       useStore.setState({ toolInputPreviews: {} });
       closeThreadFind();
+      await mounted.cleanup();
+    }
+  });
+
+  it("includes the route in bootstrap and loads an inactive conversation once on navigation", async () => {
+    const snapshot = createSnapshotForTargetUser({
+      targetMessageId: "first" as MessageId,
+      targetText: "first history",
+    });
+    const threadId = "another-thread" as ThreadId;
+    const other = {
+      ...snapshot.threads[0]!,
+      id: threadId,
+      title: "Another thread",
+      messages: [],
+      deferredMessages: { latestUserMessageAt: NOW_ISO, latestManualUserMessageAt: NOW_ISO },
+    };
+    const message = createUserMessage({
+      id: "other-hit" as MessageId,
+      text: "second history",
+      offsetSeconds: 1,
+    });
+    const mounted = await mountChatView({
+      viewport: DEFAULT_VIEWPORT,
+      snapshot: { ...snapshot, threads: [...snapshot.threads, other] },
+      resolveRpc: (body) =>
+        body._tag === ORCHESTRATION_WS_METHODS.getThreadMessages
+          ? {
+              snapshotSequence: snapshot.snapshotSequence,
+              histories: [{ threadId, messages: [message] }],
+            }
+          : undefined,
+    });
+    try {
+      await waitForComposerEditor();
+      expect(
+        wsRequests.find((request) => request._tag === ORCHESTRATION_WS_METHODS.getSnapshot)
+          ?.activeThreadId,
+      ).toBe(THREAD_ID);
+      const reads = () =>
+        wsRequests.filter((request) => request._tag === ORCHESTRATION_WS_METHODS.getThreadMessages);
+      expect(reads()).toHaveLength(0);
+      await mounted.router.navigate({ to: "/$threadId", params: { threadId } });
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-message-id="other-hit"]')?.textContent).toContain(
+          "second history",
+        ),
+      );
+      await mounted.router.navigate({ to: "/$threadId", params: { threadId: THREAD_ID } });
+      await mounted.router.navigate({ to: "/$threadId", params: { threadId } });
+      expect(reads().map((request) => request.threadIds)).toEqual([[threadId]]);
+    } finally {
+      await mounted.cleanup();
+    }
+  });
+
+  it("loads deferred messages only on search and opens the matching conversation", async () => {
+    const snapshot = createSnapshotForTargetUser({
+      targetMessageId: "initial" as MessageId,
+      targetText: "active conversation",
+    });
+    const threadId = "deferred-thread" as ThreadId;
+    const hidden = {
+      ...snapshot.threads[0]!,
+      id: threadId,
+      title: "Other conversation",
+      messages: [],
+      deferredMessages: { latestUserMessageAt: NOW_ISO, latestManualUserMessageAt: NOW_ISO },
+    };
+    const message = createUserMessage({
+      id: "lazy-hit" as MessageId,
+      text: "cobalt microscope",
+      offsetSeconds: 1,
+    });
+    const requests: NormalizedWsRpcRequestBody[] = [];
+    const mounted = await mountChatView({
+      viewport: DEFAULT_VIEWPORT,
+      snapshot: { ...snapshot, threads: [...snapshot.threads, hidden] },
+      resolveRpc: (body) => {
+        if (body._tag !== ORCHESTRATION_WS_METHODS.getThreadMessages) return undefined;
+        requests.push(body);
+        return {
+          snapshotSequence: snapshot.snapshotSequence,
+          histories: [{ threadId, messages: [message] }],
+        };
+      },
+    });
+    try {
+      const search = page.getByRole("searchbox", { name: "Search threads" });
+      await expect.element(search).toBeVisible();
+      expect(requests).toHaveLength(0);
+      await search.fill("microscope");
+      const result = page.getByTestId(`thread-search-result-${threadId}`);
+      await expect.element(result).toBeVisible();
+      await result.click();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-message-id="lazy-hit"]')?.textContent).toContain(
+          "cobalt microscope",
+        ),
+      );
+      expect(requests).toHaveLength(1);
+    } finally {
       await mounted.cleanup();
     }
   });

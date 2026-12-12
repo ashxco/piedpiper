@@ -584,30 +584,23 @@ export function findLatestProposedPlan(
   proposedPlans: ReadonlyArray<ProposedPlan>,
   latestTurnId: TurnId | string | null | undefined,
 ): LatestProposedPlanState | null {
-  if (latestTurnId) {
-    const matchingTurnPlan = [...proposedPlans]
-      .filter((proposedPlan) => proposedPlan.turnId === latestTurnId)
-      .toSorted(
-        (left, right) =>
-          left.updatedAt.localeCompare(right.updatedAt) || left.id.localeCompare(right.id),
-      )
-      .at(-1);
-    if (matchingTurnPlan) {
-      return toLatestProposedPlanState(matchingTurnPlan);
+  // Prefer the matching turn, then the greatest (updatedAt, id). Like the
+  // previous stable sort, keep the last row when both fields are equal.
+  let latest: ProposedPlan | undefined;
+  let matchedTurn = false;
+  for (const candidate of proposedPlans) {
+    const matches = !!latestTurnId && candidate.turnId === latestTurnId;
+    if (matchedTurn && !matches) continue;
+    if (latest && matches === matchedTurn) {
+      const order =
+        candidate.updatedAt.localeCompare(latest.updatedAt) ||
+        candidate.id.localeCompare(latest.id);
+      if (order < 0) continue;
     }
+    latest = candidate;
+    matchedTurn = matches;
   }
-
-  const latestPlan = [...proposedPlans]
-    .toSorted(
-      (left, right) =>
-        left.updatedAt.localeCompare(right.updatedAt) || left.id.localeCompare(right.id),
-    )
-    .at(-1);
-  if (!latestPlan) {
-    return null;
-  }
-
-  return toLatestProposedPlanState(latestPlan);
+  return latest ? toLatestProposedPlanState(latest) : null;
 }
 
 export function findSidebarProposedPlan(input: {

@@ -712,3 +712,40 @@ label:has(> select#reasoning-effort) select {
   padding-inline-end: 0.15em;
   margin-inline-end: -0.15em;
 }
+
+/* Native contrast themes replace the surfaces that distinguish the highlighted row. */
+@media (forced-colors: active) {
+  :is(
+    [data-slot="command-item"],
+    [data-slot="combobox-item"],
+    [data-slot="select-item"],
+    [data-slot="menu-item"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="menu-sub-trigger"]
+  )[data-highlighted],
+  [data-slot="menu-sub-trigger"][data-popup-open],
+  [data-slot="command-item"][aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  [data-slot="switch"] {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  [data-slot="switch"]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  [data-slot="switch-thumb"] {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
+    background: Highlight;
+  }
+}

@@ -35,6 +35,8 @@ import { useSettings } from "~/hooks/useSettings";
 import { type ThreadTerminalLayoutGroup } from "../terminalStateStore";
 import { confirmTerminalCloseIfRunning } from "../terminalCloseConfirmation";
 import { useTerminalCommandLabels } from "~/terminalTabStateStore";
+import { TerminalFindBar } from "./TerminalFindBar";
+import { isTerminalFindShortcut } from "~/lib/terminalFocus";
 import { createTerminalViewport } from "./terminalViewport";
 
 const MIN_DRAWER_HEIGHT = 180;
@@ -141,6 +143,8 @@ function TerminalViewport({
   drawerDragRef,
 }: TerminalViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [finding, setFinding] = useState(false);
+  const findInput = useRef<HTMLInputElement>(null);
   const viewportRef = useRef<ReturnType<typeof createTerminalViewport> | null>(null);
   const keybindings = useServerKeybindings();
   const readKeybindings = useEffectEvent(() => keybindings);
@@ -179,6 +183,7 @@ function TerminalViewport({
       },
       readTerminalFont(),
     );
+    setFinding(false);
     viewportRef.current = viewport;
     return () => {
       viewportRef.current = null;
@@ -188,7 +193,9 @@ function TerminalViewport({
 
   useEffect(() => {
     if (!autoFocus) return;
-    const frame = window.requestAnimationFrame(() => viewportRef.current?.focus());
+    const frame = window.requestAnimationFrame(() => {
+      if (!findInput.current) viewportRef.current?.focus();
+    });
     return () => window.cancelAnimationFrame(frame);
   }, [autoFocus, focusRequestId]);
 
@@ -202,10 +209,30 @@ function TerminalViewport({
   }, [drawerHeight, resizeEpoch, terminalId, threadId]);
   return (
     <div
-      ref={containerRef}
-      tabIndex={-1}
-      className="relative h-full w-full overflow-hidden rounded-[4px] outline-none"
-    />
+      data-terminal-viewport=""
+      className="relative h-full w-full overflow-hidden rounded-[4px]"
+      onKeyDownCapture={(event) => {
+        if (!isTerminalFindShortcut(event.nativeEvent)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (findInput.current) {
+          findInput.current.focus();
+          findInput.current.select();
+        } else setFinding(true);
+      }}
+    >
+      <div ref={containerRef} tabIndex={-1} className="h-full w-full outline-none" />
+      {finding && (
+        <TerminalFindBar
+          inputRef={findInput}
+          viewportRef={viewportRef}
+          onClose={() => {
+            setFinding(false);
+            viewportRef.current?.focus();
+          }}
+        />
+      )}
+    </div>
   );
 }
 
