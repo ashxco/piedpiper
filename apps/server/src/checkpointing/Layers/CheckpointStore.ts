@@ -759,6 +759,8 @@ const makeCheckpointStore = Effect.gen(function* () {
       args: [...restore, ...(sparseCheckout ? [] : ["--ignore-skip-worktree-bits"]), "--", "."],
     });
     yield* restoreAll;
+    // Restoring an empty checkpoint can remove the cwd needed for the case and sparse checks.
+    yield* recreateWorkspace;
     if (ignoreCase) {
       // On a case-insensitive volume one pass writes Components/x and then removes components/x,
       // which is the same file. The index already matches the checkpoint, so a second pass only
@@ -851,7 +853,6 @@ const makeCheckpointStore = Effect.gen(function* () {
       allowNonZeroExit: true,
     });
 
-    yield* recreateWorkspace;
     let cleaned = yield* clean;
     // Removing a turn-created .gitignore exposes the files it hid, so clean until nothing is left.
     for (

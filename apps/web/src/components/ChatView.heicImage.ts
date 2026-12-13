@@ -36,9 +36,21 @@ export function isHeicImageFile(file: Pick<File, "name" | "type">): boolean {
   );
 }
 
+function isUntypedJpeg(file: Pick<File, "name" | "type">) {
+  return (
+    (!file.type || file.type === "application/octet-stream") && /\.j(?:pe?g|fif)$/i.test(file.name)
+  );
+}
+
+export function normalizeComposerImageType(file: File): File {
+  return isUntypedJpeg(file)
+    ? new File([file], file.name, { type: "image/jpeg", lastModified: file.lastModified })
+    : file;
+}
+
 /** Whether a pasted or dropped file goes down the image attach path. */
 export function isComposerImageFile(file: Pick<File, "name" | "type">): boolean {
-  return file.type.startsWith("image/") || isHeicImageFile(file);
+  return file.type.startsWith("image/") || isUntypedJpeg(file) || isHeicImageFile(file);
 }
 
 interface IsoBox {
@@ -148,10 +160,11 @@ async function convertHeicImageToJpeg(
 export async function prepareComposerImageAttachment(
   file: File,
   maxBytes: number,
+  resize = true,
 ): Promise<ComposerImageAttachmentResult> {
-  if (!isHeicImageFile(file)) return fitImageForAttachment(file, maxBytes);
+  if (!isHeicImageFile(file)) return fitImageForAttachment(file, maxBytes, resize);
   const converted = await convertHeicImageToJpeg(file);
   if (!converted.ok) return converted;
-  const fitted = await fitImageForAttachment(converted.file, maxBytes);
+  const fitted = await fitImageForAttachment(converted.file, maxBytes, resize);
   return fitted.ok ? { ...fitted, recompressed: true } : fitted;
 }

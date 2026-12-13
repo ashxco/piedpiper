@@ -176,7 +176,14 @@ export const removeLinkedWorktree = Effect.fn("removeLinkedWorktree")(function* 
     for (const entry of index.split("\0")) {
       if (!entry.startsWith("160000 ")) continue;
       const submodule = entry.slice(entry.indexOf("\t") + 1);
-      if (yield* present(path.join(worktreePath, submodule, ".git"))) return yield* submodules;
+      // Git status ignores files placed in an uninitialized gitlink. Only a
+      // missing or empty directory is safe to remove without confirmation.
+      if (!submodule || submodule.includes("\uFFFD")) return yield* submodules;
+      const empty = yield* fileSystem.readDirectory(path.join(worktreePath, submodule)).pipe(
+        Effect.map((files) => files.length === 0),
+        Effect.catch((error) => Effect.succeed(error.reason._tag === "NotFound")),
+      );
+      if (!empty) return yield* submodules;
     }
     // A single path suffices. Keep the complete index read above for submodule checks.
     const status = yield* input.execute({

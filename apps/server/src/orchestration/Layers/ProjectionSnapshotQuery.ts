@@ -218,6 +218,17 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
       `,
   });
 
+  const readActiveWorkspaceRoots = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ workspaceRoot: Schema.String }),
+    execute: () => sql`
+      SELECT workspace_root AS "workspaceRoot"
+      FROM projection_projects
+      WHERE deleted_at IS NULL AND archived_at IS NULL
+      ORDER BY created_at ASC, project_id ASC
+    `,
+  });
+
   const listThreadRows = SqlSchema.findAll({
     Request: Schema.Void,
     Result: ProjectionThreadDbRowSchema,
@@ -1110,6 +1121,16 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
     getThreadMessages,
     getSnapshot,
     getCounts,
+    listActiveWorkspaceRoots: () =>
+      readActiveWorkspaceRoots(undefined).pipe(
+        Effect.mapError(
+          toPersistenceSqlOrDecodeError(
+            "ProjectionSnapshotQuery.listActiveWorkspaceRoots:query",
+            "ProjectionSnapshotQuery.listActiveWorkspaceRoots:decodeRows",
+          ),
+        ),
+        Effect.map((rows) => rows.map((row) => row.workspaceRoot)),
+      ),
     getActiveProjectByWorkspaceRoot,
     getFirstActiveThreadIdByProjectId,
     getThreadWorkspaceContext,

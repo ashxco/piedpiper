@@ -292,6 +292,11 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
           defaultBranch: null,
         } satisfies GitStatusDetails),
       ),
+      Effect.tapError(() =>
+        passive && !skipUpstreamRefresh
+          ? defaultBranchAutoPull.recordStatusFailure(cwd)
+          : Effect.void,
+      ),
     );
     const pulled = initialDetails.isRepo
       ? yield* defaultBranchAutoPull.maybePull(cwd, initialDetails)

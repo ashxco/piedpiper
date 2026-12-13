@@ -274,10 +274,31 @@ function escapeTablePipes(text: string, inTableCell: boolean): string {
   return inTableCell ? text.replaceAll("|", "\\|") : text;
 }
 
+// Compact HTML can put a block immediately after inline text, even in lists and quotes.
+const LINE_START_TAGS = new Set([
+  "BLOCKQUOTE",
+  "DD",
+  "DL",
+  "DT",
+  "HR",
+  "OL",
+  "P",
+  "PRE",
+  "TABLE",
+  "UL",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+]);
+
 function serializeChildren(node: Node, inTableCell = false): string {
   let out = "";
   for (const child of node.childNodes) {
     const next = serializeNode(child, inTableCell);
+    if (next && out && !out.endsWith("\n") && LINE_START_TAGS.has(child.nodeName)) out += "\n\n";
     // Text ending in an unescaped `!` would turn a following link into an image.
     if (next.startsWith("[") && out.endsWith("!")) {
       let backslashes = 0;
@@ -367,6 +388,7 @@ function serializeNode(node: Node, inTableCell = false): string {
       return serializeBlockquote(element, inTableCell);
     case "TABLE":
       return escapeTablePipes(serializeTable(element), inTableCell);
+    case "DL":
     case "DIV":
     case "SECTION":
     case "ARTICLE": {
@@ -472,25 +494,7 @@ function mathCopySource(wrapper: Element): string {
   return wrapper.getAttribute("data-markdown-copy")?.trim() ?? "";
 }
 
-const CSV_BLOCK_TAGS = new Set([
-  "P",
-  "DIV",
-  "LI",
-  "UL",
-  "OL",
-  "BLOCKQUOTE",
-  "PRE",
-  "H1",
-  "H2",
-  "H3",
-  "H4",
-  "H5",
-  "H6",
-  "TABLE",
-  "TR",
-  "TH",
-  "TD",
-]);
+const CSV_BLOCK_TAGS = new Set([...LINE_START_TAGS, "DIV", "LI", "TR", "TH", "TD"]);
 
 function collectCsvCellText(node: Node, parts: string[]): void {
   if (node.nodeType === Node.TEXT_NODE) {

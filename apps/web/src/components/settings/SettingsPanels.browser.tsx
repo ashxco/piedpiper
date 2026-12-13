@@ -162,6 +162,7 @@ describe("GeneralSettingsPanel new setting controls", () => {
     for (const title of [
       "New thread permissions",
       "Thread title instructions",
+      "Resize image attachments",
       "Send shortcut",
       "Math rendering",
       "Chat width",
@@ -205,6 +206,26 @@ describe("GeneralSettingsPanel new setting controls", () => {
     expect(
       JSON.parse(localStorage.getItem("piedpiper:client-settings:v1") ?? "{}").mathRenderingEnabled,
     ).toBe(true);
+  });
+
+  it("preserves original image dimensions on request and resets to resizing", async () => {
+    setServerConfigSnapshot(createBaseServerConfig());
+    await render(
+      <AppAtomRegistryProvider>
+        <GeneralSettingsPanel />
+      </AppAtomRegistryProvider>,
+    );
+
+    const resize = page.getByRole("switch", { name: "Resize image attachments" });
+    await expect.element(resize).toBeChecked();
+    await resize.click();
+    await expect.element(resize).not.toBeChecked();
+    expect(
+      JSON.parse(localStorage.getItem("piedpiper:client-settings:v1") ?? "{}")
+        .resizeImageAttachments,
+    ).toBe(false);
+    await page.getByRole("button", { name: "Reset image resizing to default" }).click();
+    await expect.element(resize).toBeChecked();
   });
 
   it("writes the contrast slider and resets it", async () => {
@@ -274,6 +295,13 @@ describe("GeneralSettingsPanel new setting controls", () => {
 
     await expect.element(instructions).toBeInTheDocument();
     await expect.element(prefix).not.toBeInTheDocument();
+    for (const name of ["Thread title instructions", "Branch naming instructions"]) {
+      const field = page.getByRole("textbox", { name });
+      await field.fill("عنوان جديد");
+      await expect.element(field).toHaveStyle({ direction: "rtl" });
+      await field.fill("New title");
+      await expect.element(field).toHaveStyle({ direction: "ltr" });
+    }
     expect(updateSettings).toHaveBeenCalledWith({ branchNamingMode: "custom" });
 
     // The closing popup is portalled to the body, so unmount before the body is cleared.

@@ -63,9 +63,13 @@ function CommandPaletteRow(props: {
     >
       <span className="flex size-4 shrink-0 items-center justify-center">{item.icon}</span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-foreground text-sm">{item.title}</span>
+        <span dir="auto" className="truncate text-foreground text-sm">
+          {item.title}
+        </span>
         {item.description ? (
-          <span className="truncate text-muted-foreground/70 text-xs">{item.description}</span>
+          <span dir="auto" className="truncate text-muted-foreground/70 text-xs">
+            {item.description}
+          </span>
         ) : null}
       </span>
       {item.timestamp ? (

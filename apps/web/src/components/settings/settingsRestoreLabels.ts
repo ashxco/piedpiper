@@ -23,6 +23,7 @@ export const RESTORABLE_SETTING_LABELS: ReadonlyArray<
   ["threadTitleInstructions", "Thread title instructions"],
   // Chat
   ["sendShortcut", "Send shortcut"],
+  ["resizeImageAttachments", "Resize image attachments"],
   ["notificationMode", "Notifications"],
   ["toolCallVisibility", "Tool calls"],
   ["chatCodeWordWrap", "Code block wrapping"],

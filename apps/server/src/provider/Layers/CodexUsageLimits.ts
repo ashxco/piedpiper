@@ -236,14 +236,27 @@ function codexExhaustionHttpStatus(info: unknown): number | undefined {
   return finiteNumber(exhausted?.httpStatusCode);
 }
 
-/** True for a Codex `TurnError` whose `codexErrorInfo` is a usage or rate limit, including 429 retry exhaustion. */
-export function isCodexUsageLimitError(error: unknown): boolean {
+/** Retry exhaustion can also mean transient throttling. Only infer quota
+ * exhaustion from an explicit provider message or a still-exhausted window. */
+export function isCodexUsageLimitError(
+  error: unknown,
+  snapshot?: CodexRateLimitSnapshot,
+  at?: string,
+): boolean {
   const info = asObject(error)?.codexErrorInfo;
   const code = codexErrorInfoCode(info);
   return (
     code === "usageLimitExceeded" ||
     code === "rateLimitExceeded" ||
-    codexExhaustionHttpStatus(info) === 429
+    (codexExhaustionHttpStatus(info) === 429 &&
+      (/\byou['’]ve hit your usage limit\b/i.test(asString(asObject(error)?.message) ?? "") ||
+        (snapshot !== undefined &&
+          at !== undefined &&
+          codexRateLimitsToWindows(snapshot).some(
+            (window) =>
+              window.usedPercent >= 100 &&
+              (!window.resetsAt || Date.parse(window.resetsAt) > Date.parse(at)),
+          ))))
   );
 }
 
@@ -311,7 +324,10 @@ export function makeCodexUsageLimitTracker() {
       return runtimeEvents;
     }
     if (event.method === "error") {
-      if (payload?.willRetry === true || !isCodexUsageLimitError(payload?.error)) {
+      if (
+        payload?.willRetry === true ||
+        !isCodexUsageLimitError(payload?.error, snapshots.get(key), event.createdAt)
+      ) {
         return runtimeEvents;
       }
       // A subagent's limit error has no completion of its own to carry the rewrite, so show it as is.
@@ -339,7 +355,8 @@ export function makeCodexUsageLimitTracker() {
     if (turn?.status !== "failed") return runtimeEvents;
     // An explicit non-limit cause on the completion wins; a missing one is not evidence against the notification.
     const isUsageLimit =
-      isCodexUsageLimitError(turn.error) || (notified && !hasCodexErrorInfo(turn.error));
+      isCodexUsageLimitError(turn.error, snapshots.get(key), event.createdAt) ||
+      (notified && !hasCodexErrorInfo(turn.error));
     if (!isUsageLimit) return runtimeEvents;
 
     const message = codexUsageLimitMessage(snapshots.get(key), event.createdAt);

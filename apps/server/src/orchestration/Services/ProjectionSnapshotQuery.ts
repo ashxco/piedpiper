@@ -47,6 +47,12 @@ export interface ProjectionSnapshotQueryShape {
    */
   readonly getCounts: () => Effect.Effect<ProjectionSnapshotCounts, ProjectionRepositoryError>;
 
+  /** Workspace roots for automatic pulls, excluding archived and deleted projects. */
+  readonly listActiveWorkspaceRoots: () => Effect.Effect<
+    readonly string[],
+    ProjectionRepositoryError
+  >;
+
   /**
    * Read the active project for an exact workspace root match.
    */

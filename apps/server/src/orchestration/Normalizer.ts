@@ -43,6 +43,28 @@ function decodeUploadedImage(attachment: UploadChatImageAttachment) {
   return { ok: true as const, bytes, mimeType: parsed.mimeType.toLowerCase() };
 }
 
+// Only a definite rejection proves the new attachment copies have no owner.
+// A lost acknowledgement or persistence error can arrive after a successful commit.
+export const discardRejectedAttachments = Effect.fn("discardRejectedAttachments")(function* (
+  command: OrchestrationCommand,
+  error: { readonly _tag: string },
+) {
+  if (
+    command.type !== "thread.turn.start" ||
+    !command.message.attachments.length ||
+    (error._tag !== "OrchestrationCommandInvariantError" &&
+      error._tag !== "OrchestrationCommandPreviouslyRejectedError" &&
+      error._tag !== "OrchestrationCommandIdConflictError")
+  )
+    return;
+  const { attachmentsDir } = yield* ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  for (const attachment of command.message.attachments) {
+    const path = resolveAttachmentPath({ attachmentsDir, attachment });
+    if (path) yield* fs.remove(path, { force: true }).pipe(Effect.ignore);
+  }
+});
+
 export const normalizeDispatchCommand = (clientCommand: ClientOrchestrationCommand) =>
   Effect.gen(function* () {
     const receivedAt = DateTime.formatIso(yield* DateTime.now);

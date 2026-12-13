@@ -148,6 +148,7 @@ export const ClientSettingsSchema = Schema.Struct({
   confirmQuit: QuitConfirmationMode.pipe(
     Schema.withDecodingDefault(() => DEFAULT_QUIT_CONFIRMATION_MODE),
   ),
+  resizeImageAttachments: Schema.Boolean.pipe(Schema.withDecodingDefault(() => true)),
   confirmThreadArchive: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),
   confirmThreadDelete: Schema.Boolean.pipe(Schema.withDecodingDefault(() => true)),
   diffColorScheme: DiffColorScheme.pipe(

@@ -11,6 +11,8 @@ export const COMPOSER_ATTACH_IMAGE_ACCEPT = [
   "application/pdf",
   "text/*",
   ".md,.mdx,.json,.jsonl,.yaml,.yml,.toml,.log,.csv,.ts,.tsx,.js,.jsx,.py,.go,.rs,.sh,.sql",
+  ".jfif",
+  ".desktop,.m4,.mod,.sum,.work",
   ".heic",
   ".heif",
   ".pdf",

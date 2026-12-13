@@ -357,6 +357,7 @@ import {
 import { MAX_COMPRESSIBLE_SOURCE_BYTES } from "~/lib/imageCompression";
 import {
   isComposerImageFile,
+  normalizeComposerImageType,
   isHeicImageFile,
   MAX_HEIC_DECODE_PIXELS,
   prepareComposerImageAttachment,
@@ -2808,7 +2809,8 @@ export default function ChatView({ threadId }: ChatViewProps) {
       0,
     );
     let error: string | null = null;
-    for (const file of files) {
+    for (const source of files) {
+      const file = normalizeComposerImageType(source);
       if (isComposerPdfFile(file) || isComposerTextFile(file)) {
         if (file.size > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
           error = `'${file.name}' exceeds the ${FILE_SIZE_LIMIT_LABEL} attachment limit.`;
@@ -2877,7 +2879,11 @@ export default function ChatView({ threadId }: ChatViewProps) {
     );
     void Promise.all(
       preparingBatch.map((entry) =>
-        prepareComposerImageAttachment(entry.file, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES)
+        prepareComposerImageAttachment(
+          entry.file,
+          PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+          settings.resizeImageAttachments,
+        )
           .catch(() => ({ ok: false, reason: "unreadable" }) as const)
           .then(async (result) => {
             // Pastes are all named image.png, so the draft tells two apart by their bytes.

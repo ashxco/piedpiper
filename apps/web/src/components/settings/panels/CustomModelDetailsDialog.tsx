@@ -80,6 +80,7 @@ export function CustomModelDetailsDialog(props: {
           <label className="grid gap-1.5">
             <span className="text-xs font-medium text-foreground">Display name</span>
             <Input
+              dir="auto"
               placeholder={entry.slug}
               value={name}
               aria-invalid={nameError !== null}

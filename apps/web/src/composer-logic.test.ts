@@ -40,6 +40,23 @@ describe("detectComposerTrigger", () => {
     });
   });
 
+  it("preserves indentation when completing commands and still excludes absolute paths", () => {
+    expect(detectComposerTrigger("  /com", 6)).toEqual({
+      kind: "slash-command",
+      query: "com",
+      rangeStart: 2,
+      rangeEnd: 6,
+    });
+    expect(detectComposerTrigger("\n\t/model op", 11)).toEqual({
+      kind: "slash-model",
+      query: "op",
+      rangeStart: 2,
+      rangeEnd: 11,
+    });
+    expect(detectComposerTrigger("  /usr/bin", 6)).toBeNull();
+    expect(detectComposerTrigger("see /com", 8)).toBeNull();
+  });
+
   it("detects slash model query after /model", () => {
     const text = "/model spark";
     const trigger = detectComposerTrigger(text, text.length);

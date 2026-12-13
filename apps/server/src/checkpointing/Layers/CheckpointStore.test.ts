@@ -1376,6 +1376,7 @@ it.layer(TestLayer)("CheckpointStoreLive", (it) => {
       Effect.gen(function* () {
         const tmp = yield* makeTmpDir();
         yield* initRepoWithCommit(tmp);
+        yield* git(tmp, ["config", "core.ignoreCase", "true"]);
         const fileSystem = yield* FileSystem.FileSystem;
         const cwd = path.join(tmp, "sub");
         yield* fileSystem.makeDirectory(cwd);

@@ -134,9 +134,13 @@ const DEFAULT_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
  * entire process tree instead.
  */
 function killChild(child: ChildProcessHandle, signal: NodeJS.Signals = "SIGTERM"): void {
+  if (child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32" && child.pid !== undefined) {
     try {
-      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        stdio: "ignore",
+        timeout: 1000,
+      });
       return;
     } catch {
       // fallback to direct kill
@@ -215,11 +219,23 @@ export async function runProcess(
     let settled = false;
     let forceKillTimer: ReturnType<typeof setTimeout> | null = null;
 
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
     const timeoutTimer = setTimeout(() => {
       timedOut = true;
       killChild(child, "SIGTERM");
       forceKillTimer = setTimeout(() => {
         killChild(child, "SIGKILL");
+        // An uninterruptible child or inherited pipe can outlive SIGKILL.
+        // Allow a final drain, then release our handles even without close.
+        if (!settled)
+          releaseTimer = setTimeout(() => {
+            if (settled) return;
+            finish(child.exitCode, child.signalCode);
+            child.stdin.destroy();
+            child.stdout.destroy();
+            child.stderr.destroy();
+            child.unref();
+          }, 1000);
       }, 1_000);
     }, timeoutMs);
 
@@ -227,6 +243,7 @@ export async function runProcess(
       if (settled) return;
       settled = true;
       clearTimeout(timeoutTimer);
+      clearTimeout(releaseTimer);
       if (forceKillTimer) {
         clearTimeout(forceKillTimer);
       }
@@ -294,7 +311,7 @@ export async function runProcess(
       });
     });
 
-    child.once("close", (code, signal) => {
+    const finish = (code: number | null, signal: NodeJS.Signals | null) => {
       const result: ProcessRunResult = {
         stdout,
         stderr,
@@ -312,7 +329,8 @@ export async function runProcess(
         }
         resolve(result);
       });
-    });
+    };
+    child.once("close", finish);
 
     child.stdin.once("error", (error) => {
       fail(normalizeStdinError(command, args, error));

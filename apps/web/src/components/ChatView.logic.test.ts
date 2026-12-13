@@ -2050,6 +2050,31 @@ it.each([
   expect(await attachment.file.text()).toBe(source);
 });
 
+it.each([
+  ["LICENCE", ""],
+  ["LICENSE-MIT", ""],
+  ["COPYING", ""],
+  ["GNUmakefile", ""],
+  ["Pipfile", ""],
+  ["Podfile", ""],
+  ["Caddyfile", ""],
+  ["Tiltfile", ""],
+  ["go.mod", "audio/x-mod"],
+  ["go.sum", ""],
+  ["go.work", ""],
+  ["launcher", "application/x-desktop"],
+  ["macros", "application/x-m4"],
+  ["report.csv", "application/csv"],
+  ["report.csv", "application/vnd.ms-excel"],
+])("accepts %s (%s) as a text attachment", (name, type) => {
+  expect(isComposerTextFile({ name, type })).toBe(true);
+});
+
+it("keeps unrelated media and binary spreadsheets out of text attachments", () => {
+  expect(isComposerTextFile({ name: "song.mod", type: "audio/x-mod" })).toBe(false);
+  expect(isComposerTextFile({ name: "report.xls", type: "application/vnd.ms-excel" })).toBe(false);
+});
+
 it("normalizes source files to text attachments for upload and optimistic display", async () => {
   const file = new File(["const x = 1;"], "source.ts", { type: "application/typescript" });
   expect(isComposerTextFile(file)).toBe(true);

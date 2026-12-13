@@ -78,6 +78,11 @@ export const SETTINGS_SEARCH_ENTRIES: ReadonlyArray<SettingsSearchEntry> = [
     "prompt",
   ]),
 
+  row("resize-image-attachments", "Resize image attachments", "Chat", [
+    "photos",
+    "resolution",
+    "compression",
+  ]),
   row("send-shortcut", "Send shortcut", "Chat", ["enter", "submit", "newline", "cmd enter"]),
   row("notifications", "Notifications", "Chat", ["alert", "sound", "desktop notification"]),
   row("tool-calls", "Tool calls", "Chat", ["visibility", "hide", "zen", "commands"]),

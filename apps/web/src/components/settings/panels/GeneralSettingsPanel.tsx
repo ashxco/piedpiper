@@ -1285,6 +1285,7 @@ export function GeneralSettingsPanel() {
                       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                         <Input
                           id={`custom-model-${providerCard.provider}`}
+                          dir="auto"
                           value={customModelInput}
                           onChange={(event) => {
                             const value = event.target.value;

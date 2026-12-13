@@ -455,6 +455,7 @@ function makeManager(input?: {
         ? effect
         : Effect.provideService(effect, DefaultBranchAutoPull, {
             maybePull: () => Effect.succeed(false),
+            recordStatusFailure: () => Effect.void,
             keepsRefsFresh: () => Effect.succeed(false),
             ...autoPull,
           }),

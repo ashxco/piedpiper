@@ -283,6 +283,18 @@ describe("fitImageForAttachment", () => {
     expect(encodes).toEqual([]);
   });
 
+  it("preserves original dimensions when resizing is off without bypassing the byte limit", async () => {
+    const { encodes } = stubCanvas({ bitmap: { width: 4000, height: 3000 }, sizeFor: () => 100 });
+    const file = imageFile(pngHeader(4000, 3000), 600, "image/png");
+    const result = await fitImageForAttachment(file, maxBytes, false);
+    expect(result.ok && result.file).toBe(file);
+    expect(await fitImageForAttachment(file, 500, false)).toEqual({
+      ok: false,
+      reason: "too-large",
+    });
+    expect(encodes).toEqual([]);
+  });
+
   it("scales an oversized PNG to the max edge as PNG", async () => {
     const { encodes, close } = stubCanvas({
       bitmap: { width: 4000, height: 3000 },

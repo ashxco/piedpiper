@@ -28,7 +28,18 @@ describe("ComposerAttachInput", () => {
       expect(input.hidden).toBe(true);
       expect(COMPOSER_ATTACH_IMAGE_ACCEPT).toContain("image/heic");
       expect(COMPOSER_ATTACH_IMAGE_ACCEPT).toContain(".heic");
-      expect(input.accept.split(",")).toEqual(expect.arrayContaining(["application/pdf", ".pdf"]));
+      expect(input.accept.split(",")).toEqual(
+        expect.arrayContaining([
+          "application/pdf",
+          ".pdf",
+          ".jfif",
+          ".desktop",
+          ".m4",
+          ".mod",
+          ".sum",
+          ".work",
+        ]),
+      );
     } finally {
       await screen.unmount();
     }

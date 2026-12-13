@@ -103,6 +103,7 @@ function ChatHeaderTitle({
             element.select();
           }
         }}
+        dir="auto"
         aria-label="Thread title"
         className="min-w-0 flex-1 truncate rounded border border-ring bg-transparent px-0.5 text-sm font-medium text-foreground outline-none"
         value={draft}

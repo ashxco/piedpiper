@@ -375,7 +375,11 @@ export function SettingsDraftInput({
   return (
     <div className={cn("w-full", className)}>
       {multiline ? (
-        <Textarea {...sharedProps} onChange={(event) => updateDraft(event.target.value)} />
+        <Textarea
+          {...sharedProps}
+          dir="auto"
+          onChange={(event) => updateDraft(event.target.value)}
+        />
       ) : (
         <Input {...sharedProps} onChange={(event) => updateDraft(event.target.value)} />
       )}

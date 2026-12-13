@@ -2,6 +2,7 @@ import { DEFAULT_SERVER_SETTINGS } from "@piedpiper/contracts/settings";
 import { GitCommandError } from "@piedpiper/contracts";
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { TestClock } from "effect/testing";
 import { Effect, Layer, Option } from "effect";
 
 import {
@@ -109,10 +110,10 @@ const snapshotsWithProjects = (roots: ReadonlyArray<string>, counter?: { snapsho
   ({
     getActiveProjectByWorkspaceRoot: (cwd: string) =>
       Effect.succeed(roots.includes(cwd) ? Option.some({ workspaceRoot: cwd }) : Option.none()),
-    getSnapshot: () =>
+    listActiveWorkspaceRoots: () =>
       Effect.sync(() => {
         if (counter) counter.snapshots += 1;
-        return { projects: roots.map((workspaceRoot) => ({ workspaceRoot, deletedAt: null })) };
+        return roots;
       }),
   }) as never;
 
@@ -221,7 +222,7 @@ it.effect("keepsRefsFresh reports false when the project lookup fails", () =>
       Effect.provideService(GitCore, makeGit([])),
       Effect.provideService(ProjectionSnapshotQuery, {
         getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
-        getSnapshot: () => Effect.die(new Error("snapshot unavailable")),
+        listActiveWorkspaceRoots: () => Effect.die(new Error("snapshot unavailable")),
       } as never),
     );
     const fresh = yield* autoPull
@@ -238,20 +239,12 @@ it.effect("the default service never asks passive polls to fetch", () =>
   }),
 );
 
-it.effect("startup pass skips archived projects", () =>
+it.effect("startup pass pulls the active workspace roots", () =>
   Effect.gen(function* () {
     const pulled: string[] = [];
     yield* autoPullProjectsAtStartup.pipe(
       Effect.provideService(GitCore, makeGit(pulled)),
-      Effect.provideService(ProjectionSnapshotQuery, {
-        getSnapshot: () =>
-          Effect.succeed({
-            projects: [
-              { workspaceRoot: "/clean", deletedAt: null, archivedAt: null },
-              { workspaceRoot: "/archived", deletedAt: null, archivedAt: "2026-01-01T00:00:00Z" },
-            ],
-          }),
-      } as never),
+      Effect.provideService(ProjectionSnapshotQuery, snapshotsWithProjects(["/clean"])),
       Effect.provideService(ServerSettingsService, settingsWith(true)),
     );
     assert.deepStrictEqual(pulled, ["/clean"]);
@@ -269,10 +262,7 @@ it.effect("status hook skips an archived project, by exact and by canonical root
           Effect.succeed(
             cwd === "/archived" ? Option.some({ workspaceRoot: cwd, archivedAt }) : Option.none(),
           ),
-        getSnapshot: () =>
-          Effect.succeed({
-            projects: [{ workspaceRoot: "/archived", deletedAt: null, archivedAt }],
-          }),
+        listActiveWorkspaceRoots: () => Effect.succeed([]),
       } as never),
     );
     const moved = yield* autoPull
@@ -281,6 +271,21 @@ it.effect("status hook skips an archived project, by exact and by canonical root
     assert.equal(moved, false);
     assert.deepStrictEqual(pulled, []);
   }),
+);
+
+it.effect("a failed passive status pauses automatic fetches only for that checkout", () =>
+  Effect.gen(function* () {
+    const autoPull = yield* makeDefaultBranchAutoPull.pipe(
+      Effect.provideService(GitCore, makeGit([])),
+      Effect.provideService(ProjectionSnapshotQuery, snapshotsWithProjects(["/clean", "/other"])),
+    );
+    yield* autoPull.recordStatusFailure("/clean");
+    assert.equal(yield* autoPull.keepsRefsFresh("/clean"), false);
+    assert.equal(yield* autoPull.maybePull("/clean", statusFor("/clean")), false);
+    assert.equal(yield* autoPull.keepsRefsFresh("/other"), true);
+    yield* TestClock.adjust("1 minute");
+    assert.equal(yield* autoPull.keepsRefsFresh("/clean"), true);
+  }).pipe(Effect.provideService(ServerSettingsService, settingsWith(true))),
 );
 
 it.effect("status hook backs off after a failed pull", () =>

@@ -3,9 +3,9 @@
   "repository": "https://github.com/pingdotgg/t3code",
   "branch": "main",
   "reviewedThrough": {
-    "sha": "7c0420f2971e9b03c42923674ea5e4bb1963dd0a",
-    "committedAt": "2026-12-12T03:29:35Z",
-    "reviewedAt": "2026-12-12T03:34:26Z"
+    "sha": "1b9162fb3b74d9b80a16d4107f7a3ea908f00e94",
+    "committedAt": "2026-12-13T01:09:12Z",
+    "reviewedAt": "2026-12-13T01:28:07Z"
   },
   "outOfScope": [
     {
@@ -55819,6 +55819,1765 @@
         }
       ],
       "completedAt": "2026-12-12T03:34:26Z"
+    },
+    {
+      "fromExclusive": "7c0420f2971e9b03c42923674ea5e4bb1963dd0a",
+      "toInclusive": "1b9162fb3b74d9b80a16d4107f7a3ea908f00e94",
+      "toCommittedAt": "2026-12-13T01:09:12Z",
+      "startedAt": "2026-12-13T01:09:41Z",
+      "status": "completed",
+      "comparison": {
+        "status": "ahead",
+        "commitCount": 264,
+        "uniqueCommitCount": 264,
+        "allPagesFetched": true
+      },
+      "note": "Checked three comparison pages against the complete Git revision range. Adapted changes to the local Claude and Codex providers, Git services, Lexical composer, clipboard and settings. The startup optimization targets automatic project discovery. Preserved the existing Git action exclusions.",
+      "commits": [
+        {
+          "sha": "7fb43516ad2b6876ce1c31d1c187d9bb74961052",
+          "subject": "fix(shared): licence and copying file attachments preview as text (#54028)",
+          "status": "adopted",
+          "reason": "The composer now recognizes LICENCE variants and COPYING as text.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.logic.ts",
+            "apps/web/src/components/ChatView.logic.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "b053e816960bdec6f23bb7ab85c34ee13cd68b10",
+          "subject": "fix(server): block competing starts during legacy service updates (#54027)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "3cc5aa270d81899ec1b9820df9de7791886d0f6f",
+          "subject": "fix(web): the open draft stays marked in the sidebar in high contrast mode (#54036)",
+          "status": "adopted",
+          "reason": "Mark active drafts and threads with a system highlight outline in forced colors.",
+          "localFiles": ["apps/web/src/index.css"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "e4eacd797dc5af00aa5e700bf3a1a25057444da2",
+          "subject": "fix(web): the open sheet tab in spreadsheet previews shows in high contrast mode (#54034)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "7289d3243567d0331fe58805db17135e15070b1a",
+          "subject": "fix(shared): preview desktop entry attachments as text on Linux (#54030)",
+          "status": "adopted",
+          "reason": "The composer now recognizes desktop entries and the Linux desktop MIME type as text.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.logic.ts",
+            "apps/web/src/components/ChatView.logic.test.ts",
+            "apps/web/src/components/chat/ComposerAttachInput.tsx",
+            "apps/web/src/components/chat/ComposerAttachInput.browser.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "4ce65c3f726bb88961e1f56fdfd5120d34fd48a3",
+          "subject": "fix(client-runtime): a moved thread's copy stays hidden when its continuation is archived (#53764)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "43280ec66b020376d7cb9e32d1157b25cbc19b1c",
+          "subject": "fix(provider-core): offer Update now behind Omarchy's account dispatcher (#54069)",
+          "status": "not_applicable",
+          "reason": "Pied Piper uses user-installed provider binaries and has no managed CLI update dispatcher."
+        },
+        {
+          "sha": "934147c857d2bf7aec4c92269e14048254176684",
+          "subject": "fix(web): menu and list separators show in high contrast mode (#54033)",
+          "status": "adopted",
+          "reason": "Use the system GrayText color for separators in forced colors.",
+          "localFiles": ["apps/web/src/index.css"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "229314ac0ed92f2902d24118c0005d8d988b2786",
+          "subject": "fix(provider-core): update the Bun install that owns the provider CLI (#54049)",
+          "status": "not_applicable",
+          "reason": "Pied Piper uses user-installed provider binaries and has no managed CLI update dispatcher."
+        },
+        {
+          "sha": "67ca9ea7d3c6cda710fc4298285b0e7201b11ec4",
+          "subject": "fix(server): failed turns keep their checkpoint and Edit from here (#54052)",
+          "status": "already_present",
+          "reason": "Failed provider turns already retain checkpoint handling in the local engine."
+        },
+        {
+          "sha": "709781de6aece68e8bc6b0737843f27e02d4a204",
+          "subject": "fix(client-runtime): work-log commands show \\u and \\U escapes as their characters (#54050)",
+          "status": "not_applicable",
+          "reason": "No ANSI-C shell tokenizer in local command labels. Commands retain the supplied shell text."
+        },
+        {
+          "sha": "c7d0a59533078c443dee41f4f5132fff169548f1",
+          "subject": "fix(web): the selected pull request and issue rows show in high contrast mode (#54051)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "8f44ca3e5680dc758bfdc4f40d703c77855196c5",
+          "subject": "fix(web): trackpad pinch zooms the PDF preview (#54041)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "3377e2b448c2ac0d5b5152aa45c2699dc996aae7",
+          "subject": "fix(web): the current pull request guide stop shows in high contrast mode (#54056)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "76e301134511cbdeb6853b00bab3c954e634e276",
+          "subject": "fix(web): a right-to-left linked issue title reads right to left (#54072)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "249c01bb1e295117f0a95259c545c54c78935dd8",
+          "subject": "feat(mobile): blur content progressively under iOS top bars (#54003)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "16e3e96445d6d49ad3d95f57a4142d39f9851a07",
+          "subject": "test(web): drop the flaky unsaved-comment-edit Timeline browser test (#54091)",
+          "status": "not_applicable",
+          "reason": "The local diff view has no upstream linked comment editor or comment timeline."
+        },
+        {
+          "sha": "f52be6faaafbfeeb1d2eec0f018a61027a34afbb",
+          "subject": "fix(web): the chosen connection type in Add environment shows in high contrast mode (#54081)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "2e0447e88a9d3f0529adca146104f1cf6b56311f",
+          "subject": "fix(web): the chosen speed and Ultracode show in high contrast mode (#54089)",
+          "status": "adopted",
+          "reason": "Adapt selected option visibility to the radio menus used for local preferences in forced colors.",
+          "localFiles": ["apps/web/src/index.css"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "50ab01ebad2226ba6d43642758c72c26960b7f1c",
+          "subject": "fix(web): keep unchanged image previews loaded during agent commands (#54097)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "eecdc4ac0b11934cd64f65eb6b3d16b3c9fd1e0b",
+          "subject": "fix(web): the current Workflows inbox row shows in high contrast mode (#54096)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "7da7ba434228a41a5d7e37ee70e0000707891e23",
+          "subject": "fix(shared): preview GNUmakefile, Pipfile, Podfile, Caddyfile and Tiltfile as text (#54092)",
+          "status": "adopted",
+          "reason": "The composer now recognizes extensionless GNUmakefile, Pipfile, Podfile, Caddyfile and Tiltfile files as text.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.logic.ts",
+            "apps/web/src/components/ChatView.logic.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "36df167dc70d1d1d4291f111db0a580e71fbb278",
+          "subject": "fix(models): prompt for a Codex update when GPT-6.3 Astra is missing (#54108)",
+          "status": "not_applicable",
+          "reason": "Pied Piper uses user-installed provider binaries and has no managed CLI update dispatcher."
+        },
+        {
+          "sha": "a76626422dfb75b12f503cd3d546642d418b56d9",
+          "subject": "feat(voice): dictation uploads PCM16 in 100 ms chunks and skips unused partial text (#53101)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "1e53a999a12ef5597b74ae90717d1560a810af63",
+          "subject": "feat(web,mobile): reorder queued messages, stop a turn with Esc, and show input and output tokens (#50351)",
+          "status": "deferred",
+          "reason": "Queue reordering, Escape routing and detailed token counts need a design for local multi-model sends and existing cancellation shortcuts."
+        },
+        {
+          "sha": "6da40b33029719b9fae7e5a93375a579611cccbf",
+          "subject": "fix(web): workflow run links in chat open the run in the app (#54101)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "c309072ddcdcafd2213ccfdfe5cbe0c5601a31aa",
+          "subject": "fix(server): send WAV attachments to Codex models that accept audio (#54065)",
+          "status": "deferred",
+          "reason": "WAV uploads need an audio contract and model capability checks through to the Codex adapter."
+        },
+        {
+          "sha": "1234e16ec5b3b8b41ffb2aae2758d3f09c31804d",
+          "subject": "fix(pi): a subagent whose launch fails shows as failed instead of running (#54107)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "36024a8dd19fcf1f2e5935993c2d06aa8d9184bf",
+          "subject": "fix(server): keep provider sessions alive while waiting for checkpoint baselines (#51205)",
+          "status": "not_applicable",
+          "reason": "Local provider startup has no v2 session hold while a checkpoint baseline is pending."
+        },
+        {
+          "sha": "13e8bab99aa34b7758c23414f1fb489a7e4811ce",
+          "subject": "fix(web): copying compact raw HTML lists keeps each block on its own line (#54109)",
+          "status": "adopted",
+          "reason": "Keep block boundaries in compact lists and quotes through the shared clipboard serializer.",
+          "localFiles": [
+            "apps/web/src/markdown-clipboard.ts",
+            "apps/web/src/markdown-clipboard.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "acf7a72103bc5fbfb0b9dedd1e85a6f3337f5ff1",
+          "subject": "fix(client-runtime): keep new threads above manually moved threads in Active (#54093)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "ceed7602104eb6e3b46152c6502013e18f25d0ec",
+          "subject": "fix(server): nested subagent progress no longer logs deferred-steering warnings (#54111)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "71469b0f91e87f843741b06ff5a64283e99fc069",
+          "subject": "fix(server): preserve delegated usage-limit recovery during auto-settle (#47946)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "a52dd348367ad57b10d0536f397fdfb9d954aa24",
+          "subject": "fix(mobile): let thread sections scroll as the list fills up (#54002)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "c7c6075cff4968a726c92b96a9818373163c3f82",
+          "subject": "fix(web): the chosen pairing endpoint shows in high contrast mode (#54099)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "50631219dd87617c128e31684d788ffc158f4583",
+          "subject": "feat(files): quote selected lines in the composer and highlight them in chat (#52099)",
+          "status": "deferred",
+          "reason": "Line quoting requires a source selection and message format shared with local diff views."
+        },
+        {
+          "sha": "c85d66e7093d837651c5b909cbd8464f8983f8b3",
+          "subject": "feat(voice): comment editors and the annotation overlay use the in-place stop and level bars (#53102)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "0eba1f173cd4e91146636b1d09bf9cb32af35a3d",
+          "subject": "feat(mobile): put T3 Connect sign-in on the welcome screen (#53908)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "af0972a87367fa428f193744962c7106bdc2d78a",
+          "subject": "fix(web): an open work group indents its rows under the summary and spaces them apart (#53250)",
+          "status": "not_applicable",
+          "reason": "The local task timeline uses different groups and detail rows without the v2 work inspector."
+        },
+        {
+          "sha": "a63dc9ee9011e400938bda3ccc77287cd228f4a8",
+          "subject": "fix(web): an open work row's details start under its text, not under its icon (#53251)",
+          "status": "not_applicable",
+          "reason": "The local task timeline uses different groups and detail rows without the v2 work inspector."
+        },
+        {
+          "sha": "132ca30c4599efcd5331fddbb01e1f4b263fab8c",
+          "subject": "fix(web): an open edit row no longer repeats the file path its row already shows (#53252)",
+          "status": "not_applicable",
+          "reason": "The local task timeline uses different groups and detail rows without the v2 work inspector."
+        },
+        {
+          "sha": "ed478ae0aec490af4c534626da8bae829f3bc966",
+          "subject": "feat(mobile): take attachment photos inside the composer (#53997)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "aea7d3dbf7b4b08faab2659858a73c1520cacbb4",
+          "subject": "fix(web): cancel unfinished image downloads when previews close (#54118)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "cdbfc4156ccf698c88847596197dfc46a5275dd8",
+          "subject": "fix(web): a right-to-left diff comment with inline code reads right to left (#54121)",
+          "status": "not_applicable",
+          "reason": "The local diff view has no upstream linked comment editor or comment timeline."
+        },
+        {
+          "sha": "9e3d84f81c7d113b5afb22c0c2c74cc1080692a2",
+          "subject": "feat(mobile): combine usage charts with provider totals and simplify limits (#54133)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "bf17d66c687aa418d142ab33807747e7789e56a1",
+          "subject": "feat(voice): prewarm the speech model on mic intent and send finish with the last frame (#53103)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "dd43d317037a231f030033407cbf7e2336769d44",
+          "subject": "fix(mobile): no speech is a quiet note and dictation errors float above the composer (#53155)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "8d704755b9f0b9735c3a4256cc6e38c02d01b2ff",
+          "subject": "fix(shared): inline visuals keep wide tables in their own scroll box (#54135)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "a7abd452084449a389dbf0150ea91eb4318d0a42",
+          "subject": "feat(mobile): show machine icons in the Chats environment filter (#54144)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "4975551eeee149fb3dd7cc8e3a11a64565aab668",
+          "subject": "fix(web): the chosen text generator service shows in high contrast mode (#54128)",
+          "status": "not_applicable",
+          "reason": "No editable provider instances or generator service picker in local settings."
+        },
+        {
+          "sha": "9e221ceea59cfb31bbdbd2f09ff47d0a0b751482",
+          "subject": "fix(shared): go.mod no longer previews as audio; go.sum and go.work preview as text (#54136)",
+          "status": "adopted",
+          "reason": "The composer now recognizes go.mod, go.sum and go.work even with a misleading Linux MIME type as text.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.logic.ts",
+            "apps/web/src/components/ChatView.logic.test.ts",
+            "apps/web/src/components/chat/ComposerAttachInput.tsx",
+            "apps/web/src/components/chat/ComposerAttachInput.browser.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "b3afee694827628648dc7e9f069d60f63a960403",
+          "subject": "feat(server): dictation cleans English transcripts with the Hex cleanup tagger (#53104)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "734197d057b87d6cf697d3d3e4931086da20cb82",
+          "subject": "fix(mobile-nitro): restore iOS and Android release builds without Expo (#54156)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "cbe7f43003efb73a23d1bb78926bb9ade2182eb9",
+          "subject": "fix(web): copying a compact raw HTML quote keeps each block on its own line (#54147)",
+          "status": "adopted",
+          "reason": "Keep block boundaries in compact lists and quotes through the shared clipboard serializer.",
+          "localFiles": [
+            "apps/web/src/markdown-clipboard.ts",
+            "apps/web/src/markdown-clipboard.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "75c63770b5b1c100feeb241a85691d3fc9026f82",
+          "subject": "fix(server): open PRs with restricted fetch refspecs (#54142)",
+          "status": "not_applicable",
+          "reason": "Only affects the intentionally removed commit, push or pull request creation flows."
+        },
+        {
+          "sha": "48417da2f5af1ab55075a7ab3e501a11370c4e15",
+          "subject": "fix(mobile): lead with the question and group answer choices (#54174)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "e2b99fc3fb0d20977f574456b7af2ec01750bde0",
+          "subject": "fix(web): the chosen project icon and emoji show in high contrast mode (#54129)",
+          "status": "not_applicable",
+          "reason": "The corresponding settings editor or project action import control is absent."
+        },
+        {
+          "sha": "e37861dccd176dc63c9fca5f445d84623fe07f78",
+          "subject": "fix(web): a right-to-left automation title reads right to left (#54158)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "facad8a35339042cbdeb02e7cfc5da1e0c135214",
+          "subject": "fix(clients): suggest the next local hour for one-time tasks (#54163)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "3a2606e3b08593c1e410e1dba9b744155eee078e",
+          "subject": "fix(mobile-nitro): a failed send keeps the follow-up typed while it was pending (#54153)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "4801dfc6b40913a6f4b0dc72245cf3c638e474a7",
+          "subject": "fix(mobile): Settings falls back to every environment when the filtered ones are gone (#54161)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "30195159d57e577a1f9ab4b477b1321b13fca980",
+          "subject": "fix(mobile-nitro): a new thread's first follow-up keeps a model changed elsewhere (#54152)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "d5d812c3c08ea4e62ef568096147fe452661e768",
+          "subject": "fix(clients): keep Antigravity slash commands when a skill shares their name (#54145)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "dbbff87695fb23fc438107700c0db0b90ea3e445",
+          "subject": "fix(server): Windows cleanup keeps the runtime a t3 command reaches through a junction (#54173)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "9cbc9830082c3eaa4398dfb9d570238eb2ddad9d",
+          "subject": "fix(server): t3 install refreshes a Windows t3.cmd written through a junctioned T3 home (#54165)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "2147d995681238ce2ffbd40f8831c46f4073f7bf",
+          "subject": "fix(web): keep Edit from here when only parent history is paged out (#54176)",
+          "status": "not_applicable",
+          "reason": "Local history loading has no separately paged parent run boundary."
+        },
+        {
+          "sha": "dbc9b1ab4c784165cca8b6d407c5c026045d1171",
+          "subject": "fix(web): cancel pending video downloads when the player closes (#54191)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "4d4d537ecd58d02f073e61d2bffff7da20f8e421",
+          "subject": "fix(web): a right-to-left project name reads right to left when moving a thread (#54188)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "488df35bd9121f006039eb129a036e75fcda0a1a",
+          "subject": "fix(web): the viewer's reactions are marked in high contrast mode (#54187)",
+          "status": "not_applicable",
+          "reason": "No shared guest sessions, guest uploads or reactions."
+        },
+        {
+          "sha": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff",
+          "subject": "test(mobile-nitro): a thread mentioned while editing a queued message reaches the agent (#54159)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "bd8bcb17cf559c5fe9f7afead3df87532ce4d46e",
+          "subject": "fix(mobile): a new scheduled task can move back after its environment disconnects (#54164)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "55644d739447a21fed03846d40cc4d30ec3efc26",
+          "subject": "fix(web): a right-to-left archived thread title reads right to left (#54202)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of archived thread titles.",
+          "localFiles": ["apps/web/src/components/settings/panels/ArchivedThreadsPanel.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "4787854d75322eb275af21ba556a4cb07f90964f",
+          "subject": "fix(web): a right-to-left thread title reads right to left in the link picker (#54195)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "34f9625e928a1c3b932458f7a0fab2c1ea5ca3e9",
+          "subject": "test(provider-pi): a moved thread keeps history with a relative session directory (#54175)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "644f440df278cc6bd51d39520e5628cae0e6070b",
+          "subject": "fix(server): project import finds Pi sessions in the global settings sessionDir (#54179)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "6c62554d0fabbf7f6d3ddbe1569279f4780074ae",
+          "subject": "fix(clients): find composer model mentions by catalog ID (#54160)",
+          "status": "not_applicable",
+          "reason": "The local composer does not implement the affected inline model mentions, Markdown token parser or suggestion overlay."
+        },
+        {
+          "sha": "b048271557314b7073e7ef76b4ae2fd509a8a261",
+          "subject": "fix(server): t3 update repoints a Windows shim that names the T3 home through a junction (#54190)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "d3c0fc83790a3e70647cd7542b49a3b84a3fa060",
+          "subject": "fix(server): Kimi Code threads keep the context usage reported after a turn (#54194)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "eca46b27d3c30c25e766103e9d888b0007e2af7c",
+          "subject": "fix(server): automatic pull backs off checkouts whose Git status keeps failing (#54184)",
+          "status": "adopted",
+          "reason": "Back off automatic fetches and pulls per checkout after a passive status failure. Keep explicit refresh available.",
+          "localFiles": [
+            "apps/server/src/defaultBranchAutoPull.ts",
+            "apps/server/src/defaultBranchAutoPull.test.ts",
+            "apps/server/src/git/Layers/GitManager.ts",
+            "apps/server/src/git/Layers/GitManager.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "692a4e0357bda15830f44a428775c00ede9865f9",
+          "subject": "fix(server): Claude skill pickers read local-folder marketplace plugins from the folder (#54212)",
+          "status": "not_applicable",
+          "reason": "The Claude SDK probe reads installed skills and local plugin directories directly. Pied Piper has no separate marketplace cache reader."
+        },
+        {
+          "sha": "c2c097e37282a8a311936374a4e02b95ad650940",
+          "subject": "fix(web): right-to-left names read right to left in the scheduled task pickers (#54213)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "208bde02d85270e2d47691efff894e3dc19393ba",
+          "subject": "fix(server): a partial .git folder no longer turns a multi-repo project into one repository (#54220)",
+          "status": "not_applicable",
+          "reason": "No upstream task-folder layout, scheduled gates or missing multi-repo worktree recovery service."
+        },
+        {
+          "sha": "909192d8bed9a16ede558a7d170d06d30caaf5d8",
+          "subject": "fix(server): service updates move the Windows t3 command when the T3 home is a junction (#54192)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "02669201107df8b79671b2f7a0c2adb2445402a3",
+          "subject": "feat(clients): add setting to disable image attachment resizing (#52130)",
+          "status": "adopted",
+          "reason": "Add a searchable image resizing preference with the current default enabled. Keep upload and decoding limits in both modes.",
+          "localFiles": [
+            "apps/web/src/lib/imageCompression.ts",
+            "apps/web/src/lib/imageCompression.test.ts",
+            "apps/web/src/components/ChatView.heicImage.ts",
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/components/settings/panels/ChatSettingsSection.tsx",
+            "apps/web/src/components/settings/settingsRestoreLabels.ts",
+            "apps/web/src/components/settings/settingsSearch.ts",
+            "apps/web/src/components/settings/SettingsPanels.browser.tsx",
+            "packages/contracts/src/settings.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and contracts, web unit and browser tests."
+        },
+        {
+          "sha": "b1851fc650e9998201371538094658c28094a6b4",
+          "subject": "fix(web): switching chats no longer discards composer undo history (#54197)",
+          "status": "deferred",
+          "reason": "Per-draft undo needs bounded Lexical editor state and isolation between local drafts. The upstream implementation uses Tiptap."
+        },
+        {
+          "sha": "440e23b62a2d8020d094c959e95acbbd36053fb4",
+          "subject": "fix(web): show IME text at the terminal cursor before commit (#54210)",
+          "status": "already_present",
+          "reason": "The local terminal uses xterm composition support. Upstream patches its separate terminal renderer."
+        },
+        {
+          "sha": "97025410eee8c33827766b54374fd48b5f5abf3c",
+          "subject": "fix(mobile): skip the waiting line when subagents already show the work (#54189)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "d51a0e8ac4a0748219955f6a42afc775c59a8a3b",
+          "subject": "fix(mobile): show answers beside their questions in the timeline (#54198)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "b73ca3c108c2b4e6e602685a67645e7bcf10ef86",
+          "subject": "fix(web): right-to-left issue and pull request labels read right to left (#54227)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "e05d775a4fbaea203a9eb6d4daaf19de16b56c66",
+          "subject": "fix(mobile): show one stop action for collapsed questions (#54199)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "044d7f8c4732f7c7a7d2d7c8c74ab066863f651d",
+          "subject": "fix(mobile): pull request link and usage limit error get their colors back (#52460)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "526f54d374cc3dee272339836210104fd8aef11a",
+          "subject": "fix(server): match both cases of German sharp S in workspace search (#54232)",
+          "status": "already_present",
+          "reason": "The workspace entry matcher already lowercases both sides, including capital sharp S."
+        },
+        {
+          "sha": "653c4c10a8de537cf5c9626c92a360acb978843e",
+          "subject": "fix(server): Linux startup no longer waits on reverse DNS for the glibc check (#54231)",
+          "status": "not_applicable",
+          "reason": "Specific to T3 distribution, dependency or channel startup logic outside the local toolchain."
+        },
+        {
+          "sha": "c388040174877077712b40936bfb8c0ed85bc13a",
+          "subject": "fix(web): right-to-left workflow thread titles keep their start when cut off (#54233)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "8d6879c780ab79c10574a4005b22d78c93af25c9",
+          "subject": "fix(mobile): a scheduled task updated elsewhere keeps the edits open in Nitro (#54225)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "2eca90e084b14975f8f2aae2bf84c0ddd6bf690b",
+          "subject": "fix(voice): let users turn off dictation on this device (#54148)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "3350c92fbad649ae5d955a99afce9c9714c79ffb",
+          "subject": "chore(release): prepare v0.1.16",
+          "status": "not_applicable",
+          "reason": "Specific to T3 distribution, dependency or channel startup logic outside the local toolchain."
+        },
+        {
+          "sha": "535974969dffabdaf990d32f7ba51acc672ab54b",
+          "subject": "fix(web): right-to-left names in the chat header read in order (#54254)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of the chat header title editor.",
+          "localFiles": ["apps/web/src/components/chat/ChatHeader.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "c1d7461b67539615c4b6b6a9de54b1ab20deab08",
+          "subject": "fix(web): live thoughts keep code in angle brackets (#54253)",
+          "status": "not_applicable",
+          "reason": "No second Markdown preview pass over flattened thought labels in this renderer."
+        },
+        {
+          "sha": "bf03d61ac9edca612eec2edef1a6bb3bfa4b8e3a",
+          "subject": "fix(web): a long right-to-left project name in sidebar rows keeps its start (#54247)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of sidebar project names.",
+          "localFiles": ["apps/web/src/components/sidebar/SidebarProjectItem.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "62ee656310ed5e26b570d6853efddec08ba77281",
+          "subject": "fix(web): respect RTL in automation title tooltips (#54263)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "71f0ab2aa2eec912d534eb3a6c098528f8406bd4",
+          "subject": "fix(shared): stop treating ripgrep context as a filename (#54261)",
+          "status": "not_applicable",
+          "reason": "There is no shared grep output parser inferring filenames from ripgrep context."
+        },
+        {
+          "sha": "b094b65951d011ad5a5ff3cba3afd1dd23782838",
+          "subject": "fix(server): a queued message from one linked agent no longer holds up others (#54278)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "489463f548c9c5ab1551970110e1b53534fcb699",
+          "subject": "fix(shared): pull request filters and searches find names typed without their accents (#54265)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "9a9c41143fc26be65338b426ffea223089efc42a",
+          "subject": "fix(shared): typing an emphasised skill at the end keeps earlier chips out of math (#54271)",
+          "status": "not_applicable",
+          "reason": "The local composer does not implement the affected inline model mentions, Markdown token parser or suggestion overlay."
+        },
+        {
+          "sha": "6bd55c829bea617350a6f15101efc4b4320f0925",
+          "subject": "fix(mobile): keep the read-only subagent explanation in voiceover (#54277)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "71f66999ebd9ae30f7668b3ff0cf98fd8746969a",
+          "subject": "fix(mobile-nitro): side chat start failures show the server's reason (#54272)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "eebc53a8548af8514220e7d335d1c6a3a2740fad",
+          "subject": "fix(server): skip the t3 prefix on temporary worktree branches with custom naming (#54288)",
+          "status": "not_applicable",
+          "reason": "Local worktree names already use Pied Piper branch naming logic and no t3 temporary prefix."
+        },
+        {
+          "sha": "ee8afcedf003ab35733e85983d9267b453e770e9",
+          "subject": "feat(mobile): push notifications can skip finished turns and only fire when a thread needs you (#53147)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "4d7841ae2ed3c9b564741c17533fef25f97fa4d4",
+          "subject": "fix(chat): show subagents inline with work on web, desktop and mobile (#54172)",
+          "status": "deferred",
+          "reason": "Inline subagent rows need a mapping between local task events, the timeline and office mode."
+        },
+        {
+          "sha": "c6c2fc2ca2c95822e19b1d35e4a340a4761992b2",
+          "subject": "fix(web): decode KOI8 Russian and Ukrainian text in RTF previews (#54283)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "ce60f890edb99fc1cceb570891b048d7df5e06bf",
+          "subject": "fix(web): F6 and Shift+F6 keep main chat and side chat areas in order (#54299)",
+          "status": "not_applicable",
+          "reason": "No side chat, Device panel or browser click relay."
+        },
+        {
+          "sha": "f8b7ed0ae8bbb161f532847883a18b741c54aa1b",
+          "subject": "fix: honor explicit RTF font code pages (#54310)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "9667be28d716b612aef1783473b87ae3a9ae64d9",
+          "subject": "perf(server): skip empty token filters in message search (#54237)",
+          "status": "not_applicable",
+          "reason": "The upstream full-text token index and glob or regex file filters are absent from local search."
+        },
+        {
+          "sha": "0cdf20ea404330ba986b6de992de9ff86bc83a1b",
+          "subject": "perf(server): skip history reads when recording a new thread (#54238)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "5917e3426e1b9ff576bec3a93b255e311e8f1428",
+          "subject": "perf(server): skip thread history when sending guest attachments (#54243)",
+          "status": "not_applicable",
+          "reason": "No shared guest sessions, guest uploads or reactions."
+        },
+        {
+          "sha": "9f9024f152fbef5ed0701c3887606c0b8c4d64e6",
+          "subject": "perf(server): speed up counts and pages of older settled threads (#54266)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "81400d8b1879ddf0bac6aaadbc3d8eb792f77864",
+          "subject": "perf(server): skip duplicate work when trimming sidebar snapshots (#54240)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "f9d13c18876182b75f222fa2b672eeb7ce415a7e",
+          "subject": "perf(server): skip subagent payloads in branch PR sweeps (#54251)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "1809b8df0fe610650b83535991cdde421c1ef875",
+          "subject": "fix(web): separate ruby readings from cell text in ODS previews (#54330)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "437602077e9d648958b5f87c6cb70a8f0f0f09fb",
+          "subject": "fix(shared): preview CSV attachments labeled application/csv as tables (#54341)",
+          "status": "already_present",
+          "reason": "CSV files already go through text attachment handling by extension, including application/csv. There is no separate spreadsheet viewer."
+        },
+        {
+          "sha": "04c911946d4a3367454782ed3858c04514d1f8e5",
+          "subject": "fix(mobile-nitro): URL fragments no longer inject query parameters into deep links (#54338)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "55ac9a70200a0735ec094ec9f4dd603dce8477e9",
+          "subject": "fix(web): a right-to-left project name keeps its start in the settings scope picker (#54357)",
+          "status": "not_applicable",
+          "reason": "The corresponding settings editor or project action import control is absent."
+        },
+        {
+          "sha": "8dea4e43b57123d47d238ebd6bd8f9893da43b51",
+          "subject": "fix(shared): preview JFIF photos in chat (#54293)",
+          "status": "adopted",
+          "reason": "Recognize JFIF and JPEG files with missing or generic types and supply the JPEG MIME type.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.heicImage.ts",
+            "apps/web/src/components/ChatView.heicImage.test.ts",
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/components/chat/ComposerAttachInput.tsx",
+            "apps/web/src/components/chat/ComposerAttachInput.browser.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "c39b396c4477a307b00a3ddfe1bc58385fb95d72",
+          "subject": "fix(server): stop probing SSH on addresses it can't reach (#54368)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "54795a9af05d5ac01742f124503e6d0e29efd837",
+          "subject": "fix(docs): pin Blume's MDX so lockfile-free installs pass the peer check (#54344)",
+          "status": "not_applicable",
+          "reason": "Specific to T3 distribution, dependency or channel startup logic outside the local toolchain."
+        },
+        {
+          "sha": "38bf07b48706076ac2138b0cb508312acc2feb15",
+          "subject": "fix(web): slash menu offers /side, /clear and provider commands after a leading space (#54329)",
+          "status": "adopted",
+          "reason": "Allow indented slash commands and keep indentation outside the replacement range. Preserve path exclusions.",
+          "localFiles": ["apps/web/src/composer-logic.ts", "apps/web/src/composer-logic.test.ts"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "a7d41cbd91f2615457be2da56ee9b7f6c9df83e5",
+          "subject": "fix(web): screen readers name the provider display name field (#54370)",
+          "status": "not_applicable",
+          "reason": "No editable provider instances or generator service picker in local settings."
+        },
+        {
+          "sha": "7f400a70bd29b430b6170047a4bbbb67192d9293",
+          "subject": "fix(server): outdated managed Codex shows up in Update and Check for updates (#54375)",
+          "status": "not_applicable",
+          "reason": "Pied Piper uses user-installed provider binaries and has no managed CLI update dispatcher."
+        },
+        {
+          "sha": "e9eb84cf3f13db00f561a56f9357ffc31bfbaef4",
+          "subject": "fix(server): a process that survives SIGKILL no longer hangs its timeout (#54384)",
+          "status": "adopted",
+          "reason": "Bound the wait for process close after forced termination even when a descendant retains the pipes.",
+          "localFiles": [
+            "apps/server/src/processRunner.ts",
+            "apps/server/src/processRunner.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "bb758e0171fb26e3b4cb2b2d45f053cc8cd6f4cf",
+          "subject": "fix(web): a right-to-left project name reads in order on the new-thread page (#54387)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of project names on the new thread page.",
+          "localFiles": ["apps/web/src/components/chat/NewThreadLanding.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "e74fe0786b693dda1ce0a32ffafecd62f2f7499c",
+          "subject": "fix(web): respect RTL in webhook delivery titles (#54389)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "fefb89d4093e3623ae68fec6a69480f1d92cd1c9",
+          "subject": "fix(web): a linked right-to-left comment with inline code reads right to left (#54388)",
+          "status": "not_applicable",
+          "reason": "The local diff view has no upstream linked comment editor or comment timeline."
+        },
+        {
+          "sha": "bb6bb516b6c152d0f6709024e5457e7b7d4576b5",
+          "subject": "fix(shared): session imports stop using cleared Git remote URLs (#54378)",
+          "status": "not_applicable",
+          "reason": "The affected T3 CLI, provider transcript import or storage command does not ship here."
+        },
+        {
+          "sha": "1e98bf798362ed6cbc1291240c5830ca93a4c55a",
+          "subject": "fix(web): a right-to-left project name keeps its start in the settings projects list (#54391)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of archived project names.",
+          "localFiles": ["apps/web/src/components/settings/panels/ArchivedProjectsSection.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "5b3203c09119e3e48f250c15e96a8dc039764dfb",
+          "subject": "fix(server): decode KOI8 RTF attachments (#54410)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "bcddb0c57736161bda0297d1663efc5dc3f2d008",
+          "subject": "fix(mobile): Android Files pages keep the last row above the navigation bar (#54425)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "374996a84ba6f15bb03e6a89dd4401ad5b1900f7",
+          "subject": "fix(codex): stalled 429 retries no longer imply quota exhaustion (#54416)",
+          "status": "adopted",
+          "reason": "Require evidence of exhausted usage before rewriting a final retry failure with HTTP 429.",
+          "localFiles": [
+            "apps/server/src/provider/Layers/CodexUsageLimits.ts",
+            "apps/server/src/provider/Layers/CodexUsageLimits.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "ee4f5f9a1d9eb86d1ac52e9436071833860db8b1",
+          "subject": "fix(cli): exclude future spans from trace summary windows (#54427)",
+          "status": "not_applicable",
+          "reason": "No trace summary CLI or window aggregation command."
+        },
+        {
+          "sha": "5637ac704f4a8fd40232386e75d41b4171fc63e8",
+          "subject": "fix(web): the project name field shows a right-to-left name from its start (#54417)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of the sidebar project rename field.",
+          "localFiles": ["apps/web/src/components/sidebar/SidebarProjectItem.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "e7ea8e5e9cbcbe119cb91ca857d2f0b6558dd299",
+          "subject": "fix(test): Mermaid attachment toggle no longer flakes when the first diagram lays out slowly (#54441)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "742d91b5aac173d6e0c03e236d9d34b91d3a584d",
+          "subject": "fix(web): a right-to-left environment name reads in order while renaming (#54434)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "e3223721890eb7bacb3b6b7cb7bcf3f5ad8e34b1",
+          "subject": "fix(provider-core): Codex runs reviewers past its native slots with delegate_task (#54393)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "4b1030cc8bd0cfa6a305c4c543458cdccdd37ec1",
+          "subject": "fix(devices): agents keep testing in the Device panel after missed taps (#52304)",
+          "status": "not_applicable",
+          "reason": "No side chat, Device panel or browser click relay."
+        },
+        {
+          "sha": "0e0418a3c7e163eeab3a04efdf8f8c79957d15ef",
+          "subject": "fix(web): a right-to-left saved view name reads in order while naming it (#54437)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "8d9ce4e746d99a902ea54ea4f03488ee8bdd0e4b",
+          "subject": "fix(web): a right-to-left action name reads in order while editing it (#54438)",
+          "status": "not_applicable",
+          "reason": "The corresponding settings editor or project action import control is absent."
+        },
+        {
+          "sha": "171f2c2e0e89b74dddddf7aa5bec929c7aae6c13",
+          "subject": "fix(web): respect RTL in workflow run detail titles (#54440)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "d530c4bf0de123afd7f21707b0bac1c460c25f42",
+          "subject": "fix(web): cancel the audio download when an audio preview closes (#54429)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "9ba3fb30a1d9a610923abdfb4037441692d67121",
+          "subject": "fix(shared): keep the parent waiting while a subagent's link card is pending (#54345)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "3084f50dfacac66185d9da5955552c52b2256e9a",
+          "subject": "fix(acp): mirrored subagent session_message no longer adds an unsupported tool to the parent (#54458)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "732941991c2e3ec0e558bca62b26d8f5737a43c1",
+          "subject": "fix(web): right-to-left issue and pull request titles read in order while editing (#54446)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "0944ef22b35605425969483bf05389eed3c4deba",
+          "subject": "fix(web): a right-to-left usage source label reads in order while typing it (#54456)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "6254482a5126272819ba1382def2e613428dcdd3",
+          "subject": "fix(web): a right-to-left provider display name reads in order while editing it (#54455)",
+          "status": "not_applicable",
+          "reason": "No editable provider instances or generator service picker in local settings."
+        },
+        {
+          "sha": "e8b0bb24085b9b8fff17fc5fba9d19ac213c4d86",
+          "subject": "fix(cli): keep the completed reply after a Codex reconnect (#54469)",
+          "status": "not_applicable",
+          "reason": "The affected T3 CLI, provider transcript import or storage command does not ship here."
+        },
+        {
+          "sha": "731e6b9c1cad0628e3866d711349d0f388f513f5",
+          "subject": "fix(server): file glob searches match paths with uppercase letters (#54462)",
+          "status": "not_applicable",
+          "reason": "The upstream full-text token index and glob or regex file filters are absent from local search."
+        },
+        {
+          "sha": "38eebcd618f48329434dfdb638bcb10e3c8e2719",
+          "subject": "fix(server): review guide checkouts follow the worktree location setting (#54463)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "7a084aa6a1bfef07547edc7be64354604026d2d6",
+          "subject": "fix(web): cancel a sent video's download when its preview closes (#54464)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "93dba8261b86c10a1902b04a3e55a01d80e5bc92",
+          "subject": "fix(web): a right-to-left thread group name reads in order while naming it (#54474)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "42b24acdbdb24ec741f6a7c9a6232dc10e8e6280",
+          "subject": "fix(client-runtime): a hung first request after wake no longer stalls connecting (#54180)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "7ab46c976b43c97ee7c37d6d5b2b6809f2de5082",
+          "subject": "fix(i18n): distinguish repository grouping from project folders in Simplified Chinese (#54270)",
+          "status": "not_applicable",
+          "reason": "Upstream Simplified Chinese locale resources are absent."
+        },
+        {
+          "sha": "bf594749b90ead98d1aaac5e68700efc1a21beb9",
+          "subject": "fix(web): math read-aloud loads its speech rules as lazy chunks instead of fetching them (#54508)",
+          "status": "not_applicable",
+          "reason": "Math rendering does not include the speech rules engine."
+        },
+        {
+          "sha": "44184970404a02582de65d5ff70ef71877674001",
+          "subject": "fix(web): keep right-to-left custom model names in order while editing (#54498)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of custom model names and identifiers.",
+          "localFiles": [
+            "apps/web/src/components/settings/panels/CustomModelDetailsDialog.tsx",
+            "apps/web/src/components/settings/panels/GeneralSettingsPanel.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "fd76428e0065088dcfd3247680b3f7d3c6f52dde",
+          "subject": "fix(web): returning to a draft no longer crashes after the composer remounts (#54493)",
+          "status": "not_applicable",
+          "reason": "The Tiptap draft undo cache that caused this remount crash is absent in Lexical."
+        },
+        {
+          "sha": "d6866d1fc69b501b963a6b32d381de36e267a781",
+          "subject": "fix(client-runtime): hosts follow live rows again after a quiet resume (#54481)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "cdc1f9ebdea874c51e3f2dc24d25cba5c9b35b83",
+          "subject": "fix(acp): ACP v2 background terminals stay pending after the turn ends (#54506)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "696d6ee44bf84377b83d86d67a7eeed1e6686879",
+          "subject": "fix(web): respect right-to-left text in thread title instructions (#54501)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of multiline thread title and branch naming instructions.",
+          "localFiles": [
+            "apps/web/src/components/settings/panels/SettingsPrimitives.tsx",
+            "apps/web/src/components/settings/SettingsPanels.browser.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "1aeee2d73bea54fbc15c2e31d7f5b6cb47174e5d",
+          "subject": "fix(desktop): agent clicks reach scaled cross-site frames at the right point (#54485)",
+          "status": "not_applicable",
+          "reason": "No side chat, Device panel or browser click relay."
+        },
+        {
+          "sha": "461f8e153616fd944e445eed89697ad2b5a2210b",
+          "subject": "fix(web): keep right-to-left commit messages in order while typing (#54500)",
+          "status": "not_applicable",
+          "reason": "Only affects the intentionally removed commit, push or pull request creation flows."
+        },
+        {
+          "sha": "0608e73358c075503b8a27490d5ae27cb108a875",
+          "subject": "fix(provider-core): Homebrew provider updates work behind a brew wrapper (#54472)",
+          "status": "not_applicable",
+          "reason": "Pied Piper uses user-installed provider binaries and has no managed CLI update dispatcher."
+        },
+        {
+          "sha": "2f9b3d97e93c8e232a300cec7d32b05cec46db14",
+          "subject": "fix(web): respect right-to-left text in worktree branch naming instructions (#54518)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of multiline thread title and branch naming instructions.",
+          "localFiles": [
+            "apps/web/src/components/settings/panels/SettingsPrimitives.tsx",
+            "apps/web/src/components/settings/SettingsPanels.browser.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "ac1e1d3d587e8920a37e25cfbc84c162f07cfcd0",
+          "subject": "fix(web): register bundled math speech rules before the engine starts (#54512)",
+          "status": "not_applicable",
+          "reason": "Math rendering does not include the speech rules engine."
+        },
+        {
+          "sha": "e5cf241fec8df3254f91a0ab74f97c5402b212e3",
+          "subject": "fix(server): preserve file filters in case-insensitive regex search (#54517)",
+          "status": "not_applicable",
+          "reason": "The upstream full-text token index and glob or regex file filters are absent from local search."
+        },
+        {
+          "sha": "f6eb9800996fc101e8e167b7f7cc4b571c599ee9",
+          "subject": "fix(desktop): offer to switch channels when another build holds the profile lock (#52177)",
+          "status": "not_applicable",
+          "reason": "Specific to T3 distribution, dependency or channel startup logic outside the local toolchain."
+        },
+        {
+          "sha": "39f7073d3f86fa78cbf5e4c2074f4c692542aef4",
+          "subject": "fix(web): keep right-to-left source control instructions in reading order (#54527)",
+          "status": "not_applicable",
+          "reason": "Only affects the intentionally removed commit, push or pull request creation flows."
+        },
+        {
+          "sha": "344483e7d19d3d461fa29d3c937e4315ae925aa6",
+          "subject": "fix(server): forked Claude skill subagents show their result, not their name (#54514)",
+          "status": "deferred",
+          "reason": "Local Claude notifications carry summaries. Reconciling a later forked skill result needs reliable task and tool ID correlation across resumed sessions."
+        },
+        {
+          "sha": "d264d9ce06483b987afa1005b9eab70da4dbf824",
+          "subject": "fix(server): preserve worktree setup after a failed hook and restart (#48259)",
+          "status": "not_applicable",
+          "reason": "No upstream task-folder layout, scheduled gates or missing multi-repo worktree recovery service."
+        },
+        {
+          "sha": "609fcc4b0da5846b0496b925dd946c22bb7c7b8a",
+          "subject": "fix(web): keep right-to-left voice dictionary terms and aliases in order (#54528)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "e03dcba6b4d38daf01a31ccf4d094dfc72e1acf1",
+          "subject": "fix(web): long next-prompt suggestions wrap inside the composer (#54547)",
+          "status": "not_applicable",
+          "reason": "The local composer does not implement the affected inline model mentions, Markdown token parser or suggestion overlay."
+        },
+        {
+          "sha": "c4ee2abc326549c83ad9ee3e3511fd997ed4cde2",
+          "subject": "feat(mobile): organize threads in collapsible groups (#54214)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "ccfb322ea2f85c06fd627e10f40c71df4392fa17",
+          "subject": "fix(web): right-to-left voice cleanup instructions and correction cue read in order (#54542)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "96f5c6575732f9ccfff4a897409a9eae4e64bedc",
+          "subject": "fix(web): right-to-left custom model option and choice labels read in order (#54546)",
+          "status": "not_applicable",
+          "reason": "The corresponding settings editor or project action import control is absent."
+        },
+        {
+          "sha": "488cd1aed86bfcf2689dc016db167707116b373e",
+          "subject": "fix(web): a right-to-left theme name reads in order while naming it (#54550)",
+          "status": "not_applicable",
+          "reason": "The corresponding settings editor or project action import control is absent."
+        },
+        {
+          "sha": "807abdda6bb596de4049c96857d9e159cd9c7c57",
+          "subject": "fix(web): copying a compact raw HTML definition list keeps each term and definition on its own line (#54559)",
+          "status": "adopted",
+          "reason": "Separate definition terms from meanings when copying rendered prose and Markdown or CSV table cells.",
+          "localFiles": [
+            "apps/web/src/markdown-clipboard.ts",
+            "apps/web/src/markdown-clipboard.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "eab6ee05c3d533ee7292b143c525041ff03df1b0",
+          "subject": "fix(server): allow turn startup during git pushes (#54543)",
+          "status": "not_applicable",
+          "reason": "Only affects the intentionally removed commit, push or pull request creation flows."
+        },
+        {
+          "sha": "afec4c41765f34092b7de3b416478e2febbcecdf",
+          "subject": "fix(mobile): keep audio pitch steady when changing video speed (#54567)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "d6f35a9a85e14ffe64f43c2fcdba84635c121d98",
+          "subject": "feat(server): new Claude sessions turn on Claude in Chrome automatically (#52256)",
+          "status": "deferred",
+          "reason": "Keep browser integration opt-in. Automatic activation would change browser access for every new Claude session."
+        },
+        {
+          "sha": "dbe4c98ee7bedb7cf13edc7ecdf05677957b6305",
+          "subject": "fix(server): imported Claude sessions are no longer titled after the IDE context (#54560)",
+          "status": "not_applicable",
+          "reason": "The affected T3 CLI, provider transcript import or storage command does not ship here."
+        },
+        {
+          "sha": "9d4c41de9ec15518f657654dca49aca418d92105",
+          "subject": "test(server): provide SecureRandom to the Claude in Chrome adapter test (#54593)",
+          "status": "not_applicable",
+          "reason": "Only updates test dependencies for the deferred automatic Chrome integration."
+        },
+        {
+          "sha": "d7cb06ecba5d2aa88cdcb29b7b598e352913515b",
+          "subject": "perf(server): bound history reads between user messages (#54252)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "5009efa3d70ce602361814574eb11f8ff375dd12",
+          "subject": "perf(server): open thread history faster with many subagents (#54250)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "b5e4247f4b90964d1e199cb67be01aa3d7806273",
+          "subject": "perf(server): skip settled history during startup recovery (#54249)",
+          "status": "adopted",
+          "reason": "Adapt the startup history optimization to the local automatic pull and canonical root lookup. Select only active project roots without loading any thread data.",
+          "localFiles": [
+            "apps/server/src/defaultBranchAutoPull.ts",
+            "apps/server/src/defaultBranchAutoPull.test.ts",
+            "apps/server/src/orchestration/Layers/ProjectionSnapshotQuery.ts",
+            "apps/server/src/orchestration/Layers/ProjectionSnapshotQuery.test.ts",
+            "apps/server/src/orchestration/Services/ProjectionSnapshotQuery.ts",
+            "apps/server/src/orchestration/Layers/OrchestrationEngine.test.ts",
+            "apps/server/src/serverRuntimeStartup.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests. In-memory SQLite with 20 projects, 200 threads and 10,000 messages returned identical roots over 11 alternating samples. Median read time dropped from 226.54 ms to 0.31 ms, excluding Git work."
+        },
+        {
+          "sha": "1cb262300a6f8d3e877a03c307b2b98fe5253c99",
+          "subject": "perf(server): skip finished tasks when checking for subagent questions (#54239)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "93d45d53371ba7574ed1752d27157605b7caaa09",
+          "subject": "perf(shared): skip canceled SQLite reads before they block the next query (#54244)",
+          "status": "not_applicable",
+          "reason": "The local SQLite client does not enqueue requests on the affected v2 worker."
+        },
+        {
+          "sha": "00506e68f1cef676e5cbc4656e8e262f35a7888d",
+          "subject": "fix(server): resume interrupted legacy transcript imports after event pruning (#54246)",
+          "status": "not_applicable",
+          "reason": "The affected T3 CLI, provider transcript import or storage command does not ship here."
+        },
+        {
+          "sha": "50fa02dd911c5e161a511ad6e06d925087a92fb0",
+          "subject": "fix: move MCP startup warnings from chat to Settings (#54291)",
+          "status": "not_applicable",
+          "reason": "No upstream MCP gateway startup warning stream or MCP server settings page."
+        },
+        {
+          "sha": "d5114aeb50eae48b2e2d16b6ee7c4c698f7c9d92",
+          "subject": "fix(web): keep thread details from overlapping in search (#54592)",
+          "status": "adopted",
+          "reason": "Keep the existing two-line search result layout and isolate the direction of each truncated line for mixed-language details.",
+          "localFiles": ["apps/web/src/components/CommandPaletteResults.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "cd1a2ed27e6bfe3ef5de76bcdea5acb8f5fc4cb5",
+          "subject": "fix(web): the provider list keeps the start of long right-to-left names (#54580)",
+          "status": "not_applicable",
+          "reason": "No editable provider instances or generator service picker in local settings."
+        },
+        {
+          "sha": "7a4f1f1d00a9506d0e0d7edeefaa95df33320a4c",
+          "subject": "fix(web): a selected scheduled task destination keeps the start of a right-to-left title (#54581)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "cdf70de4ec08df71a71304e7e0be03d5397ed4a5",
+          "subject": "fix(web): a right-to-left scheduled task name keeps its reading order while editing (#54587)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "8d5e206a6112162e9271a31178432458dcd0bcaf",
+          "subject": "fix(web): right-to-left pairing client labels type right to left (#54585)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "6b8dd783f8c97020ce0cd9982ec997f0edda86ec",
+          "subject": "fix(web): right-to-left guest messages and names type right to left (#54582)",
+          "status": "not_applicable",
+          "reason": "No shared guest sessions, guest uploads or reactions."
+        },
+        {
+          "sha": "abedeac9245e4bc9ef0f5fb6dc97a4936769145c",
+          "subject": "fix(web): copying a table cell with a definition list keeps each term and meaning apart (#54591)",
+          "status": "adopted",
+          "reason": "Separate definition terms from meanings when copying rendered prose and Markdown or CSV table cells.",
+          "localFiles": [
+            "apps/web/src/markdown-clipboard.ts",
+            "apps/web/src/markdown-clipboard.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "467de16fb7b0437ef6c1ab7c1e46558e8bb5c626",
+          "subject": "fix(client-runtime): fetch full details after reopening cached previews (#54242)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "e14f1c2dbdeb5f6aafbb8998a4823923046d4389",
+          "subject": "perf(server): skip later parent runs when counting fork history (#54248)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "1668edd35803cfe4eef3801012fe48aa7b416e7a",
+          "subject": "perf(server): page long timelines from either end (#54245)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "fe8c68b7e405eafe59f7b2e7fdaf78e3aa237c03",
+          "subject": "fix(web): right-to-left workflow decision reasons type right to left (#54594)",
+          "status": "not_applicable",
+          "reason": "No scheduled task, workflow inbox or webhook subsystem is shipped here."
+        },
+        {
+          "sha": "a8121c16bfa28ba99aa91fd17ce2fdfe754b3843",
+          "subject": "fix(mobile): confirming New group no longer undoes a newer move from another device (#54583)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "12b85feed0ca0ed922b433599cbdb60f08a69703",
+          "subject": "fix(web): cancel in-flight disk image member reads when leaving a file (#54604)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "a8c16f1c88cb3df66d104e63cdda1e22a01334df",
+          "subject": "fix(server): prevent rollback from restoring a partially deleted backup (#54316)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "c16ce2cd14ff3b2f26b3cdf90ad28b0d06f486e8",
+          "subject": "perf(web): show messages sooner when switching to an uncached thread (#54322)",
+          "status": "not_applicable",
+          "reason": "The upstream paged timeline and per-environment transcript cache are absent."
+        },
+        {
+          "sha": "8f5d6d6873c23546cbe452dd2593e57eff5b6b10",
+          "subject": "perf(server): stop waiting for terminal output after the shell exits (#54308)",
+          "status": "adopted",
+          "reason": "Wake pending history persistence when a shell exits and skip further debounce waits for its final output.",
+          "localFiles": [
+            "apps/server/src/terminal/Layers/Manager.ts",
+            "apps/server/src/terminal/Layers/Manager.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "41a9da3cef2377ce28283f5417bb8e51cf0c64a6",
+          "subject": "perf(client-runtime): switching threads no longer stalls on large subagent lists (#54260)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "226f0959e9c9826955652eccd06b43d253f7368f",
+          "subject": "fix(server): slow chat titles no longer serialize turn starts (#54306)",
+          "status": "already_present",
+          "reason": "Title generation already runs in a separate scoped fiber."
+        },
+        {
+          "sha": "9d5b629c2b0cc6ea361c70ae2105a5957dbb7dde",
+          "subject": "fix(server): keep nested workspaces when restoring empty checkpoints (#54339)",
+          "status": "adopted",
+          "reason": "Recreate a nested workspace after restoring an empty checkpoint before case and sparse checkout probes.",
+          "localFiles": [
+            "apps/server/src/checkpointing/Layers/CheckpointStore.ts",
+            "apps/server/src/checkpointing/Layers/CheckpointStore.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "132a75594da2e8de56824c7da4493b2f8ef2118d",
+          "subject": "test(server): make Git checkpoint and scheduling checks reliable on macOS (#54340)",
+          "status": "not_applicable",
+          "reason": "The private pack and scheduler test fixtures changed upstream are absent locally."
+        },
+        {
+          "sha": "035c796c6288a0f6c7e41c67319ccf0b344f5d2e",
+          "subject": "perf(web): stop repainting idle authorized clients (#54324)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "9d40ec64f8e28f19b62db0da7d613e6123e527c9",
+          "subject": "fix(server): stop repeating remote task answers in MCP results (#54321)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "97e2fa51f35e5293b871b98e3571bdf3a051b9bf",
+          "subject": "refactor(contracts): derive client settings patches from ClientSettings (#54323)",
+          "status": "already_present",
+          "reason": "The settings hook already derives the client patch as Partial<ClientSettings>."
+        },
+        {
+          "sha": "adb10ec32bf1b26d56b094df2140ace480047adb",
+          "subject": "refactor(shared): reuse the text generation check for model selections (#54325)",
+          "status": "not_applicable",
+          "reason": "The upstream driver metadata and text generation capability registry are absent."
+        },
+        {
+          "sha": "443f507501535be6f889626b5dbc987c4099d82c",
+          "subject": "fix(server): worktree cleanup keeps a paused merge’s autostash on a branch (#54284)",
+          "status": "not_applicable",
+          "reason": "No corresponding automatic expired worktree branch deletion service."
+        },
+        {
+          "sha": "076c668210f823744dfa8f08dd9306d0ac689973",
+          "subject": "fix(server): keep local files when worktree cleanup is blocked (#54304)",
+          "status": "already_present",
+          "reason": "Linked worktree removal checks ownership, locks and local changes before deleting any contents."
+        },
+        {
+          "sha": "72e9bf9378b30336d704f20553ad85d5c881a4d0",
+          "subject": "perf(provider-core): stop repeating thread and run IDs in handoffs (#54319)",
+          "status": "not_applicable",
+          "reason": "The delegated task scheduler, agent handoff protocol and review pools are absent from the local task event model."
+        },
+        {
+          "sha": "f1adf6a210efd58e643d7f1acb75ac88da25a62e",
+          "subject": "perf(server): skip unrelated project reads on thread updates (#54320)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "ddba40bc44d024f4468f60dbc557f905ea7e6b93",
+          "subject": "perf(server): skip event decoding on short sidebar reconnects (#54303)",
+          "status": "not_applicable",
+          "reason": "The local WebSocket event feed uses its own sequence and replay protocol without the v2 scoped subscriptions."
+        },
+        {
+          "sha": "780715e38cec85f11de46c58ae475c37ede0c2ef",
+          "subject": "perf(server): route live thread events only to matching subscribers (#54287)",
+          "status": "not_applicable",
+          "reason": "The local WebSocket event feed uses its own sequence and replay protocol without the v2 scoped subscriptions."
+        },
+        {
+          "sha": "a5de0f7ca4ce5616afb08da109fb29f8da7941d1",
+          "subject": "fix(server): release attachment copies when a send or answer is rejected (#54290)",
+          "status": "adopted",
+          "reason": "Remove new upload copies on definitive dispatch rejection while preserving them on ambiguous failures.",
+          "localFiles": [
+            "apps/server/src/orchestration/Normalizer.ts",
+            "apps/server/src/orchestration/Normalizer.test.ts",
+            "apps/server/src/ws.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "e3fa84f516c6c201de2280f2c977de1c3dbe119d",
+          "subject": "perf(client-runtime): skip transcript rewrites when reopening a cached thread (#54311)",
+          "status": "not_applicable",
+          "reason": "The upstream paged timeline and per-environment transcript cache are absent."
+        },
+        {
+          "sha": "06ae4927252ff60400ae66fa220a81480fb0761e",
+          "subject": "refactor(mobile): share terminal input and paste handling across both clients (#54307)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "08440a32091a16bc67d73ebcae38e94299fb199b",
+          "subject": "perf(server): pause preview polling when no client is listening (#54326)",
+          "status": "not_applicable",
+          "reason": "No preview port polling service runs here."
+        },
+        {
+          "sha": "d62f2a25c66794c4e3c0ff7a2bf0c3fb63980bb8",
+          "subject": "fix(server): report allocated bytes for expired logs and browser artifacts (#54285)",
+          "status": "not_applicable",
+          "reason": "The affected T3 CLI, provider transcript import or storage command does not ship here."
+        },
+        {
+          "sha": "feb9328cb2eaafa694ecfad61743359ff55b003f",
+          "subject": "refactor(providers): remove duplicate adapter driver metadata (#54301)",
+          "status": "not_applicable",
+          "reason": "The upstream driver metadata and text generation capability registry are absent."
+        },
+        {
+          "sha": "125fda8be43dfbb3ad18f39a2948a9c487355991",
+          "subject": "perf(server): count tracked changes once when branch and worktree share a base (#54297)",
+          "status": "not_applicable",
+          "reason": "GitCore does not compute the combined branch and checkout comparison from this patch."
+        },
+        {
+          "sha": "5f424b5de51df8b8b017f5ff26a5acd8c9bb86fa",
+          "subject": "perf(server): skip finished work when archiving a thread (#54257)",
+          "status": "not_applicable",
+          "reason": "Local projections do not use upstream v2 run pages, fork chains or shell snapshot trimming."
+        },
+        {
+          "sha": "b4a938febcf7780272e4440aaf0d4052e9687666",
+          "subject": "fix(web): a usage limit row opens Usage on Limits (#54608)",
+          "status": "not_applicable",
+          "reason": "No matching Usage settings tab with a nested Limits route."
+        },
+        {
+          "sha": "ff273bb91d9f2b94741c51c7cc080332498d2cdb",
+          "subject": "fix(web): a right-to-left machine name keeps its opening words in the sidebar (#54609)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "c7cf6ecf7c3772897411b8e9c6e3301ad660012c",
+          "subject": "fix(web): right-to-left project names in the Issues project filter read right to left (#54610)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "7986bf8a1a9f22fd7ef3eeb222452acdb55b8d80",
+          "subject": "fix(mobile): one tap on a page's text field opens the iPhone keyboard (#43476)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "109a18efeff56d606b9a11306affc1679f074ee0",
+          "subject": "fix(web): right-to-left project names in ACP session pickers read right to left (#54611)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "2e81399f165ed9670ff8684c57dc173be07f3296",
+          "subject": "fix(shared): preview m4 macro attachments as text on Linux (#54572)",
+          "status": "adopted",
+          "reason": "The composer now recognizes m4 source by extension and MIME type as text.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.logic.ts",
+            "apps/web/src/components/ChatView.logic.test.ts",
+            "apps/web/src/components/chat/ComposerAttachInput.tsx",
+            "apps/web/src/components/chat/ComposerAttachInput.browser.tsx"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "f9a40fae1f82914eb9ed178193ae8bd5ccb2109c",
+          "subject": "fix(server): send MP3, M4A, Ogg and audio-only WebM to Codex as audio (#54619)",
+          "status": "deferred",
+          "reason": "Additional audio formats depend on a provider-aware audio upload contract and decoder support."
+        },
+        {
+          "sha": "2b3f6696bc8b8a7f83c805bf5c790496a4e322c2",
+          "subject": "fix(web): a right-to-left group name in the Add to group dialog keeps its opening words (#54621)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "34977e48f58b62ed91ab4f84d443b9cd4bf0ebe0",
+          "subject": "fix(server): imported Pi sessions are no longer titled after the skill block (#54618)",
+          "status": "not_applicable",
+          "reason": "The affected provider adapter is outside the local Claude and Codex registry."
+        },
+        {
+          "sha": "3179fe2693d3d99d2102a531c3811e726d169bed",
+          "subject": "fix(web): keep right-to-left thread searches in order when recalled (#54626)",
+          "status": "adopted",
+          "reason": "Determine text direction from the content of thread search input, project names and matching text.",
+          "localFiles": ["apps/web/src/components/sidebar/SidebarThreadSearch.tsx"],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and web unit and browser tests."
+        },
+        {
+          "sha": "11a3ba04ec760b03b65be3ed649dff6b151cbb14",
+          "subject": "fix(web): match saved view menu labels to the selected name’s text direction (#54625)",
+          "status": "not_applicable",
+          "reason": "No matching manual Active ordering, thread group, saved view, or move and link picker."
+        },
+        {
+          "sha": "fdb7477d59914bd367c0b01ef7d31074c5fc5eae",
+          "subject": "fix(web): distinguish personal approvals from required GitHub reviews (#54595)",
+          "status": "not_applicable",
+          "reason": "Local PR checkout and status features omit the upstream issue browser, review guide and settlement service."
+        },
+        {
+          "sha": "a9047b0d592f41476739889c0d1cbe825c35d8d1",
+          "subject": "fix(mobile): iOS usage chart bars stay inside their card under the header (#46292)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "7cf168357d1b58ac7ebf81713c4ae6a6a9787349",
+          "subject": "fix(mobile): the Legal page starts below the header on iOS (#27241)",
+          "status": "not_applicable",
+          "reason": "This targets the native mobile client. Pied Piper ships the web client and Electron shell."
+        },
+        {
+          "sha": "6337416e54cac3e84748c3ff9c8dc5aa9a380ef2",
+          "subject": "fix(client-runtime): honor wakes during failed setup and park the idle request watchdog (#54342)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "aef695befda01f16b646d51befb355f1dcbe50c2",
+          "subject": "perf(server): keep unrelated shared-session snapshots out of run queues (#54350)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "91b7eff524acfd92ceb093c4002de08bb0fe2056",
+          "subject": "perf(client-runtime): confirm a mobile resume without waiting for the spare socket to close (#54292)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "e7d149165d146e3ac899ee950a1be3fc73423ca0",
+          "subject": "fix(server): worktree cleanup keeps files inside uninitialized gitlinks (#54312)",
+          "status": "adopted",
+          "reason": "Refuse non-forced worktree removal when an uninitialized gitlink contains files or cannot be inspected.",
+          "localFiles": [
+            "apps/server/src/git/worktreeRemoval.ts",
+            "apps/server/src/git/Layers/GitCore.test.ts"
+          ],
+          "verification": "Passed bun fmt, bun lint, bun typecheck and server tests."
+        },
+        {
+          "sha": "f8628b548a821101d760ed4ec01d429898b34afe",
+          "subject": "fix(server): block competing starts during protocol 4 service updates (#54315)",
+          "status": "not_applicable",
+          "reason": "The T3 service installer, managed runtimes, shims and rollback machinery are absent here."
+        },
+        {
+          "sha": "522e9aa9cedfe2d95a32d944c74ebba5850546dd",
+          "subject": "perf(desktop): read local environments once per poll and skip idle traces (#54328)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "ea553a33d04d29cab11107a899dd9c453e737da2",
+          "subject": "perf(server): validate each listed worktree with one Git call (#54286)",
+          "status": "not_applicable",
+          "reason": "The local worktree listing does not run the separate validation probes combined upstream."
+        },
+        {
+          "sha": "fe47dec7eaaff6f4d3f0428619302757feb093a0",
+          "subject": "fix(client-runtime): skip activity reports to disconnected environments (#54638)",
+          "status": "not_applicable",
+          "reason": "Pied Piper connects to a single backend. The paired environment, remote authorization and connection supervisor paths are absent."
+        },
+        {
+          "sha": "0b8c248e0eacd708501058644d24ff62e1be3604",
+          "subject": "fix(web): keep right-to-left project action names in order across import (#54627)",
+          "status": "not_applicable",
+          "reason": "The corresponding settings editor or project action import control is absent."
+        },
+        {
+          "sha": "c744ba5ba2bd79f6453cff36aafc7770d2b39c0d",
+          "subject": "fix(web): keep tool diff paths relative with Windows line endings (#54648)",
+          "status": "not_applicable",
+          "reason": "Local diffs do not pass through the upstream tool-call header path rewriter."
+        },
+        {
+          "sha": "d3a977ea515be32ce1bde4c9f20dd5ea5f013401",
+          "subject": "fix(web): trackpad pinch zooms the image preview (#54649)",
+          "status": "already_present",
+          "reason": "ZoomableImage already intercepts ctrl-wheel trackpad gestures within the image viewport."
+        },
+        {
+          "sha": "c6297690f2a0675732352a91027f7521a5f17df4",
+          "subject": "fix(cli): project remove no longer deletes a sibling project (#54659)",
+          "status": "not_applicable",
+          "reason": "The affected T3 CLI, provider transcript import or storage command does not ship here."
+        },
+        {
+          "sha": "58b59cda722dd6f4d3a00b2b7016283af1895024",
+          "subject": "fix(shared): preview .woff font attachments (#54646)",
+          "status": "not_applicable",
+          "reason": "Targets a file preview, download or inline visual renderer outside the local attachment and chat views."
+        },
+        {
+          "sha": "833f3d49e55fa570808058636ca516980e640633",
+          "subject": "test(desktop): WSL availability test no longer probes the host's real WINDIR (#54662)",
+          "status": "not_applicable",
+          "reason": "No matching WSL availability fixture probing WINDIR."
+        },
+        {
+          "sha": "08e44ce7e948cb6d8d20d31a4246b0940b0ef90c",
+          "subject": "fix(server): quoted gate scripts and worktree layout commands run on Windows (#54639)",
+          "status": "not_applicable",
+          "reason": "No upstream task-folder layout, scheduled gates or missing multi-repo worktree recovery service."
+        },
+        {
+          "sha": "a0cca074c78db1d94dcd629725c5a449ab9a75d1",
+          "subject": "fix(server): dictated fractions such as one third stay as spoken (#54652)",
+          "status": "not_applicable",
+          "reason": "The native dictation service and voice settings are absent."
+        },
+        {
+          "sha": "1b9162fb3b74d9b80a16d4107f7a3ea908f00e94",
+          "subject": "fix(server): Cancel stops a multi-repository worktree while submodules clone (#54668)",
+          "status": "already_present",
+          "reason": "GitCore already tests interruption during submodule checkout and removes the partial worktree and branch."
+        }
+      ],
+      "completedAt": "2026-12-13T01:28:07Z"
     }
   ],
   "baselineReview": {

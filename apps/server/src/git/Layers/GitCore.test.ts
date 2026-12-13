@@ -4890,6 +4890,29 @@ describe("GitCore worktree settings", () => {
     }).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())), Effect.provide(TestLayer)),
   );
 
+  it.effect("keeps local files in an uninitialized submodule on non-forced removal", () =>
+    Effect.gen(function* () {
+      allowFileSubmodules();
+      const { repo, initialBranch } = yield* makeRepoWithSubmodule;
+      const core = yield* makeGitCoreWithSettings({ worktreeSubmodules: "none" });
+      const target = path.join(repo, "..", path.basename(repo) + "-uninitialized");
+      yield* core.createWorktree({
+        cwd: repo,
+        branch: initialBranch,
+        newBranch: "uninitialized",
+        path: target,
+      });
+      const draft = path.join(target, "libs/sub/draft");
+      yield* writeTextFile(draft, "keep me");
+      const result = yield* Effect.result(core.removeWorktree({ cwd: repo, path: target }));
+      expect(result._tag).toBe("Failure");
+      expect(readFileSync(draft, "utf8")).toBe("keep me");
+      yield* (yield* FileSystem.FileSystem).remove(draft);
+      yield* core.removeWorktree({ cwd: repo, path: target });
+      expect(existsSync(target)).toBe(false);
+    }).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())), Effect.provide(TestLayer)),
+  );
+
   it.effect("still creates the worktree when the submodule checkout fails", () =>
     Effect.gen(function* () {
       allowFileSubmodules();

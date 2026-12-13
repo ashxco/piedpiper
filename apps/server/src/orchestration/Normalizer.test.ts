@@ -12,7 +12,7 @@ import { TestClock } from "effect/testing";
 
 import { ServerConfig } from "../config.ts";
 import { WorkspacePathsLive } from "../workspace/Layers/WorkspacePaths.ts";
-import { normalizeDispatchCommand } from "./Normalizer.ts";
+import { discardRejectedAttachments, normalizeDispatchCommand } from "./Normalizer.ts";
 
 const layer = it.layer(
   Layer.mergeAll(
@@ -52,6 +52,21 @@ function turnStart(
 }
 
 layer("normalizeDispatchCommand attachments", (it) => {
+  it.effect("only removes this send's uploads after a definite rejection", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { attachmentsDir } = yield* ServerConfig;
+      const command = turnStart([{ sizeBytes: 4, dataUrl: imageDataUrl(4) }]);
+      yield* normalizeDispatchCommand(command);
+      const accepted = yield* fs.readDirectory(attachmentsDir);
+      const second = yield* normalizeDispatchCommand(command);
+      yield* discardRejectedAttachments(second, { _tag: "PersistenceSqlError" });
+      assert.equal((yield* fs.readDirectory(attachmentsDir)).length, accepted.length + 1);
+      yield* discardRejectedAttachments(second, { _tag: "OrchestrationCommandInvariantError" });
+      assert.sameMembers(yield* fs.readDirectory(attachmentsDir), accepted);
+    }),
+  );
+
   it.effect("persists many small images in one message", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

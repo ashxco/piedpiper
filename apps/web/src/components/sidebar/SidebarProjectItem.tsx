@@ -357,6 +357,7 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
           <ProjectFavicon cwd={project.cwd} expanded={project.expanded} />
           {renamingProjectId === project.id ? (
             <input
+              dir="auto"
               ref={renamingProjectInputRef}
               className="min-w-0 flex-1 truncate text-xs bg-transparent outline-none border border-ring rounded px-0.5"
               value={renamingProjectTitle}
@@ -386,7 +387,10 @@ export const SidebarProjectItem = memo(function SidebarProjectItem({
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <span className="flex-1 truncate text-[13px] font-medium tracking-[-0.005em] text-foreground/70">
+            <span
+              dir="auto"
+              className="flex-1 truncate text-[13px] font-medium tracking-[-0.005em] text-foreground/70"
+            >
               {project.name}
             </span>
           )}

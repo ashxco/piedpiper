@@ -493,6 +493,10 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
           assert.equal(project.value.id, asProjectId("project-active"));
         }
 
+        assert.deepStrictEqual(yield* snapshotQuery.listActiveWorkspaceRoots(), ["/tmp/workspace"]);
+        yield* sql`UPDATE projection_projects SET archived_at = updated_at WHERE project_id = 'project-active'`;
+        assert.deepStrictEqual(yield* snapshotQuery.listActiveWorkspaceRoots(), []);
+
         const missingProject = yield* snapshotQuery.getActiveProjectByWorkspaceRoot("/tmp/missing");
         assert.equal(missingProject._tag, "None");
 

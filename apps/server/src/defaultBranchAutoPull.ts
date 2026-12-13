@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 
-import { Duration, Effect, Layer, Option, ServiceMap } from "effect";
+import { Clock, Duration, Effect, Layer, Option, ServiceMap } from "effect";
 
 import { GitCore, type GitStatusDetails } from "./git/Services/GitCore";
 import { ProjectionSnapshotQuery } from "./orchestration/Services/ProjectionSnapshotQuery";
@@ -158,12 +158,7 @@ export const autoPullProjectsAtStartup = Effect.gen(function* () {
   const settings = yield* getServerSettingsOrDefault;
   if (!settings.autoPullDefaultBranch) return;
   const snapshots = yield* ProjectionSnapshotQuery;
-  const readModel = yield* snapshots.getSnapshot();
-  yield* autoPullWorkspaceRoots(
-    readModel.projects
-      .filter((project) => project.deletedAt === null && !project.archivedAt)
-      .map((project) => project.workspaceRoot),
-  );
+  yield* autoPullWorkspaceRoots(yield* snapshots.listActiveWorkspaceRoots());
 }).pipe(
   Effect.catchCause((cause) =>
     Effect.logWarning("automatic default branch pull at startup failed", { cause }),
@@ -180,6 +175,8 @@ export interface DefaultBranchAutoPullShape {
   readonly maybePull: (cwd: string, status: AutoPullStatus) => Effect.Effect<boolean>;
   /** True when maybePull may act on cwd, so even a passive status read has to fetch for it. */
   readonly keepsRefsFresh: (cwd: string) => Effect.Effect<boolean>;
+  /** Pause automatic fetches after a failed passive status check. */
+  readonly recordStatusFailure: (cwd: string) => Effect.Effect<void>;
 }
 
 /** Defaults to a no-op so layers and tests that do not provide it never pull. */
@@ -189,6 +186,7 @@ export const DefaultBranchAutoPull = ServiceMap.Reference<DefaultBranchAutoPullS
     defaultValue: () => ({
       maybePull: () => Effect.succeed(false),
       keepsRefsFresh: () => Effect.succeed(false),
+      recordStatusFailure: () => Effect.void,
     }),
   },
 );
@@ -202,14 +200,26 @@ const canonicalizePath = (value: string) =>
 export const makeDefaultBranchAutoPull = Effect.gen(function* () {
   const gitCore = yield* GitCore;
   const snapshots = yield* ProjectionSnapshotQuery;
-  const failedAt = new Map<string, number>();
+  const retryAt = new Map<string, number>();
+  const isBackingOff = (cwd: string) =>
+    Effect.gen(function* () {
+      const deadline = retryAt.get(cwd);
+      if (deadline === undefined) return false;
+      if ((yield* Clock.currentTimeMillis) < deadline) return true;
+      retryAt.delete(cwd);
+      return false;
+    });
+  const recordStatusFailure = (cwd: string) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      retryAt.set(cwd, Math.max(retryAt.get(cwd) ?? 0, now + 60_000));
+    });
   // Shared, so N worktrees' concurrent status reads start one load, not one each.
   const canonicalRoots = yield* Effect.cachedWithTTL(
     Effect.gen(function* () {
-      const readModel = yield* snapshots.getSnapshot();
       const roots = yield* Effect.forEach(
-        readModel.projects.filter((project) => project.deletedAt === null && !project.archivedAt),
-        (project) => canonicalizePath(project.workspaceRoot),
+        yield* snapshots.listActiveWorkspaceRoots(),
+        canonicalizePath,
         { concurrency: AUTO_PULL_STARTUP_CONCURRENCY },
       );
       return new Set(roots) as ReadonlySet<string>;
@@ -230,10 +240,7 @@ export const makeDefaultBranchAutoPull = Effect.gen(function* () {
   const maybePull: DefaultBranchAutoPullShape["maybePull"] = (cwd, status) =>
     Effect.gen(function* () {
       if (autoPullSkipReason(status) !== null) return false;
-      const lastFailure = failedAt.get(cwd);
-      if (lastFailure !== undefined && Date.now() - lastFailure < AUTO_PULL_FAILURE_BACKOFF_MS) {
-        return false;
-      }
+      if (yield* isBackingOff(cwd)) return false;
       const settings = yield* getServerSettingsOrDefault;
       if (!settings.autoPullDefaultBranch) return false;
       // Only a project's main checkout: a thread's worktree may be in use by an agent.
@@ -243,8 +250,9 @@ export const makeDefaultBranchAutoPull = Effect.gen(function* () {
         knownStatus: status,
         mode: "local",
       }).pipe(Effect.provideService(GitCore, gitCore));
-      if (outcome === "failed") failedAt.set(cwd, Date.now());
-      else failedAt.delete(cwd);
+      if (outcome === "failed")
+        retryAt.set(cwd, (yield* Clock.currentTimeMillis) + AUTO_PULL_FAILURE_BACKOFF_MS);
+      else retryAt.delete(cwd);
       return outcome === "pulled";
     }).pipe(
       Effect.catchCause((cause) =>
@@ -258,6 +266,7 @@ export const makeDefaultBranchAutoPull = Effect.gen(function* () {
     Effect.gen(function* () {
       const settings = yield* getServerSettingsOrDefault;
       if (!settings.autoPullDefaultBranch) return false;
+      if (yield* isBackingOff(cwd)) return false;
       return yield* isActiveProjectRoot(cwd);
     }).pipe(
       Effect.catchCause((cause) =>
@@ -267,7 +276,7 @@ export const makeDefaultBranchAutoPull = Effect.gen(function* () {
       ),
     );
 
-  return { maybePull, keepsRefsFresh } satisfies DefaultBranchAutoPullShape;
+  return { maybePull, keepsRefsFresh, recordStatusFailure } satisfies DefaultBranchAutoPullShape;
 });
 
 export const DefaultBranchAutoPullLive = Layer.effect(

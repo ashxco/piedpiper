@@ -38,7 +38,9 @@ export function ArchivedProjectsSection() {
         >
           <ProjectFavicon cwd={project.cwd} />
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-medium text-foreground">{project.name}</h3>
+            <h3 dir="auto" className="truncate text-sm font-medium text-foreground">
+              {project.name}
+            </h3>
             <p className="truncate text-xs text-muted-foreground">
               Archived <RelativeTime timestamp={project.archivedAt} />
               {" \u00b7 "}

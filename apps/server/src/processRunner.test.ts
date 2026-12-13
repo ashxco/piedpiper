@@ -7,6 +7,25 @@ import { describe, expect, it } from "vitest";
 import { isWindowsCommandNotFound, resolveProcessSpawnCommand, runProcess } from "./processRunner";
 
 describe("runProcess", () => {
+  it("releases inherited output pipes when a timed-out command never closes", async () => {
+    // The parent exits immediately but a grandchild keeps stdout open past the kill grace.
+    const result = await runProcess(
+      process.execPath,
+      [
+        "-e",
+        `
+      const child = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 4500)"],
+        { stdio: ["ignore", "inherit", "ignore"] });
+      child.unref();
+      process.stdout.write("started");
+    `,
+      ],
+      { timeoutMs: 750, allowNonZeroExit: true },
+    );
+    expect(result.timedOut).toBe(true);
+    expect(result.stdout).toBe("started");
+  }, 4000);
+
   it("fails when output exceeds max buffer in default mode", async () => {
     await expect(
       runProcess("node", ["-e", "process.stdout.write('x'.repeat(2048))"], { maxBufferBytes: 128 }),

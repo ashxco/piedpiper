@@ -810,7 +810,16 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
 
     // The worker runs keys serially, so a flush skips the debounce of other keys queued ahead of it.
     const pendingPersistFlushes = new Map<string, number>();
-    let wakePersistDebounce: Deferred.Deferred<void> | null = null;
+    const liveHistories = new WeakSet<BoundedTerminalHistory>();
+    let wakePersistDebounce: {
+      history: BoundedTerminalHistory;
+      wake: Deferred.Deferred<void>;
+    } | null = null;
+    const finishOutput = (history: BoundedTerminalHistory) => {
+      liveHistories.delete(history);
+      if (wakePersistDebounce?.history === history)
+        Deferred.doneUnsafe(wakePersistDebounce.wake, Effect.void);
+    };
     // Where each history's file stands after its last successful write, so later flushes
     // append only new output instead of rewriting up to the whole byte cap every time.
     const persistedHistory = new WeakMap<
@@ -830,9 +839,9 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       process: Effect.fn("terminal.persistHistoryWorker")(function* (sessionKey, request) {
         const flushWaitingBehind =
           pendingPersistFlushes.size > 0 && !pendingPersistFlushes.has(sessionKey);
-        if (!request.immediate && !flushWaitingBehind) {
+        if (!request.immediate && !flushWaitingBehind && liveHistories.has(request.history)) {
           const wake = Deferred.makeUnsafe<void>();
-          wakePersistDebounce = wake;
+          wakePersistDebounce = { history: request.history, wake };
           yield* Deferred.await(wake).pipe(
             Effect.timeoutOrElse({
               duration: DEFAULT_PERSIST_DEBOUNCE_MS,
@@ -840,7 +849,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
             }),
             Effect.ensuring(
               Effect.sync(() => {
-                if (wakePersistDebounce === wake) wakePersistDebounce = null;
+                if (wakePersistDebounce?.wake === wake) wakePersistDebounce = null;
               }),
             ),
           );
@@ -898,7 +907,8 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
       yield* Effect.acquireUseRelease(
         Effect.sync(() => {
           pendingPersistFlushes.set(sessionKey, (pendingPersistFlushes.get(sessionKey) ?? 0) + 1);
-          if (wakePersistDebounce !== null) Deferred.doneUnsafe(wakePersistDebounce, Effect.void);
+          if (wakePersistDebounce !== null)
+            Deferred.doneUnsafe(wakePersistDebounce.wake, Effect.void);
         }),
         () => persistWorker.drainKey(sessionKey),
         () =>
@@ -1264,6 +1274,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           }
 
           const process = session.process;
+          finishOutput(session.history);
           cleanupProcessHandles(session);
           session.process = null;
           session.pid = null;
@@ -1336,6 +1347,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
 
       const alreadyExited = yield* modifyManagerState((state) => {
         const exitQueued = hasPendingExitEvent(session);
+        finishOutput(session.history);
         cleanupProcessHandles(session);
         session.process = null;
         session.pid = null;
@@ -1474,6 +1486,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
               });
 
               yield* modifyManagerState((state) => {
+                liveHistories.add(session.history);
                 session.process = ptyProcess;
                 session.pid = processPid;
                 session.status = "running";
@@ -1812,6 +1825,7 @@ export const makeTerminalManagerWithOptions = Effect.fn("makeTerminalManagerWith
           session: TerminalSessionState,
         ) {
           const exitQueued = hasPendingExitEvent(session);
+          finishOutput(session.history);
           cleanupProcessHandles(session);
           if (session.process) {
             yield* clearKillFiber(session.process);

@@ -725,9 +725,23 @@ label:has(> select#reasoning-effort) select {
     [data-slot="menu-sub-trigger"]
   )[data-highlighted],
   [data-slot="menu-sub-trigger"][data-popup-open],
+  [data-slot="sidebar-menu-button"][data-active="true"],
+  [data-slot="menu-radio-item"][aria-checked="true"],
   [data-slot="command-item"][aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+
+  :is(
+    [data-slot="menu-separator"],
+    [data-slot="select-separator"],
+    [data-slot="autocomplete-separator"],
+    [data-slot="command-separator"],
+    [data-slot="combobox-separator"],
+    [data-slot="sidebar-separator"]
+  ) {
+    forced-color-adjust: none;
+    background-color: GrayText;
   }
 
   [data-slot="switch"] {

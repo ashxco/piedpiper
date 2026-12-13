@@ -27,6 +27,7 @@ export function SidebarThreadSearchInput(props: {
       <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground/60" />
       <input
         type="text"
+        dir="auto"
         role="searchbox"
         aria-label="Search threads"
         placeholder="Search threads"
@@ -154,13 +155,19 @@ export function SidebarThreadSearchResults(props: {
                     </span>
                   )}
                   {projectName ? (
-                    <span className="max-w-[40%] shrink-0 truncate text-[10px] text-muted-foreground/60">
+                    <span
+                      dir="auto"
+                      className="max-w-[40%] shrink-0 truncate text-[10px] text-muted-foreground/60"
+                    >
                       {projectName}
                     </span>
                   ) : null}
                 </span>
                 {match.snippet ? (
-                  <span className="line-clamp-2 w-full text-[11px] leading-snug text-muted-foreground/80">
+                  <span
+                    dir={textDirection(match.snippet) ?? "auto"}
+                    className="line-clamp-2 w-full text-[11px] leading-snug text-muted-foreground/80"
+                  >
                     {match.source === "branch" ? (
                       <GitBranchIcon className="mr-1 inline size-3 align-[-2px]" />
                     ) : null}

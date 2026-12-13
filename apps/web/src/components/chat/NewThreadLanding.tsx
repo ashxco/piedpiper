@@ -55,7 +55,7 @@ export const NewThreadLanding = memo(function NewThreadLanding({
                 />
               }
             >
-              <span className="min-w-0 truncate" title={activeProject.name}>
+              <span dir="auto" className="min-w-0 truncate" title={activeProject.name}>
                 {activeProject.name}
               </span>
               <ChevronDownIcon className="size-4 shrink-0 opacity-60" />
@@ -86,7 +86,9 @@ export const NewThreadLanding = memo(function NewThreadLanding({
                     }}
                   >
                     <ProjectFavicon cwd={project.cwd} className="text-muted-foreground/70!" />
-                    <span className="flex-1 truncate">{project.name}</span>
+                    <span dir="auto" className="flex-1 truncate">
+                      {project.name}
+                    </span>
                     {project.id === activeProject.id && (
                       <CheckIcon className="size-3.5 shrink-0 text-foreground/70" />
                     )}

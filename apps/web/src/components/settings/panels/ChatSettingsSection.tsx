@@ -70,6 +70,24 @@ export function ChatSettingsSection() {
       />
 
       <SettingsRow
+        id="setting-resize-image-attachments"
+        title="Resize image attachments"
+        description="Limit PNG and JPEG images to 2,000 pixels on the longest side. Claude may reject larger images in long chats."
+        resetAction={
+          <SettingDefaultResetButton setting="resizeImageAttachments" label="image resizing" />
+        }
+        control={
+          <Switch
+            checked={settings.resizeImageAttachments}
+            onCheckedChange={(checked) =>
+              updateSettings({ resizeImageAttachments: Boolean(checked) })
+            }
+            aria-label="Resize image attachments"
+          />
+        }
+      />
+
+      <SettingsRow
         id="setting-notifications"
         title="Notifications"
         description="Alert you when a thread finishes, fails or needs your input."

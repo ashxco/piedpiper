@@ -217,12 +217,12 @@ describe("makeCodexUsageLimitTracker", () => {
     expect(completed[0].payload.errorMessage).toBe("boom");
   });
 
-  it("treats 429 retry exhaustion and rate-limit errors as usage limits", () => {
+  it("distinguishes generic 429 retries from explicit usage limits", () => {
     expect(
       isCodexUsageLimitError({
         codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 429 } },
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(isCodexUsageLimitError({ codexErrorInfo: "rateLimitExceeded" })).toBe(true);
     expect(isCodexUsageLimitError({ codexErrorInfo: { usageLimitExceeded: {} } })).toBe(true);
     expect(
@@ -235,8 +235,33 @@ describe("makeCodexUsageLimitTracker", () => {
     );
   });
 
+  it("keeps the original 429 failure when quota is available or already reset", () => {
+    const error = {
+      message: "Too many requests",
+      codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 429 } },
+    };
+    for (const primary of [
+      { usedPercent: 90, resetsAt: atSeconds + 60 },
+      { usedPercent: 100, resetsAt: atSeconds - 1 },
+    ]) {
+      const tracker = makeCodexUsageLimitTracker();
+      run(tracker, makeEvent("account/rateLimits/updated", { rateLimits: { primary } }));
+      const event = makeEvent("turn/completed", {
+        turn: { id: "turn-1", status: "failed", error },
+      });
+      expect(run(tracker, event)).toEqual(mapToRuntimeEvents(event, threadId));
+    }
+    expect(isCodexUsageLimitError({ ...error, message: providerSentence })).toBe(true);
+  });
+
   it("rewrites a 429 exhaustion whose completion repeats the cause", () => {
     const tracker = makeCodexUsageLimitTracker();
+    run(
+      tracker,
+      makeEvent("account/rateLimits/updated", {
+        rateLimits: { primary: { usedPercent: 100, resetsAt: atSeconds + 60 } },
+      }),
+    );
     const exhausted = {
       message: "exceeded retry limit, last status: 429 Too Many Requests",
       codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 429 } },
@@ -249,13 +274,19 @@ describe("makeCodexUsageLimitTracker", () => {
     expect(completed.map((event) => event.type)).toEqual(["runtime.error", "turn.completed"]);
     if (completed[0]?.type !== "runtime.error") throw new Error("shape");
     expect(completed[0].payload.message).toBe(
-      "Codex usage limit reached. Send the message again once the limit resets.",
+      codexUsageLimitMessage({ primary: { usedPercent: 100, resetsAt: atSeconds + 60 } }, at),
     );
     expect(completed[0].payload.detail).toBe(exhausted.message);
   });
 
   it("rewrites a completion without error info after a suppressed 429 notification", () => {
     const tracker = makeCodexUsageLimitTracker();
+    run(
+      tracker,
+      makeEvent("account/rateLimits/updated", {
+        rateLimits: { primary: { usedPercent: 100, resetsAt: atSeconds + 60 } },
+      }),
+    );
     const message = "exceeded retry limit, last status: 429 Too Many Requests";
     expect(
       run(

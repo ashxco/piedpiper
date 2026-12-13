@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_COMPRESSIBLE_SOURCE_BYTES } from "~/lib/imageCompression";
 import {
   checkHeicImageDimensions,
+  normalizeComposerImageType,
   isComposerImageFile,
   isHeicImageFile,
   prepareComposerImageAttachment,
@@ -53,6 +54,13 @@ function makeHeicFile(options?: {
 
 afterEach(() => {
   mocks.heicTo.mockReset();
+});
+
+it("recognizes untyped JFIF without overriding an explicit non-image type", () => {
+  const file = new File(["image"], "PHOTO.JFIF", { type: "application/octet-stream" });
+  expect(isComposerImageFile(file)).toBe(true);
+  expect(normalizeComposerImageType(file).type).toBe("image/jpeg");
+  expect(isComposerImageFile({ name: "file.jfif", type: "application/pdf" })).toBe(false);
 });
 
 describe("isHeicImageFile", () => {

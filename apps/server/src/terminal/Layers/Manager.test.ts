@@ -2388,6 +2388,34 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("TerminalManager", (
     }),
   );
 
+  it.effect("writes the last output on shell exit without advancing the debounce clock", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const written = yield* Deferred.make<void>();
+      const tracked = FileSystem.FileSystem.of({
+        ...fs,
+        writeFileString: (path, contents, options) =>
+          fs
+            .writeFileString(path, contents, options)
+            .pipe(
+              Effect.tap(() =>
+                contents === "last line" ? Deferred.succeed(written, undefined) : Effect.void,
+              ),
+            ),
+      });
+      const { manager, ptyAdapter } = yield* createManager(5).pipe(
+        Effect.provideService(FileSystem.FileSystem, tracked),
+      );
+      yield* manager.open(openInput());
+      const shell = ptyAdapter.processes[0]!;
+      shell.emitData("last line");
+      yield* TestClock.adjust("1 millis");
+      expect(yield* Deferred.isDone(written)).toBe(false);
+      shell.emitExit({ exitCode: 0, signal: 0 });
+      yield* Deferred.await(written);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
   it.effect("coalesces live history writes and flushes on close without waiting the debounce", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

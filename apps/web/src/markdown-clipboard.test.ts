@@ -614,6 +614,29 @@ describe("copying rendered Markdown tables", () => {
     );
   });
 
+  it("keeps compact lists and quotes on separate lines after inline text", () => {
+    const child = new FakeElement("UL").append(new FakeElement("LI").append(new FakeText("Child")));
+    const parent = new FakeElement("LI").append(new FakeText("Parent"), child);
+    const quote = new FakeElement("BLOCKQUOTE").append(
+      new FakeText("Lead"),
+      new FakeElement("UL").append(parent),
+    );
+    expect(serializeRenderedMarkdownFragment(asNode(new FakeElement("DIV").append(quote)))).toBe(
+      "> Lead\n>\n> - Parent\n>   - Child",
+    );
+  });
+
+  it("separates terms and definitions in prose and table cells", () => {
+    const definitions = new FakeElement("DL").append(
+      new FakeElement("DT").append(new FakeText("Term")),
+      new FakeElement("DD").append(new FakeText("Meaning")),
+    );
+    expect(serializeRenderedMarkdownFragment(asNode(definitions))).toBe("Term\n\nMeaning");
+    const table = asNode(renderedTable([new FakeText("Word")], [definitions])) as Element;
+    expect(serializeTableElementToMarkdown(table)).toBe("| Word |\n| --- |\n| Term Meaning |");
+    expect(serializeTableElementToCsv(table)).toBe("Word\nTerm Meaning");
+  });
+
   it("serializes CSV with quoting for commas, quotes and collapsed whitespace", () => {
     const table = renderedTable(
       [new FakeText("File"), new FakeText("Result")],

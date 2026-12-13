@@ -192,25 +192,27 @@ export function isCollapsedCursorAdjacentToInlineToken(
 export function detectComposerTrigger(text: string, cursorInput: number): ComposerTrigger | null {
   const cursor = clampCursor(text, cursorInput);
   const lineStart = text.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
-  const linePrefix = text.slice(lineStart, cursor);
+  const line = text.slice(lineStart, cursor);
+  const linePrefix = line.trimStart();
+  const commandStart = cursor - linePrefix.length;
 
   if (linePrefix.startsWith("/")) {
     const commandMatch = /^\/(\S*)$/.exec(linePrefix);
     if (commandMatch) {
-      if (isComposerPathWord(text, lineStart, cursor)) return null;
+      if (isComposerPathWord(text, commandStart, cursor)) return null;
       const commandQuery = commandMatch[1] ?? "";
       if (commandQuery.toLowerCase() === "model") {
         return {
           kind: "slash-model",
           query: "",
-          rangeStart: lineStart,
+          rangeStart: commandStart,
           rangeEnd: cursor,
         };
       }
       return {
         kind: "slash-command",
         query: commandQuery,
-        rangeStart: lineStart,
+        rangeStart: commandStart,
         rangeEnd: cursor,
       };
     }
@@ -220,7 +222,7 @@ export function detectComposerTrigger(text: string, cursorInput: number): Compos
       return {
         kind: "slash-model",
         query: (modelMatch[1] ?? "").trim(),
-        rangeStart: lineStart,
+        rangeStart: commandStart,
         rangeEnd: cursor,
       };
     }

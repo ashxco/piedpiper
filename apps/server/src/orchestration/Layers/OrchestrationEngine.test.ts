@@ -195,6 +195,7 @@ describe("OrchestrationEngine", () => {
           getCounts: () => Effect.succeed({ projectCount: 1, threadCount: 1 }),
           getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
           getFirstActiveThreadIdByProjectId: () => Effect.succeed(Option.none()),
+          listActiveWorkspaceRoots: () => Effect.die("unused"),
           getThreadWorkspaceContext: () => Effect.succeed(Option.none()),
         }),
       ),

@@ -462,14 +462,21 @@ async function reencodeWithinBytes(
  * Prepares an image for attaching: scales an oversized PNG/JPEG to the max edge, then shrinks
  * anything still over `maxBytes`. Images that already fit keep their exact bytes.
  */
-export async function fitImageForAttachment(file: File, maxBytes: number): Promise<FitImageResult> {
+export async function fitImageForAttachment(
+  file: File,
+  maxBytes: number,
+  resize = true,
+): Promise<FitImageResult> {
   // An empty file would otherwise pass as "already fits" and attach as a broken preview.
   if (file.size === 0) return { ok: false, reason: "unreadable" };
   const header = await readFileHeader(file)
     .then(readDecodeDimensions)
     .catch(() => null);
   if (exceedsDecodablePixels(header)) return { ok: false, reason: "too-large" };
-  const fitted = await fitImageToMaxEdge(file, header);
+  // Turning resizing off preserves the original pixels, including for files
+  // that cannot fit the upload budget without downscaling.
+  if (!resize && file.size > maxBytes) return { ok: false, reason: "too-large" };
+  const fitted = resize ? await fitImageToMaxEdge(file, header) : null;
   if (fitted && fitted.file.size <= maxBytes) {
     return { ok: true, file: fitted.file, recompressed: true, imageSize: fitted.imageSize };
   }

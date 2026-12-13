@@ -57,7 +57,7 @@ import {
   subscribeBoundedResumable,
 } from "./orchestration/BoundedLiveSubscription";
 import { isPrunedReplayError } from "./orchestration/Layers/OrchestrationEventMaintenance";
-import { normalizeDispatchCommand } from "./orchestration/Normalizer";
+import { discardRejectedAttachments, normalizeDispatchCommand } from "./orchestration/Normalizer";
 import { OrchestrationEngineService } from "./orchestration/Services/OrchestrationEngine";
 import { ProjectionSnapshotQuery } from "./orchestration/Services/ProjectionSnapshotQuery";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor";
@@ -240,9 +240,11 @@ const WsRpcLayer = WsRpcGroup.toLayer(
                       ),
                     )
                 : [];
-            const result = yield* startup.enqueueCommand(
-              orchestrationEngine.dispatch(normalizedCommand),
-            );
+            const result = yield* startup
+              .enqueueCommand(orchestrationEngine.dispatch(normalizedCommand))
+              .pipe(
+                Effect.tapError((error) => discardRejectedAttachments(normalizedCommand, error)),
+              );
             const deletedThreadIds =
               normalizedCommand.type === "thread.delete"
                 ? [normalizedCommand.threadId]
