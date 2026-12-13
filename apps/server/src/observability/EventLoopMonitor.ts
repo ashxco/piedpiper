@@ -2,14 +2,11 @@ import * as NodeOS from "node:os";
 import * as NodePerfHooks from "node:perf_hooks";
 
 import type { ServerEventLoopStall } from "@piedpiper/contracts";
-import { DateTime, Effect, Layer, Ref, type Scope, ServiceMap } from "effect";
+import { DateTime, Effect, Layer, Ref, Schedule, type Scope, ServiceMap } from "effect";
 import * as Semaphore from "effect/Semaphore";
 
-// Node's delay histogram wakes a native timer every RESOLUTION_MS and records the
-// gap between wakeups, so an idle loop reads about RESOLUTION_MS and a stall of S
-// reads between S and S + RESOLUTION_MS. The resolution is subtracted, so every
-// stall over 3 s is caught at one native wakeup per second that never enters JS.
-const RESOLUTION_MS = 1000;
+// Timer lateness can undercount a stall by up to one interval.
+const LAG_TIMER_MS = 1000;
 const STALL_THRESHOLD_MS = 2000;
 const SAMPLE_INTERVAL = "30 seconds";
 // Long enough that users felt it. Shorter stalls stay in the trace file only.
@@ -31,9 +28,9 @@ export const EventLoopMonitor = ServiceMap.Reference<EventLoopMonitorShape>(
   { defaultValue: () => ({ latestNoticeableStall: Effect.undefined }) },
 );
 
-/** One sample interval as Node reports it. Delay in ns, active time in ms, CPU in µs. */
+/** One sample interval as Node reports it. Delay and active time in ms, CPU in µs. */
 export interface EventLoopReadings {
-  readonly delayMaxNs: number;
+  readonly delayMaxMs: number;
   readonly activeMs: number;
   readonly utilization: number;
   readonly usage: Pick<
@@ -57,26 +54,45 @@ export interface EventLoopSampler {
   readonly peek: Effect.Effect<EventLoopReadings>;
 }
 
-// Enables the delay histogram for the layer's lifetime.
+// Node's delay histogram drops the first gap after each reset. Include the
+// pending timer gap when sampling, even if the sample runs before the timer.
+export function makeLagTracker(intervalMs: number, startedAt: number) {
+  let previousAt = startedAt;
+  let maxLag = 0;
+  const peek = (now: number) => Math.max(maxLag, now - previousAt - intervalMs);
+  return {
+    peek,
+    tick(now: number) {
+      maxLag = peek(now);
+      previousAt = now;
+    },
+    take(now: number) {
+      const result = peek(now);
+      previousAt = now;
+      maxLag = 0;
+      return result;
+    },
+  };
+}
+
 const makeNodeSampler = Effect.gen(function* () {
-  const histogram = yield* Effect.acquireRelease(
-    Effect.sync(() => {
-      const histogram = NodePerfHooks.monitorEventLoopDelay({ resolution: RESOLUTION_MS });
-      histogram.enable();
-      return histogram;
-    }),
-    (histogram) => Effect.sync(() => histogram.disable()),
+  const now = () => NodePerfHooks.performance.now();
+  const lag = makeLagTracker(LAG_TIMER_MS, now());
+  yield* Effect.sync(() => lag.tick(now())).pipe(
+    Effect.repeat(Schedule.spaced(LAG_TIMER_MS)),
+    Effect.forkScoped,
   );
   let elu = NodePerfHooks.performance.eventLoopUtilization();
   let usage = process.resourceUsage();
 
   const readingsSinceLastRead = (
+    lagMs: number,
     nextElu: NodePerfHooks.EventLoopUtilization,
     nextUsage: NodeJS.ResourceUsage,
   ): EventLoopReadings => {
     const loop = NodePerfHooks.performance.eventLoopUtilization(nextElu, elu);
     return {
-      delayMaxNs: histogram.max,
+      delayMaxMs: Math.round(lagMs),
       activeMs: loop.active,
       utilization: loop.utilization,
       usage: {
@@ -98,15 +114,14 @@ const makeNodeSampler = Effect.gen(function* () {
     read: Effect.sync(() => {
       const nextElu = NodePerfHooks.performance.eventLoopUtilization();
       const nextUsage = process.resourceUsage();
-      const readings = readingsSinceLastRead(nextElu, nextUsage);
-      // Node skips the first gap after a reset, so a stall right at a sample boundary can be missed.
-      histogram.reset();
+      const readings = readingsSinceLastRead(lag.take(now()), nextElu, nextUsage);
       elu = nextElu;
       usage = nextUsage;
       return readings;
     }),
     peek: Effect.sync(() =>
       readingsSinceLastRead(
+        lag.peek(now()),
         NodePerfHooks.performance.eventLoopUtilization(),
         process.resourceUsage(),
       ),
@@ -115,8 +130,10 @@ const makeNodeSampler = Effect.gen(function* () {
 });
 
 /** Returns the stall to report for one sample in ms, or undefined when there was none. */
-export const stallMs = ({ delayMaxNs, activeMs }: EventLoopReadings): number | undefined => {
-  const delayMs = Math.round(delayMaxNs / 1e6) - RESOLUTION_MS;
+export const stallMs = ({
+  delayMaxMs: delayMs,
+  activeMs,
+}: EventLoopReadings): number | undefined => {
   // A stall is time spent running code, so it also counts as active time; a system
   // sleep reads as delay too, but the loop spent it idle in poll.
   if (delayMs <= STALL_THRESHOLD_MS || activeMs < delayMs) return undefined;
@@ -189,7 +206,7 @@ export const layerWith = (makeSampler: Effect.Effect<EventLoopSampler, never, Sc
         );
       }).pipe(sampling.withPermits(1));
 
-      // Never resets: a reset here would blind the histogram during a client's bootstrap work.
+      // Connections inspect the current sample without ending it.
       const peekOnConnect = sampler.peek.pipe(
         Effect.flatMap((readings) => rememberNoticeableStall(readings, stallMs(readings))),
         sampling.withPermits(1),

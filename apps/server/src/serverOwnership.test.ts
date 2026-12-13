@@ -4,8 +4,12 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import { DatabaseSync } from "node:sqlite";
 import { assert, it } from "@effect/vitest";
-import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@piedpiper/shared/serverExitCodes";
+import {
+  SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE,
+  SERVER_EXIT_CODE_STATE_DIR_OWNED,
+} from "@piedpiper/shared/serverExitCodes";
 import { Effect, Exit, Layer, Runtime, Scope } from "effect";
 import { afterEach, beforeEach, describe } from "vitest";
 
@@ -228,6 +232,31 @@ const runBun = (args: ReadonlyArray<string>) =>
   });
 
 describe.skipIf(!bunIsAvailable)("server process under Bun", () => {
+  it.effect("exits once with the incompatible database code for a newer schema", () =>
+    Effect.gen(function* () {
+      const userData = NodePath.join(stateDir, "userdata");
+      NodeFS.mkdirSync(userData);
+      const file = NodePath.join(userData, "state.sqlite");
+      const db = new DatabaseSync(file);
+      db.exec(
+        "CREATE TABLE effect_sql_migrations(migration_id INTEGER PRIMARY KEY, name TEXT); INSERT INTO effect_sql_migrations VALUES (999, 'Future')",
+      );
+      db.close();
+      const before = NodeFS.readFileSync(file);
+      const refused = yield* runBun([
+        "src/bin.ts",
+        "--base-dir",
+        stateDir,
+        "--no-browser",
+        "--port",
+        "39871",
+      ]);
+      assert.equal(refused.code, SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE, refused.output);
+      assert.include(refused.output, "IncompatibleDatabaseError");
+      assert.deepStrictEqual(NodeFS.readFileSync(file), before);
+    }),
+  );
+
   it.effect(
     "refuses a real second server with the shared exit code, then re-acquires after SIGKILL",
     () =>

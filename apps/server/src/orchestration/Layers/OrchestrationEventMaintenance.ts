@@ -18,7 +18,7 @@ const PAGE_SIZE = 50;
 const REST_MULTIPLIER = 9;
 const MIN_PAGE_REST_MS = 10;
 const MAX_VACUUM_PAGES_PER_PASS = 2048;
-const VACUUM_PAGES_BEFORE_REST = 50;
+const VACUUM_BATCH_SIZE = 4;
 // PRAGMA auto_vacuum value of a file whose free pages can be returned to the OS.
 const AUTO_VACUUM_INCREMENTAL = 2;
 const ENSURE_REPLAYABLE_OPERATION = "OrchestrationEventMaintenance.ensureReplayableFrom";
@@ -147,7 +147,7 @@ export const makeOrchestrationEventMaintenance = Effect.gen(function* () {
     return deletedEventCount;
   });
 
-  // node:sqlite steps a columnless statement once, and each step frees one page: go page by page.
+  // Cap each synchronous write and let interactive work run between batches.
   const reclaimFreePages = Effect.fn("OrchestrationEventMaintenance.reclaimFreePages")(
     function* (restAfterPage: (pageMillis: number) => Effect.Effect<void>) {
       const mode = yield* sql<{ readonly auto_vacuum: number }>`PRAGMA auto_vacuum`;
@@ -155,16 +155,14 @@ export const makeOrchestrationEventMaintenance = Effect.gen(function* () {
       if (mode[0]?.auto_vacuum !== AUTO_VACUUM_INCREMENTAL) {
         return;
       }
-      let batchStartedAt = yield* Clock.currentTimeMillis;
-      for (let page = 1; page <= MAX_VACUUM_PAGES_PER_PASS; page += 1) {
-        const free = yield* sql<{ readonly freelist_count: number }>`PRAGMA freelist_count`;
-        if ((free[0]?.freelist_count ?? 0) === 0) {
-          return;
-        }
-        yield* sql`PRAGMA incremental_vacuum(1)`;
-        if (page % VACUUM_PAGES_BEFORE_REST === 0) {
-          yield* restAfterPage((yield* Clock.currentTimeMillis) - batchStartedAt);
-          batchStartedAt = yield* Clock.currentTimeMillis;
+      const free = yield* sql<{ readonly freelist_count: number }>`PRAGMA freelist_count`;
+      const limit = Math.min(free[0]?.freelist_count ?? 0, MAX_VACUUM_PAGES_PER_PASS);
+      for (let page = 0; page < limit; page += VACUUM_BATCH_SIZE) {
+        const startedAt = yield* Clock.currentTimeMillis;
+        const batch = Math.min(VACUUM_BATCH_SIZE, limit - page);
+        yield* sql.unsafe(`PRAGMA incremental_vacuum(${batch})`);
+        if (page + batch < limit) {
+          yield* restAfterPage((yield* Clock.currentTimeMillis) - startedAt);
         }
       }
     },

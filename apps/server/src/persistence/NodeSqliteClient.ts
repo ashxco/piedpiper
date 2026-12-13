@@ -28,6 +28,9 @@ import { SqlError, classifySqliteError } from "effect/unstable/sql/SqlError";
 import * as Statement from "effect/unstable/sql/Statement";
 
 const ATTR_DB_SYSTEM_NAME = "db.system.name";
+// Each incremental vacuum step yields one zero-column row. run() would
+// stop after one page. Drain only explicitly bounded requests.
+const BOUNDED_VACUUM = /^\s*PRAGMA\s+incremental_vacuum\s*\(\s*[1-9]\d{0,3}\s*\)/i;
 const ROLLBACK = "ROLLBACK";
 
 export const TypeId: TypeId = "~local/sqlite-node/SqliteClient";
@@ -166,7 +169,7 @@ const makeWithDatabase = Effect.fn("makeWithDatabase")(function* (
       if (cached !== undefined) {
         return cached;
       }
-      const value = statement.columns().length > 0;
+      const value = statement.columns().length > 0 || BOUNDED_VACUUM.test(statement.sourceSQL);
       statementReaderCache.set(statement, value);
       return value;
     };

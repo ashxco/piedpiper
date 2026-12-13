@@ -1075,10 +1075,13 @@ function scheduleBackendRestart(reason: string, options?: { readonly fatal?: boo
   }, delayMs);
 }
 
-async function showBackendFailureDialog(reason: string): Promise<void> {
+async function showBackendFailureDialog(
+  reason: string,
+  incompatibleDatabase = false,
+): Promise<void> {
   backendFailureDialogOpen = true;
-  console.error(`[desktop] backend failed to start repeatedly (${reason}); giving up`);
-  desktopLogging.writeHeader(`backend crash loop detected reason=${sanitizeLogValue(reason)}`);
+  console.error(`[desktop] backend startup stopped (${reason})`);
+  desktopLogging.writeHeader(`backend startup stopped reason=${sanitizeLogValue(reason)}`);
   const detail = formatBackendFailureDetail({
     reason,
     outputTail: backendOutputTail.text(),
@@ -1091,11 +1094,15 @@ async function showBackendFailureDialog(reason: string): Promise<void> {
       const options: Electron.MessageBoxOptions = {
         type: "error",
         title: "Pied Piper backend failed to start",
-        message: "The Pied Piper backend keeps exiting during startup.",
+        message: incompatibleDatabase
+          ? "This version cannot open your database. Use the version that last opened it or install a compatible update."
+          : "The Pied Piper backend keeps exiting during startup.",
         detail,
-        buttons: ["Retry", "Copy Details", "Quit"],
+        buttons: incompatibleDatabase
+          ? ["Quit", "Copy Details"]
+          : ["Retry", "Copy Details", "Quit"],
         defaultId: 0,
-        cancelId: 2,
+        cancelId: incompatibleDatabase ? 0 : 2,
         noLink: true,
       };
       const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
@@ -1106,8 +1113,8 @@ async function showBackendFailureDialog(reason: string): Promise<void> {
         clipboard.writeText(detail);
         continue;
       }
-      if (response === 0) break;
-      requestQuit("backend-crash-loop");
+      if (!incompatibleDatabase && response === 0) break;
+      requestQuit(incompatibleDatabase ? "incompatible-database" : "backend-crash-loop");
       return;
     }
   } finally {
@@ -1275,6 +1282,8 @@ function startBackend(): void {
     });
     if (action.kind === "retry-state-dir") retryBackendWhileStateDirOwned(action.delayMs);
     else if (action.kind === "ask-state-dir") void showBackendStateDirOwnedDialog();
+    else if (action.kind === "incompatible-database")
+      void showBackendFailureDialog("incompatible database", true);
     else if (action.kind === "restart") scheduleBackendRestart(action.reason);
   });
 }
@@ -1468,7 +1477,18 @@ function registerIpcHandlers(): void {
           properties: ["openDirectory", "createDirectory"],
         });
     if (result.canceled) return null;
-    return result.filePaths[0] ?? null;
+    const folder = result.filePaths[0];
+    // Project roots are trimmed in storage. Never hand the renderer a path
+    // that would identify a different directory after normalization.
+    if (folder && folder !== folder.trimEnd()) {
+      await dialog.showMessageBox({
+        type: "error",
+        message: "This folder name ends in whitespace.",
+        detail: "Rename the folder or choose another one to avoid opening a different project.",
+      });
+      return null;
+    }
+    return folder ?? null;
   });
 
   ipcMain.removeHandler(PICK_PROJECT_FAVICON_CHANNEL);

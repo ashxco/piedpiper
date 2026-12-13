@@ -1,11 +1,15 @@
 import { Effect, Layer, FileSystem, Path } from "effect";
 import * as SqlClient from "effect/unstable/sql/SqlClient";
 
-import { runMigrations } from "../Migrations.ts";
+import { checkMigrationHistory, runMigrations } from "../Migrations.ts";
 import { ServerConfig } from "../../config.ts";
 import { backupBeforeV2Migration } from "../../orchestration-v2/DatabaseBackup.ts";
 
 type RuntimeSqliteLayerConfig = {
+  readonly readonly?: boolean;
+  readonly readwrite?: boolean;
+  readonly create?: boolean;
+  readonly disableWAL?: boolean;
   readonly filename: string;
   readonly spanAttributes?: Record<string, unknown>;
 };
@@ -69,6 +73,21 @@ export const makeSqlitePersistenceLive = Effect.fn("makeSqlitePersistenceLive")(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+
+  // Check before opening a writer, switching journal modes or creating a V2 backup.
+  if (yield* fs.exists(dbPath)) {
+    yield* checkMigrationHistory.pipe(
+      Effect.provide(
+        makeRuntimeSqliteLayer({
+          filename: dbPath,
+          readonly: true,
+          readwrite: false,
+          create: false,
+          disableWAL: true,
+        }),
+      ),
+    );
+  }
 
   return Layer.provideMerge(
     setup,

@@ -331,7 +331,6 @@ export interface ChatComposerProps {
 
   // Layout context
   resolvedTheme: "light" | "dark";
-  scheduleStickToBottom: () => void;
   /** Called when files are dropped on the composer. */
   onFileDrop: (files: File[]) => void;
   /** Called on every edit typed into the prompt editor (feeds the typing guard). */
@@ -439,7 +438,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onInterrupt,
     onImplementPlanInNewThread,
     resolvedTheme,
-    scheduleStickToBottom,
     onFileDrop,
     onComposerEditorTyping,
     onComposerEditorFocusChange,
@@ -684,7 +682,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // ---------- Compact layout detection (local) ----------
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const composerFormRef = useRef<HTMLFormElement>(null);
-  const composerFormHeightRef = useRef(0);
 
   useLayoutEffect(() => {
     const composerForm = composerFormRef.current;
@@ -694,27 +691,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         hasWideActions: composerFooterHasWideActions,
       });
 
-    composerFormHeightRef.current = composerForm.getBoundingClientRect().height;
     setIsComposerPrimaryActionsCompact(measurePrimaryActionsCompact());
     if (typeof ResizeObserver === "undefined") return;
 
-    const shouldAutoScrollRef = { current: true };
-    const observer = new ResizeObserver((entries) => {
-      const [entry] = entries;
-      if (!entry) return;
+    const observer = new ResizeObserver(() => {
       setIsComposerPrimaryActionsCompact(measurePrimaryActionsCompact());
-      const nextHeight = entry.contentRect.height;
-      const previousHeight = composerFormHeightRef.current;
-      composerFormHeightRef.current = nextHeight;
-      if (previousHeight > 0 && Math.abs(nextHeight - previousHeight) < 0.5) return;
-      if (!shouldAutoScrollRef.current) return;
-      scheduleStickToBottom();
     });
     observer.observe(composerForm);
     return () => {
       observer.disconnect();
     };
-  }, [threadId, composerFooterHasWideActions, scheduleStickToBottom]);
+  }, [threadId, composerFooterHasWideActions]);
 
   // The "+" menu and model picker are hidden while an approval or a question is pending.
   const composerControlsShown = areComposerControlsShown({

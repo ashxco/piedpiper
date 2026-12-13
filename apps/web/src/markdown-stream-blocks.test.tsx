@@ -27,6 +27,14 @@ const html = (source: string) =>
     .replace(/>\s+</g, "><")
     .trim();
 
+it("keeps links and footnotes after a long run of closing brackets", () => {
+  const brackets = "]".repeat(20_000);
+  const result = html(`${brackets} [next](https://example.com) [^note]\n\n[^note]: footnote`);
+  expect(result).toContain(brackets);
+  expect(result).toContain('href="https://example.com"');
+  expect(result).toContain("data-footnote-ref");
+});
+
 describe("splitMarkdownBlocks", () => {
   it.each([
     "# Title\n\nFirst paragraph with `code` and **bold**.\n\nSecond [link](https://example.com).",

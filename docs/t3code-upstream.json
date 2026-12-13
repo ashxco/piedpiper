@@ -3,9 +3,9 @@
   "repository": "https://github.com/pingdotgg/t3code",
   "branch": "main",
   "reviewedThrough": {
-    "sha": "1b9162fb3b74d9b80a16d4107f7a3ea908f00e94",
-    "committedAt": "2026-12-13T01:09:12Z",
-    "reviewedAt": "2026-12-13T01:28:07Z"
+    "sha": "8bf2df568edf64067d96ecfcfae7f7deedf0a88e",
+    "committedAt": "2026-12-13T09:23:00Z",
+    "reviewedAt": "2026-12-13T09:39:32Z"
   },
   "outOfScope": [
     {
@@ -57578,6 +57578,546 @@
         }
       ],
       "completedAt": "2026-12-13T01:28:07Z"
+    },
+    {
+      "fromExclusive": "1b9162fb3b74d9b80a16d4107f7a3ea908f00e94",
+      "toInclusive": "8bf2df568edf64067d96ecfcfae7f7deedf0a88e",
+      "toCommittedAt": "2026-12-13T09:23:00Z",
+      "startedAt": "2026-12-13T09:28:35Z",
+      "status": "completed",
+      "comparison": {
+        "status": "ahead",
+        "commitCount": 70,
+        "uniqueCommitCount": 70,
+        "allPagesFetched": true
+      },
+      "note": "Verified the full comparison against git rev-list. Adapted relevant changes to the local SQLite schema, provider bridge, Electron lifecycle and Lexical editor. Earlier deferred items remain recorded in their original reviews.",
+      "commits": [
+        {
+          "sha": "6e60067ac01b15d292671233fc2c32ff10509520",
+          "subject": "fix(web): a right-to-left project name in the link picker reads right to left (#54669)",
+          "status": "not_applicable",
+          "reason": "Pied Piper has no thread link picker with project labels."
+        },
+        {
+          "sha": "b55844a66cad1173475c3171a89890e309a21dcb",
+          "subject": "fix(provider-core): update checks find Homebrew releases before brew update runs (#54672)",
+          "status": "not_applicable",
+          "reason": "The local provider registry does not maintain Homebrew releases."
+        },
+        {
+          "sha": "95b847df762b26c5ace533f8e76d2c779634db49",
+          "subject": "fix(server): carry unread steers into Codex restarts (#54670)",
+          "status": "not_applicable",
+          "reason": "There are no durable steer receipts or unread steer replay worker in the local Codex bridge."
+        },
+        {
+          "sha": "3b2dd81590ea694471cae3f9c6e9a1ef4e2ecdf9",
+          "subject": "perf(server): store execution node provider IDs only in the payload (#54683)",
+          "status": "not_applicable",
+          "reason": "There is no execution node projection with a duplicate provider ID column in this schema."
+        },
+        {
+          "sha": "4e3c367a66ae19ad3e74679c1fa5352fa8c5c1f9",
+          "subject": "perf(server): reclaim SQLite space in small batches (#54684)",
+          "status": "adopted",
+          "reason": "Drain each bounded incremental vacuum statement and read the free page count once per pass.",
+          "localFiles": [
+            "apps/server/src/persistence/NodeSqliteClient.ts",
+            "apps/server/src/orchestration/Layers/OrchestrationEventMaintenance.ts",
+            "apps/server/src/orchestration/Layers/OrchestrationEventMaintenance.test.ts"
+          ],
+          "verification": "Passed the server suite including page reclamation and yields between batches. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "14ecb95065de28c08501f32f3fd13f8d1ea5b342",
+          "subject": "perf(server): reduce SQLite growth from repeated thread IDs (#54685)",
+          "status": "not_applicable",
+          "reason": "The upstream projection tables that repeat text IDs and their integer thread key migration are absent here."
+        },
+        {
+          "sha": "bf4a56c8cdedb2308a1463e28979a6539fab440b",
+          "subject": "fix(source-control): skip missing CLIs when identifying unknown remotes (#54660)",
+          "status": "not_applicable",
+          "reason": "The local GitHub integration does not probe unknown remotes with multiple forge CLIs."
+        },
+        {
+          "sha": "a99e9f5ea6747262fe5f5135a24c99d06a736983",
+          "subject": "perf(server): let SQLite reuse space from three unused projection indexes (#54682)",
+          "status": "not_applicable",
+          "reason": "None of the three redundant projection indexes exist locally."
+        },
+        {
+          "sha": "b99e9444262589e986bbafa2812d384f00755193",
+          "subject": "fix(desktop): stop retrying incompatible database migrations (#54691)",
+          "status": "adopted",
+          "reason": "Stop the desktop restart loop on a dedicated incompatible database exit code. Offer Quit and Copy Details.",
+          "localFiles": [
+            "apps/desktop/src/backendLifecycle.ts",
+            "apps/desktop/src/backendLifecycle.test.ts",
+            "apps/desktop/src/main.ts",
+            "packages/shared/src/serverExitCodes.ts",
+            "apps/server/src/persistence/Migrations.ts",
+            "apps/server/src/serverOwnership.test.ts"
+          ],
+          "verification": "Passed desktop, shared and server suites including restart classification and a real Bun startup failure. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "6683f5f5cf3ca2ab809947a028bfd0c37b4daf7b",
+          "subject": "fix(web): a right-to-left parent thread title reads right to left in the side chat Lineage panel (#54675)",
+          "status": "not_applicable",
+          "reason": "Side chat lineage panels are absent."
+        },
+        {
+          "sha": "335a33ed7086f15259c96f9160feefe06ae2af14",
+          "subject": "fix(server): refuse unsupported databases before writing to them (#54688)",
+          "status": "adopted",
+          "reason": "Validate existing migration history read-only before opening a writer or preparing backups. Reject newer, missing or conflicting migrations.",
+          "localFiles": [
+            "apps/server/src/persistence/Migrations.ts",
+            "apps/server/src/persistence/Layers/Sqlite.ts",
+            "apps/server/src/persistence/Layers/Sqlite.test.ts",
+            "apps/server/src/serverOwnership.test.ts",
+            "packages/shared/src/serverExitCodes.ts"
+          ],
+          "verification": "Passed server and shared suites including unchanged database bytes, no backup on rejection and subprocess exit status. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "8cce58541cc9e3de69ede0328ea044a2736e6f23",
+          "subject": "fix(web): find the default font by its displayed name (#54647)",
+          "status": "not_applicable",
+          "reason": "Local font settings accept text directly and have no searchable default option."
+        },
+        {
+          "sha": "25363696f060801ab3c0fab66f4c3caff34f1d8d",
+          "subject": "fix(server): a late steer failure no longer restarts a stopped thread (#54053)",
+          "status": "not_applicable",
+          "reason": "Pied Piper has no failed steer worker that automatically starts another turn."
+        },
+        {
+          "sha": "586c0fcf580e60fa824dfd76b6ed5a0dc719246e",
+          "subject": "fix(server): Stop clears approvals when the provider turn ends (#54073)",
+          "status": "adopted",
+          "reason": "Resolve outstanding Codex approvals and input requests when the matching turn ends without individual resolution events.",
+          "localFiles": [
+            "apps/server/src/codexAppServerManager.ts",
+            "apps/server/src/codexAppServerManager.test.ts"
+          ],
+          "verification": "Passed server suite including interrupted turn cleanup. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "a5b1bffa6801d83fd1979c9d162ef2b04385a8f5",
+          "subject": "fix(server): only repair the database on the requested restart (#54689)",
+          "status": "not_applicable",
+          "reason": "No doctor command or restart flag requests database repair here."
+        },
+        {
+          "sha": "0d70732075ee7a895054fc1bddcb60fa9e460df0",
+          "subject": "fix(mobile): tapping a Home row during sync no longer drops the first tap (#53693)",
+          "status": "not_applicable",
+          "reason": "This repository does not include the mobile client."
+        },
+        {
+          "sha": "9ba88d552f9bda5bfcc61eb310a67629f0d2f918",
+          "subject": "perf(server): reuse gain history during speech synthesis (#54704)",
+          "status": "not_applicable",
+          "reason": "There is no speech synthesis pipeline here."
+        },
+        {
+          "sha": "3bb732d804e584dd8a5ebf1a0d90c232cd98fbeb",
+          "subject": "fix(web): keep large file line numbers inside their gutter (#54692)",
+          "status": "not_applicable",
+          "reason": "No file editor preview with the upstream line number gutter is shipped."
+        },
+        {
+          "sha": "fa3285d2f238a3a032e05f7c5cc8c0d8443ab991",
+          "subject": "fix(pull-requests): show merge conflicts without a second refresh (#54666)",
+          "status": "not_applicable",
+          "reason": "The pull request page and its conflict refresh workflow are absent."
+        },
+        {
+          "sha": "eb90b791e34b4980a9a69e6df58758a6f613c364",
+          "subject": "fix(web): copying path from a file tab now copies the full path (#52550)",
+          "status": "not_applicable",
+          "reason": "There is no file tab copy action in this client."
+        },
+        {
+          "sha": "81fe483072c312e604dec9d2e59e819290df60bf",
+          "subject": "fix(shared): keep inline grep matches when a filename contains :0: (#45357)",
+          "status": "not_applicable",
+          "reason": "The local search path does not parse the inline grep protocol."
+        },
+        {
+          "sha": "2270dfa3fdfbea5789816f2d7abc62ab320a5ce2",
+          "subject": "fix(web): the draft project tooltip lays a right-to-left name out right to left (#54699)",
+          "status": "already_present",
+          "reason": "NewThreadLanding puts the native title on the existing direction-aware project span."
+        },
+        {
+          "sha": "a932a32ebe0b19ff2eea13c2086ee8ddcdb78da2",
+          "subject": "fix(server): preserve comment edit times in pull_request_read (#54708)",
+          "status": "not_applicable",
+          "reason": "There is no pull_request_read comment mapper here."
+        },
+        {
+          "sha": "80944bb2ff51764e70df1b89bc394e1d6c157c0b",
+          "subject": "fix(threads): hide settled groups from Add to group (#54720)",
+          "status": "not_applicable",
+          "reason": "The sidebar has no Add to group picker for settled groups."
+        },
+        {
+          "sha": "d6f2effc27cc9e2bdafc131125352a3c6966d6b2",
+          "subject": "fix(web): the thread header title tooltip lays a right-to-left title out right to left (#54719)",
+          "status": "adopted",
+          "reason": "Give the thread title tooltip the same text direction as its label.",
+          "localFiles": ["apps/web/src/components/chat/ChatHeader.tsx"],
+          "verification": "Passed web unit and browser suites. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "6e0f267fcfa9b48d9180a5f7ad30d7287feb8a8d",
+          "subject": "test(web): composer remount test fires only the pending destruction timer (#54730)",
+          "status": "not_applicable",
+          "reason": "The composer uses Lexical and has no Tiptap destruction timer test."
+        },
+        {
+          "sha": "3c0fd36f4c18fe8fdd3f0bb1c9803f763158f7a3",
+          "subject": "perf(server): skip old tool output when opening long threads (#54640)",
+          "status": "not_applicable",
+          "reason": "Local thread loading does not query the execution node tool output projection."
+        },
+        {
+          "sha": "618ec8a30f3316cd80d38c6ba1dd460694a93f22",
+          "subject": "fix(web): streamed replies keep text inside details blocks (#54718)",
+          "status": "already_present",
+          "reason": "The stream splitter already keeps the full reply together when it encounters details or summary markup."
+        },
+        {
+          "sha": "c5043609b36d09adc04bf3e40c4c3b6e317810fb",
+          "subject": "perf(server): skip parent reads when a fork fills the first page (#54725)",
+          "status": "not_applicable",
+          "reason": "The local timeline does not page through a union of own and parent history."
+        },
+        {
+          "sha": "0e7f51cc1ba94b34af2ff7a48254f49f75a509b0",
+          "subject": "fix(server): sweep a released session's threads once, not once per subscriber (#54724)",
+          "status": "not_applicable",
+          "reason": "There is no per-subscriber released session sweep in the local event stream."
+        },
+        {
+          "sha": "6d955515f37eb81fcc514c4ea6734581c41d80ff",
+          "subject": "fix(shared): recognize MPEG transport-stream recordings without treating TypeScript as video (#44839)",
+          "status": "not_applicable",
+          "reason": "No transport stream video preview detector is used here."
+        },
+        {
+          "sha": "013c6dd9eede6cb30cc879364bd956d5572fdccf",
+          "subject": "fix(web): saved view tooltips lay out right-to-left names right to left (#54723)",
+          "status": "not_applicable",
+          "reason": "Saved view tooltips are absent."
+        },
+        {
+          "sha": "c3d4c9456c23a484d577429b345b0e07a4cb4703",
+          "subject": "fix(desktop): comments in the pick preload no longer change the annotation stylesheet (#54746)",
+          "status": "not_applicable",
+          "reason": "The Electron shell has no annotation pick preload stylesheet."
+        },
+        {
+          "sha": "0687178737f66af57d9b5dd8d06289e044aa67e1",
+          "subject": "fix(web): lay out Lineage row tooltip titles by text direction (#54735)",
+          "status": "not_applicable",
+          "reason": "There are no lineage rows in this client."
+        },
+        {
+          "sha": "8e055e0507494e70c037387f438346031e7343be",
+          "subject": "perf(shared): skip Markdown image scans for replies without image markers (#54739)",
+          "status": "adopted",
+          "reason": "Apply the marker check to the local streamed Markdown file chip scan. Plain text cannot contain either supported marker.",
+          "localFiles": ["apps/web/src/markdown-stream-blocks.ts"],
+          "verification": "Passed web unit and browser suites including stream splitting tests. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "69332bfe5147839fe401f6fde2388a9a00f0be4c",
+          "subject": "fix(web): copying a compact raw HTML table or code block after text keeps it on its own line (#54745)",
+          "status": "adopted",
+          "reason": "Start wrapped Markdown tables and highlighted code on their own lines after inline text.",
+          "localFiles": [
+            "apps/web/src/markdown-clipboard.ts",
+            "apps/web/src/markdown-clipboard.test.ts"
+          ],
+          "verification": "Passed web unit and browser suites including compact block serialization. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "997eba651a99bba1385ed4b4774fd9ec4981780f",
+          "subject": "fix(web): a moved thread's copy no longer follows to a machine that is turned off (#54732)",
+          "status": "not_applicable",
+          "reason": "Thread handoff between machines is absent."
+        },
+        {
+          "sha": "40b7b084680e7f642cb561768cac3da4b569dac7",
+          "subject": "fix(gitlab): avoid loading every linked issue's discussion at startup (#54539)",
+          "status": "not_applicable",
+          "reason": "Pied Piper does not load GitLab discussions."
+        },
+        {
+          "sha": "4d68ff2b6316ca9605fa8a5489b3d8b6acad5b56",
+          "subject": "fix(web): keep right-to-left action names in order in project settings (#54760)",
+          "status": "not_applicable",
+          "reason": "There is no project action editor in settings."
+        },
+        {
+          "sha": "493b7b171b76cb72f6b00544814ffb0a4938eccb",
+          "subject": "fix(web): a right-to-left commit subject in the Commits menu tooltip reads right to left (#54756)",
+          "status": "not_applicable",
+          "reason": "The upstream commits menu is outside the local Git interface."
+        },
+        {
+          "sha": "7002b81aa13f7f0901b062f8d8f237312dd0467e",
+          "subject": "fix(web): keep right-to-left repository names in order in worktree threads (#54761)",
+          "status": "not_applicable",
+          "reason": "There is no multi-repository worktree thread picker."
+        },
+        {
+          "sha": "0293139ef5807fcfd61668ca5919dd86ef3eed85",
+          "subject": "perf(server): forks page older own history without reading their parents (#54774)",
+          "status": "not_applicable",
+          "reason": "Local history has no parent fork pagination query."
+        },
+        {
+          "sha": "707d228c0fca8993e0a186cbab9b061f0ed83487",
+          "subject": "fix(web): keep the folder picker from opening a sibling project (#54728)",
+          "status": "adopted",
+          "reason": "Reject native folder picker results that would be silently trimmed to another project by storage.",
+          "localFiles": ["apps/desktop/src/main.ts"],
+          "verification": "Passed desktop suite and checked the shared Electron picker return path by inspection. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "543fb334a9d3ac9482c98435f6bd96f56b8cd888",
+          "subject": "fix(web): copying a table cell with a rule keeps the text on each side apart (#54770)",
+          "status": "already_present",
+          "reason": "HR already separates CSV cell content through LINE_START_TAGS. Added a regression test for text on both sides of a rule."
+        },
+        {
+          "sha": "4686cc9ca9418fbef01d95466be43f66f2df5b8d",
+          "subject": "fix(web): a shrinking question panel no longer jumps the followed chat to an earlier turn (#54780)",
+          "status": "adopted",
+          "reason": "Keep followed chat at the end as question panels shrink. Preserve the position of readers who scrolled up.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/components/ChatView.browser.tsx",
+            "apps/web/src/components/chat/ChatComposer.tsx",
+            "apps/web/src/components/chat/ChatComposer.browser.tsx"
+          ],
+          "verification": "Passed web unit and browser suites including resizing while pinned and while reading earlier messages. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "5c02dd6482a79deddaeed20b3cec47375a15ae05",
+          "subject": "fix(web): keep right-to-left folder names in order in project settings (#54777)",
+          "status": "not_applicable",
+          "reason": "Local project settings do not list multiple repository folder names."
+        },
+        {
+          "sha": "b6450c94b288850400b3626a7ab80766e390288b",
+          "subject": "fix(web): lay out right-to-left sheet tab names right to left (#54786)",
+          "status": "not_applicable",
+          "reason": "There are no spreadsheet preview tabs."
+        },
+        {
+          "sha": "de3cb7a90ad43faeb67d1f9434fbc4bde0a78d77",
+          "subject": "fix(shared): break use-cap score ties by settled state before uncapped use (#54766)",
+          "status": "not_applicable",
+          "reason": "The command palette does not use the upstream capped usage score or settled groups."
+        },
+        {
+          "sha": "7175fda037eb0a9017848f5000529c774b03c9ff",
+          "subject": "fix(server): tell agents local html images are inlined outside html's limit (#54772)",
+          "status": "not_applicable",
+          "reason": "The upstream local HTML preview tool and image inlining budget are absent."
+        },
+        {
+          "sha": "a38e8c9583b4bb2df00a1e20a63a7aacf254f116",
+          "subject": "fix(web): keep chat pinned to end when panels resize during a turn (#54784)",
+          "status": "adopted",
+          "reason": "Observe viewport and timeline resizes and distinguish virtual row remeasurement from scrolling up.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/components/ChatView.browser.tsx",
+            "apps/web/src/components/chat/ChatComposer.tsx",
+            "apps/web/src/components/chat/ChatComposer.browser.tsx"
+          ],
+          "verification": "Passed web unit and browser suites including resizing while pinned and while reading earlier messages. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "4480110b5758633c2d736cccca4bec050bc4a3d3",
+          "subject": "fix(web): Cmd+G and Cmd+Shift+G step thread find matches (#54799)",
+          "status": "adopted",
+          "reason": "Step forward or backward with Cmd/Ctrl+G and Shift in thread find. Keep composition events out of shortcut handling.",
+          "localFiles": [
+            "apps/web/src/keybindings.ts",
+            "apps/web/src/keybindings.test.ts",
+            "apps/web/src/components/chat/ThreadFindBar.tsx",
+            "apps/web/src/components/chat/ThreadFindBar.browser.tsx",
+            "apps/web/src/components/ChatView.tsx"
+          ],
+          "verification": "Passed web unit and browser suites including shortcut direction and match navigation. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "7f4d872e93022bcd33ece15df7224e3dca03484b",
+          "subject": "fix(web): keep right-to-left model names in order in provider settings (#54795)",
+          "status": "adopted",
+          "reason": "Isolate the direction of custom model names in provider settings.",
+          "localFiles": ["apps/web/src/components/settings/panels/GeneralSettingsPanel.tsx"],
+          "verification": "Passed web unit and browser suites. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "89870612ff04952c230126723b0f8679eba798a9",
+          "subject": "fix(web): a long branch name wraps inside the commit dialog (#54801)",
+          "status": "not_applicable",
+          "reason": "The commit dialog was deliberately removed."
+        },
+        {
+          "sha": "26a2b1b44a77ff44365856efb957f0f3eea8044b",
+          "subject": "fix(antigravity): subagent trees keep agy alive after an interim status message (#54813)",
+          "status": "not_applicable",
+          "reason": "The Antigravity adapter is absent."
+        },
+        {
+          "sha": "103f22442cd8c9c3d5eec3b5b74547450c584a48",
+          "subject": "fix(shared): long runs of \"]\" no longer freeze the server during Find in thread (#54811)",
+          "status": "adopted",
+          "reason": "Apply upstream micromark memoization patches to the local Markdown renderer to avoid repeated scans of unmatched closing brackets. Local find searches text directly.",
+          "localFiles": [
+            "patches/micromark-core-commonmark@2.0.3.patch",
+            "patches/micromark-extension-gfm-footnote@2.1.0.patch",
+            "package.json",
+            "bun.lock",
+            "apps/web/src/markdown-stream-blocks.test.tsx"
+          ],
+          "verification": "Passed web unit and browser suites including a run of 20,000 closing brackets followed by links and a footnote. In isolated installs with matching versions, median parse and render time over five runs fell from 3,709 ms to 27 ms for this input, with identical HTML hashes. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "ecc513af144846a71f2f609444fdad73002040fe",
+          "subject": "fix(web): keep a seven-digit search line number inside its column (#54816)",
+          "status": "not_applicable",
+          "reason": "The project content search line number column is absent."
+        },
+        {
+          "sha": "79a907358466f5610f1c80ba1295c12ba32651ec",
+          "subject": "fix(web): keep queued follow-ups in order between turns (#54822)",
+          "status": "adopted",
+          "reason": "Keep a follow-up queued through the connecting phase so it cannot start in the gap between turns.",
+          "localFiles": [
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/components/ChatView.browser.tsx"
+          ],
+          "verification": "Passed web unit and browser suites including the queued follow-up transition. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "2640f12349c1d633347e5d138ed0ae6ef55d1206",
+          "subject": "fix(server): background status fetch catches up with a busy remote (#54829)",
+          "status": "already_present",
+          "reason": "GitCore already performs a single fetch with hooks disabled. It has no preliminary dry run that could miss a moving remote."
+        },
+        {
+          "sha": "7a07df6a5a44be112646db47ae5072dfa6fc8c95",
+          "subject": "fix(web): a right-to-left theme name reads in order in the theme list (#54826)",
+          "status": "not_applicable",
+          "reason": "There is no custom theme list in this client."
+        },
+        {
+          "sha": "da89351987ae1da2309b270e913d699550f3e9d1",
+          "subject": "fix(server): keep Git origin identity during onboarding (#54823)",
+          "status": "not_applicable",
+          "reason": "Pied Piper has no upstream onboarding checkout that substitutes a resolved URL for origin."
+        },
+        {
+          "sha": "04497843fb0fe14cedb766765aa4a134ca2045b6",
+          "subject": "fix(web): copying a compact raw HTML div after text keeps it on its own line (#54831)",
+          "status": "adopted",
+          "reason": "Treat compact div, section and article wrappers as block boundaries when copying rendered Markdown.",
+          "localFiles": [
+            "apps/web/src/markdown-clipboard.ts",
+            "apps/web/src/markdown-clipboard.test.ts"
+          ],
+          "verification": "Passed web unit and browser suites including inline text preceding a block. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "3fef0d0625fb261f8abf1082d05c62ba8c32d5ae",
+          "subject": "fix(web): Tab and Shift+Tab indent every selected list line in the composer (#54832)",
+          "status": "adopted",
+          "reason": "Read Lexical selection offsets and apply Tab or Shift+Tab across the selected list lines.",
+          "localFiles": [
+            "apps/web/src/composer-list-continuation.ts",
+            "apps/web/src/composer-list-continuation.test.ts",
+            "apps/web/src/components/ChatView.tsx",
+            "apps/web/src/components/ChatView.browser.tsx",
+            "apps/web/src/components/ComposerPromptEditor.tsx"
+          ],
+          "verification": "Passed web unit and browser suites including multi-line indent and outdent in the editor. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "2a5a659c7c934acf137b49438db393f09d539eaa",
+          "subject": "fix(web): themes whose names differ only in a non-Latin script no longer share an id (#54839)",
+          "status": "not_applicable",
+          "reason": "Pied Piper does not generate theme IDs from imported theme names."
+        },
+        {
+          "sha": "0736ce0d6874aec63c0973603f37a202f1a73dae",
+          "subject": "fix(web): right-to-left browser profile names read right to left (#54828)",
+          "status": "not_applicable",
+          "reason": "The browser profile selector is absent."
+        },
+        {
+          "sha": "e10e6d3f8f90f00d2da238a100cc914912a7984d",
+          "subject": "fix(web): side chat tab tooltip keeps right-to-left titles right to left (#54841)",
+          "status": "not_applicable",
+          "reason": "There are no side chat tabs."
+        },
+        {
+          "sha": "9c07e7f3aa7d3e7632b024fdee6c64d288717472",
+          "subject": "fix(acp): reopen threads after a restart when the agent cannot load or resume (#54810)",
+          "status": "not_applicable",
+          "reason": "Pied Piper has no ACP adapter."
+        },
+        {
+          "sha": "9b33da620a86b8a115de6108d8f6f1d825453309",
+          "subject": "fix(cli): avoid opening the wrong startup folder (#54842)",
+          "status": "adopted",
+          "reason": "Guard CLI and startup paths whose trailing whitespace or symlink target would cause the wrong project to open.",
+          "localFiles": [
+            "apps/server/src/cwdArgument.ts",
+            "apps/server/src/cli.ts",
+            "apps/server/src/cli-config.test.ts",
+            "apps/server/src/serverRuntimeStartup.ts"
+          ],
+          "verification": "Passed server suite including startup directory and symlink cases. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "5569499d2e858f13b6cd558185f390e3da0936f4",
+          "subject": "fix(web): a right-to-left usage source label reads in order in provider settings (#54847)",
+          "status": "not_applicable",
+          "reason": "There is no editable provider usage source label in local settings."
+        },
+        {
+          "sha": "1d416fab14b4e75d8e74c58ee310369ab16e8d4d",
+          "subject": "fix(web): a right-to-left provider or project name reads in order as a settings section title (#54845)",
+          "status": "adopted",
+          "reason": "Let settings section titles choose their text direction independently of surrounding controls.",
+          "localFiles": ["apps/web/src/components/settings/panels/SettingsPrimitives.tsx"],
+          "verification": "Passed web unit and browser suites. Passed bun fmt, bun lint and bun typecheck."
+        },
+        {
+          "sha": "8bf2df568edf64067d96ecfcfae7f7deedf0a88e",
+          "subject": "fix(server): record event loop stalls that cross a sample boundary (#54844)",
+          "status": "adopted",
+          "reason": "Account for delayed event loop ticks at the sample boundary with a monotonic timer and preserve pending lag on peek.",
+          "localFiles": [
+            "apps/server/src/observability/EventLoopMonitor.ts",
+            "apps/server/src/observability/EventLoopMonitor.test.ts"
+          ],
+          "verification": "Passed server suite including pending delay and sample boundary tests. Passed bun fmt, bun lint and bun typecheck."
+        }
+      ],
+      "completedAt": "2026-12-13T09:39:32Z"
     }
   ],
   "baselineReview": {

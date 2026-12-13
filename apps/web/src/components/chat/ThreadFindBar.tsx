@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { createPortal } from "react-dom";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { findStepFromShortcut } from "~/keybindings";
 import { MAX_THREAD_MESSAGES } from "~/lib/storeUpdateHelpers";
 import { isTerminalFocused } from "~/lib/terminalFocus";
 import { cn } from "~/lib/utils";
@@ -185,10 +186,13 @@ function ThreadFindSession({
       close();
       return;
     }
-    if (event.key === "Enter" && event.target === inputRef.current) {
+    if (event.target !== inputRef.current) return;
+    const direction =
+      event.key === "Enter" ? (event.shiftKey ? -1 : 1) : findStepFromShortcut(event.nativeEvent);
+    if (direction !== null) {
       event.preventDefault();
       event.stopPropagation();
-      step(event.shiftKey ? -1 : 1);
+      step(direction);
     }
   };
 
@@ -205,6 +209,7 @@ function ThreadFindSession({
       <div className="flex items-center gap-1">
         <Input
           ref={inputRef}
+          dir="auto"
           type="search"
           size="sm"
           unstyled

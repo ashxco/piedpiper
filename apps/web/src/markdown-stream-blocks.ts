@@ -105,6 +105,8 @@ function textOutsideFences(text: string): string {
  * so file chips rendered block by block still tell same-named files apart across blocks.
  */
 export function collectMessageFileChipPaths(text: string, cwd: string | undefined): string[] {
+  // Only link destinations and inline code can contribute a file chip.
+  if (!text.includes("](") && !text.includes("`")) return [];
   const paths = new Set<string>();
   const prose = textOutsideFences(text);
   for (const [, destination = ""] of prose.matchAll(LINK_DESTINATION_PATTERN)) {

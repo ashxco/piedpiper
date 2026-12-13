@@ -1,7 +1,10 @@
 import { EventEmitter } from "node:events";
 import * as Path from "node:path";
 
-import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@piedpiper/shared/serverExitCodes";
+import {
+  SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE,
+  SERVER_EXIT_CODE_STATE_DIR_OWNED,
+} from "@piedpiper/shared/serverExitCodes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -305,6 +308,16 @@ describe("resolveBackendExitAction", () => {
       nowMs: 0,
       ...input,
     });
+
+  it("does not restart a build that cannot open the database", () => {
+    const failure = {
+      stateDirOwnedRetry: createStateDirOwnedRetry(),
+      code: SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE,
+    };
+    expect(exit(failure).kind).toBe("incompatible-database");
+    expect(exit({ ...failure, restartOrDialogPending: true }).kind).toBe("none");
+    expect(exit({ ...failure, expected: true }).kind).toBe("none");
+  });
 
   it("retries a refusal quietly, then asks, and a user retry starts a new window", () => {
     const stateDirOwnedRetry = createStateDirOwnedRetry();

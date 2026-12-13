@@ -35,7 +35,7 @@ export function SettingsSection({
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           {icon}
-          {title}
+          <span dir="auto">{title}</span>
         </h2>
         {headerAction}
       </div>

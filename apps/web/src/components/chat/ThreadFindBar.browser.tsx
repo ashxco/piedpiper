@@ -5,6 +5,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 
+import { isMacPlatform } from "../../lib/utils";
 import { deriveTimelineEntries } from "../../session-logic";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
@@ -107,6 +108,28 @@ describe("ThreadFind", () => {
     useExpandedImageStore.getState().close();
     closeThreadFind();
     document.body.innerHTML = "";
+  });
+
+  it("steps forward and back with the platform find shortcut", async () => {
+    const screen = await render(<Harness text="word then word" />);
+    await openBar();
+    typeQuery("word");
+    await expect.poll(findCount).toBe("1/2");
+    const mac = isMacPlatform(navigator.platform);
+    for (const shiftKey of [false, true]) {
+      const key = new KeyboardEvent("keydown", {
+        key: shiftKey ? "G" : "g",
+        shiftKey,
+        metaKey: mac,
+        ctrlKey: !mac,
+        bubbles: true,
+        cancelable: true,
+      });
+      findInput()!.dispatchEvent(key);
+      expect(key.defaultPrevented).toBe(true);
+      await expect.poll(findCount).toBe(shiftKey ? "1/2" : "2/2");
+    }
+    await screen.unmount();
   });
 
   it("counts what file chips paint", async () => {

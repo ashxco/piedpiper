@@ -324,6 +324,12 @@ export const resolveServerConfig = (
         () => mode === "web",
       ),
     );
+    if (autoBootstrapProjectFromCwd && cwd !== cwd.trimEnd()) {
+      return yield* new CliError.UserError({
+        cause:
+          "Project paths cannot end in whitespace. Rename the folder or choose another folder.",
+      });
+    }
     const logWebSocketEvents = resolveBooleanFlag(
       flags.logWebSocketEvents,
       Option.getOrElse(

@@ -83,6 +83,8 @@
     "@effect/platform-node-shared@4.0.0-beta.43": "patches/@effect%2Fplatform-node-shared@4.0.0-beta.43.patch",
     "@effect/platform-node@4.0.0-beta.43": "patches/@effect%2Fplatform-node@4.0.0-beta.43.patch",
     "@effect/platform-bun@4.0.0-beta.43": "patches/@effect%2Fplatform-bun@4.0.0-beta.43.patch",
+    "micromark-core-commonmark@2.0.3": "patches/micromark-core-commonmark@2.0.3.patch",
+    "micromark-extension-gfm-footnote@2.1.0": "patches/micromark-extension-gfm-footnote@2.1.0.patch",
     "electron-updater@6.8.3": "patches/electron-updater@6.8.3.patch"
   },
   "trustedDependencies": [

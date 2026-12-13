@@ -2566,6 +2566,46 @@ describe("memory consolidation threads", () => {
 });
 
 describe("Codex-settled server requests", () => {
+  it("clears only the interrupted turn's open requests without a resolved frame", async () => {
+    const harness = createProcessHarness();
+    const { emitted, receive } = captureProtocol(harness);
+    try {
+      for (const id of [1, 2]) {
+        receive({
+          id,
+          method: "item/commandExecution/requestApproval",
+          params: {
+            threadId: "provider_1",
+            turnId: `turn-${id}`,
+            itemId: `item-${id}`,
+            command: "ls",
+          },
+        });
+      }
+      receive({
+        id: "input",
+        method: "item/tool/requestUserInput",
+        params: { threadId: "provider_1", turnId: "turn-1", questions: [{ id: "q" }] },
+      });
+      await vi.waitFor(() => expect(harness.context.pendingUserInputs.size).toBe(1));
+      const [first, second] = harness.context.pendingApprovals.keys();
+      receive({
+        method: "turn/completed",
+        params: { threadId: "provider_1", turn: { id: "turn-1", status: "interrupted" } },
+      });
+      await vi.waitFor(() => expect(harness.context.pendingUserInputs.size).toBe(0));
+      expect([...harness.context.pendingApprovals.keys()]).toEqual([second]);
+      expect(emitted.filter((e) => e.method === "serverRequest/resolved")).toMatchObject([
+        { requestId: first, requestKind: "command", turnId: "turn-1" },
+      ]);
+      expect(
+        emitted.filter((e) => e.method === "item/tool/requestUserInput/resolved"),
+      ).toHaveLength(1);
+    } finally {
+      harness.manager.stopAll();
+    }
+  });
+
   it("frees the pending approval and emits its request id on serverRequest/resolved", async () => {
     const harness = createProcessHarness();
     const { emitted, receive } = captureProtocol(harness);

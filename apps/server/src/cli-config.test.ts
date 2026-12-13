@@ -679,6 +679,23 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       assert.instanceOf(error.errors[0], CliError.InvalidValue);
     };
 
+    it.effect("does not open a trimmed sibling of a chosen project", () =>
+      Effect.gen(function* () {
+        if (process.platform === "win32") return;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "piedpiper-cwd-spaces-" });
+        const folder = path.join(root, "project ");
+        yield* fs.makeDirectory(folder);
+        yield* fs.makeDirectory(folder.trimEnd());
+        expectCwdHelp(yield* Effect.flip(resolveCwd(root, folder)), folder);
+        const link = path.join(root, "link");
+        yield* fs.symlink(folder, link);
+        const error = yield* Effect.flip(resolveCwd(root, link));
+        expect(error._tag).toBe("UserError");
+      }),
+    );
+
     it.effect("shows help for a path that cannot be created", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

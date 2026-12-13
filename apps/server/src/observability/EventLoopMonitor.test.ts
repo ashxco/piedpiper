@@ -9,34 +9,22 @@ import {
   type EventLoopSampler,
   layer,
   layerWith,
+  makeLagTracker,
   stallMs,
 } from "./EventLoopMonitor.ts";
 
-const node = vi.hoisted(() => ({ delayMaxNs: 0, activeMs: 0, resets: 0 }));
+const node = vi.hoisted(() => ({ now: 0, activeMs: 0 }));
 
-// Only the histogram and ELU are faked, so `layer` runs the real sampler without a real stall.
 vi.mock("node:perf_hooks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:perf_hooks")>()),
-  monitorEventLoopDelay: () => ({
-    enable: () => true,
-    disable: () => true,
-    get max() {
-      return node.delayMaxNs;
-    },
-    reset: () => {
-      node.resets += 1;
-    },
-  }),
   performance: {
+    now: () => node.now,
     eventLoopUtilization: () => ({ active: node.activeMs, idle: 0, utilization: 1 }),
   },
 }));
 
-const ms = (value: number) => value * 1e6;
-
-// Node reports a stall of S as a gap of up to S + 1 s, the histogram resolution.
 const stalled: EventLoopReadings = {
-  delayMaxNs: ms(5_950),
+  delayMaxMs: 4_950,
   activeMs: 6_200,
   utilization: 0.176,
   usage: {
@@ -50,11 +38,10 @@ const stalled: EventLoopReadings = {
   loadAverage: 219.43,
   cpuCount: 18,
 };
-// Over the threshold as read, but not once the resolution is subtracted.
-const quiet: EventLoopReadings = { ...stalled, delayMaxNs: ms(2_950) };
-const long: EventLoopReadings = { ...stalled, delayMaxNs: ms(13_000), activeMs: 13_000 };
+const quiet: EventLoopReadings = { ...stalled, delayMaxMs: 1_950 };
+const long: EventLoopReadings = { ...stalled, delayMaxMs: 12_000, activeMs: 13_000 };
 
-// Behaves like the histogram: a peek leaves the sample running, and a read ends it.
+// A peek leaves the sample running, and a read ends it.
 const makeFakeSampler = () => {
   const state = { current: quiet, reads: 0 };
   const sampler: EventLoopSampler = {
@@ -203,7 +190,7 @@ describe("EventLoopMonitor", () => {
       const monitor = yield* buildMonitor(sampler);
       yield* TestClock.adjust("30 seconds");
 
-      state.current = { ...long, delayMaxNs: ms(7_000) };
+      state.current = { ...long, delayMaxMs: 6_000 };
       assert.strictEqual((yield* monitor.latestNoticeableStall)?.durationMs, 6_000);
 
       yield* TestClock.adjust("5 seconds");
@@ -221,7 +208,7 @@ describe("EventLoopMonitor", () => {
       yield* TestClock.adjust("30 seconds");
       state.current = {
         ...stalled,
-        delayMaxNs: ms(6_000),
+        delayMaxMs: 5_000,
         activeMs: 6_000,
         loadAverage: undefined,
       };
@@ -241,32 +228,41 @@ describe("EventLoopMonitor", () => {
   );
 
   it("ignores delay the loop spent idle, such as a system sleep", () => {
-    const asleep: EventLoopReadings = { ...stalled, delayMaxNs: ms(600_000), activeMs: 900 };
+    const asleep: EventLoopReadings = { ...stalled, delayMaxMs: 599_000, activeMs: 900 };
     assert.isUndefined(stallMs(asleep));
     assert.strictEqual(stallMs({ ...asleep, activeMs: 600_000 }), 599_000);
   });
 
+  it("includes a pending gap once even when the sample beats the timer", () => {
+    const lag = makeLagTracker(1_000, 0);
+    lag.tick(1_000);
+    assert.equal(lag.take(2_000), 0);
+    assert.equal(lag.peek(17_200), 14_200);
+    assert.equal(lag.take(17_200), 14_200);
+    lag.tick(17_210);
+    assert.equal(lag.take(18_000), 0);
+    lag.tick(25_000);
+    assert.equal(lag.take(25_100), 6_000);
+  });
+
   describe("with the Node sampler", () => {
     beforeEach(() => {
-      node.delayMaxNs = 0;
+      node.now = 0;
       node.activeMs = 0;
-      node.resets = 0;
     });
 
-    it.effect("reports a stall on connect without resetting the histogram", () =>
+    it.effect("reports a stall on connect without ending the sample", () =>
       Effect.gen(function* () {
         const services = yield* Layer.build(layer);
         const monitor = ServiceMap.get(services, EventLoopMonitor);
         yield* TestClock.adjust("30 seconds");
-        assert.strictEqual(node.resets, 1);
 
-        node.delayMaxNs = ms(7_000);
+        node.now = 7_000;
         node.activeMs = 7_000;
         assert.strictEqual((yield* monitor.latestNoticeableStall)?.durationMs, 6_000);
-        assert.strictEqual(node.resets, 1);
 
         yield* TestClock.adjust("30 seconds");
-        assert.strictEqual(node.resets, 2);
+        assert.strictEqual((yield* monitor.latestNoticeableStall)?.durationMs, 6_000);
       }).pipe(Effect.scoped),
     );
   });

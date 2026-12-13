@@ -702,6 +702,7 @@ export interface ComposerPromptEditorHandle {
   focus: () => void;
   focusAt: (cursor: number) => void;
   focusAtEnd: () => void;
+  readListSelection: () => { value: string; start: number; end: number } | null;
   readSnapshot: () => {
     value: string;
     cursor: number;
@@ -1493,6 +1494,24 @@ function ComposerPromptEditorInner({
           ),
         );
       },
+      readListSelection: () =>
+        editor.getEditorState().read(() => {
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection)) return null;
+          const anchor = getExpandedAbsoluteOffsetForPoint(
+            selection.anchor.getNode(),
+            selection.anchor.offset,
+          );
+          const focus = getExpandedAbsoluteOffsetForPoint(
+            selection.focus.getNode(),
+            selection.focus.offset,
+          );
+          return {
+            value: $getRoot().getTextContent(),
+            start: Math.min(anchor, focus),
+            end: Math.max(anchor, focus),
+          };
+        }),
       readSnapshot,
       deleteSelection: () => {
         editor.update(

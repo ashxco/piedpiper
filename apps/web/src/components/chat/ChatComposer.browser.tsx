@@ -156,7 +156,6 @@ function composerProps(overrides: Partial<ChatComposerProps> = {}): ChatComposer
     onInterrupt: () => {},
     onImplementPlanInNewThread: () => {},
     resolvedTheme: "dark",
-    scheduleStickToBottom: () => {},
     onFileDrop: () => {},
     ...overrides,
   };

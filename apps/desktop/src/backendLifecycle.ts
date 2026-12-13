@@ -1,6 +1,9 @@
 import * as Path from "node:path";
 
-import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@piedpiper/shared/serverExitCodes";
+import {
+  SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE,
+  SERVER_EXIT_CODE_STATE_DIR_OWNED,
+} from "@piedpiper/shared/serverExitCodes";
 
 const BACKEND_RESTART_INITIAL_DELAY_MS = 500;
 const BACKEND_RESTART_MAX_DELAY_MS = 10_000;
@@ -111,6 +114,7 @@ export function createStateDirOwnedRetry(): StateDirOwnedRetry {
 export type BackendExitAction =
   | { readonly kind: "none" }
   | { readonly kind: "retry-state-dir"; readonly delayMs: number }
+  | { readonly kind: "incompatible-database" }
   | { readonly kind: "ask-state-dir" }
   | { readonly kind: "restart"; readonly reason: string };
 
@@ -128,6 +132,9 @@ export function resolveBackendExitAction(input: {
     // A healthy server holds the lock, so an expected stop is the only way back to a refusal.
     input.stateDirOwnedRetry.reset();
     return { kind: "none" };
+  }
+  if (input.code === SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE) {
+    return input.restartOrDialogPending ? { kind: "none" } : { kind: "incompatible-database" };
   }
   if (input.code === SERVER_EXIT_CODE_STATE_DIR_OWNED) {
     if (input.restartOrDialogPending) return { kind: "none" };

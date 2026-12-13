@@ -1212,7 +1212,10 @@ export function GeneralSettingsPanel() {
                               key={`${providerCard.provider}:${model.slug}`}
                               className="flex items-center gap-2 py-1"
                             >
-                              <span className="min-w-0 truncate text-xs text-foreground/90">
+                              <span
+                                dir="auto"
+                                className="min-w-0 truncate text-xs text-foreground/90"
+                              >
                                 {model.name}
                               </span>
                               {hasDetails ? (

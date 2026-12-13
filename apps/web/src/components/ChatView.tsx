@@ -115,6 +115,7 @@ import { useToolInputPreviewSubscription } from "../hooks/useToolInputPreviewSub
 import { useTurnDiffSummaries } from "../hooks/useTurnDiffSummaries";
 import { useWindowFocused } from "../hooks/useWindowFocused";
 import {
+  findStepFromShortcut,
   isComposerControlCommand,
   isRepeatedTerminalCloseShortcut,
   isTerminalCloseShortcut,
@@ -679,6 +680,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
   const messagesScrollRef = useRef<HTMLDivElement>(null);
   const [messagesScrollElement, setMessagesScrollElement] = useState<HTMLDivElement | null>(null);
   const shouldAutoScrollRef = useRef(true);
+  const lastPinnedHeightRef = useRef(0);
   const lastKnownScrollTopRef = useRef(0);
   const isPointerScrollActiveRef = useRef(false);
   const lastTouchClientYRef = useRef<number | null>(null);
@@ -2262,7 +2264,9 @@ export default function ChatView({ threadId }: ChatViewProps) {
   const scrollMessagesToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const scrollContainer = messagesScrollRef.current;
     if (!scrollContainer) return;
-    scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior });
+    const height = scrollContainer.scrollHeight;
+    lastPinnedHeightRef.current = height;
+    scrollContainer.scrollTo({ top: height, behavior });
     lastKnownScrollTopRef.current = scrollContainer.scrollTop;
     shouldAutoScrollRef.current = true;
   }, []);
@@ -2305,10 +2309,10 @@ export default function ChatView({ threadId }: ChatViewProps) {
     window.cancelAnimationFrame(pendingFrame);
   }, []);
   const scheduleStickToBottom = useCallback(() => {
-    if (pendingAutoScrollFrameRef.current !== null) return;
+    if (!shouldAutoScrollRef.current || pendingAutoScrollFrameRef.current !== null) return;
     pendingAutoScrollFrameRef.current = window.requestAnimationFrame(() => {
       pendingAutoScrollFrameRef.current = null;
-      scrollMessagesToBottom();
+      if (shouldAutoScrollRef.current) scrollMessagesToBottom();
     });
   }, [scrollMessagesToBottom]);
   const onMessagesClickCapture = useCallback(
@@ -2405,9 +2409,10 @@ export default function ChatView({ threadId }: ChatViewProps) {
         shouldAutoScrollRef.current = false;
       }
     } else if (shouldAutoScrollRef.current && !isNearBottom) {
-      // Catch-all for keyboard/assistive scroll interactions.
+      // A remeasured virtual row can move scrollTop up before ResizeObserver
+      // runs. Only infer keyboard/assistive navigation on a stable layout.
       const scrolledUp = currentScrollTop < lastKnownScrollTopRef.current - 1;
-      if (scrolledUp) {
+      if (scrolledUp && lastPinnedHeightRef.current === scrollContainer.scrollHeight) {
         shouldAutoScrollRef.current = false;
       }
     }
@@ -2531,7 +2536,18 @@ export default function ChatView({ threadId }: ChatViewProps) {
       window.clearTimeout(timeout);
     };
   }, [activeThread?.id, cancelPendingStickToBottom, messageRevealRequestId, scheduleStickToBottom]);
-  // ResizeObserver for composer form height is now inside ChatComposer.
+  // Panel and composer changes resize the viewport. Reflow and virtual row
+  // measurements can resize its contents a frame later. Follow both only
+  // while the reader has chosen to stay at the end.
+  const hasTimeline = timelineEntries.length > 0;
+  useLayoutEffect(() => {
+    if (!messagesScrollElement || !hasTimeline || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(scheduleStickToBottom);
+    observer.observe(messagesScrollElement);
+    const timeline = messagesScrollElement.querySelector("[data-timeline-root]");
+    if (timeline) observer.observe(timeline);
+    return () => observer.disconnect();
+  }, [activeThread?.id, hasTimeline, messagesScrollElement, scheduleStickToBottom]);
   useEffect(() => {
     if (!shouldAutoScrollRef.current) return;
     scheduleStickToBottom();
@@ -3803,9 +3819,9 @@ export default function ChatView({ threadId }: ChatViewProps) {
     }
     // Sending mid-turn would cut the running turn short; hold the message until it ends.
     // Likewise hold it while pasted images are still being fitted.
-    if (phase === "running" || hasPendingImageFits) {
+    if (phase === "running" || isPhaseConnecting || hasPendingImageFits) {
       const queued = resolveQueuedSendFollowUp({
-        isRunning: phase === "running",
+        isRunning: phase === "running" || isPhaseConnecting,
         followUp: sendFollowUp,
       });
       // One queue per view: a new hold replaces one kept for another thread, whose draft remains.
@@ -4295,6 +4311,7 @@ export default function ChatView({ threadId }: ChatViewProps) {
     queuedSendHeldForResumeRef.current = armedUsageLimitResume !== null;
     if (
       phase === "running" ||
+      phase === "connecting" ||
       isSendBusy ||
       isConnecting ||
       hasPendingImageFits ||
@@ -4731,6 +4748,12 @@ export default function ChatView({ threadId }: ChatViewProps) {
           (event.key === "Escape" && event.target.closest("[data-terminal-find]")))
       )
         return;
+      if (
+        event.target instanceof HTMLInputElement &&
+        event.target.closest('[data-testid="thread-find-bar"]') &&
+        findStepFromShortcut(event) !== null
+      )
+        return;
       const shortcutContext = {
         terminalFocus: isTerminalFocused(),
         terminalOpen: Boolean(terminalState.terminalOpen),
@@ -5162,10 +5185,10 @@ export default function ChatView({ threadId }: ChatViewProps) {
     listEdit: (value: string, start: number, end: number) => ComposerListEdit | null,
   ): boolean => {
     if (pendingUserInputs.length > 0 || isImeComposingKeyboardEvent(event)) return false;
-    if (window.getSelection()?.isCollapsed === false) return false;
-    const snapshot = readComposerSnapshot();
-    if (snapshot.value !== promptRef.current) return false;
-    const edit = listEdit(snapshot.value, snapshot.expandedCursor, snapshot.expandedCursor);
+    const selection = composerEditorRef.current?.readListSelection();
+    if (!selection || selection.value !== promptRef.current) return false;
+    if (event.key === "Enter" && selection.start !== selection.end) return false;
+    const edit = listEdit(selection.value, selection.start, selection.end);
     return (
       edit !== null &&
       applyPromptReplacement(edit.start, edit.end, edit.replacement, {
@@ -5600,7 +5623,6 @@ export default function ChatView({ threadId }: ChatViewProps) {
                   onInterrupt={onInterrupt}
                   onImplementPlanInNewThread={onImplementPlanInNewThread}
                   resolvedTheme={resolvedTheme}
-                  scheduleStickToBottom={scheduleStickToBottom}
                   onFileDrop={onComposerFileDrop}
                   markdownCwd={gitCwd ?? undefined}
                   onComposerPageScroll={onComposerPageScroll}

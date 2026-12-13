@@ -1815,6 +1815,31 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
     return undefined;
   }
 
+  // Stop can finish the turn without individual serverRequest/resolved frames.
+  // A delayed completion must never dismiss requests opened by a newer turn.
+  private settleTurnRequests(context: CodexSessionContext, turnId: TurnId): void {
+    for (const [requestId, request] of context.pendingApprovals) {
+      if (request.turnId !== turnId) continue;
+      context.pendingApprovals.delete(requestId);
+      this.emitEvent({
+        id: EventId.makeUnsafe(randomUUID()),
+        kind: "notification",
+        provider: "codex",
+        threadId: context.session.threadId,
+        createdAt: new Date().toISOString(),
+        method: "serverRequest/resolved",
+        turnId,
+        requestId,
+        requestKind: request.requestKind,
+        payload: { requestId: request.jsonRpcId },
+      });
+    }
+    for (const request of context.pendingUserInputs.values()) {
+      if (request.turnId === turnId)
+        this.settleResolvedServerRequest(context, { requestId: request.jsonRpcId });
+    }
+  }
+
   private handleServerNotification(
     context: CodexSessionContext,
     rawNotification: JsonRpcNotification,
@@ -1889,6 +1914,7 @@ export class CodexAppServerManager extends EventEmitter<CodexAppServerManagerEve
       routedTurnId,
     );
     if (notification.method === "turn/completed") {
+      if (!isChildConversation && routedTurnId) this.settleTurnRequests(context, routedTurnId);
       this.settleTurnCommands(
         context,
         routedTurnId,

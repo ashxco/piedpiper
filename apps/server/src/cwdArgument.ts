@@ -39,6 +39,18 @@ export const resolveCwdArgument = Effect.fn("resolveCwdArgument")(function* (
     return yield* invalidCwdArgument(argument.value, "a folder path.");
   }
 
+  // Padded input is accepted for a new path, but an existing physical
+  // folder with spaces belongs to a different project than its trimmed sibling.
+  if (
+    argument.value !== value &&
+    (yield* fs.exists(path.resolve(yield* expandHomePath(argument.value))))
+  ) {
+    return yield* invalidCwdArgument(
+      argument.value,
+      "a folder path without surrounding whitespace.",
+    );
+  }
+
   const statOrMissing = (target: string) =>
     fs.stat(target).pipe(
       Effect.map((info) => Option.some(info.type)),

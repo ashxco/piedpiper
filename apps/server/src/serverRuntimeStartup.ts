@@ -372,7 +372,7 @@ export const autoBootstrapWelcome = Effect.gen(function* () {
       if (Option.isNone(existingProject)) {
         const createdAt = new Date().toISOString();
         nextProjectId = ProjectId.makeUnsafe(crypto.randomUUID());
-        const bootstrapProjectTitle = path.basename(serverConfig.cwd) || "project";
+        const bootstrapProjectTitle = path.basename(serverConfig.cwd).trim() || "project";
         nextThreadModelSelection = getAutoBootstrapThreadModelSelection();
         yield* orchestrationEngine.dispatch({
           type: "project.create",
@@ -426,7 +426,7 @@ export const autoBootstrapWelcome = Effect.gen(function* () {
   }
 
   const segments = serverConfig.cwd.split(/[/\\]/).filter(Boolean);
-  const projectName = segments[segments.length - 1] ?? "project";
+  const projectName = segments.at(-1)?.trim() || "project";
 
   return {
     cwd: serverConfig.cwd,

@@ -626,6 +626,32 @@ describe("copying rendered Markdown tables", () => {
     );
   });
 
+  it("starts wrapped tables, code and compact HTML blocks on their own lines", () => {
+    const block = new FakeElement("DIV").append(
+      new FakeText("Lead"),
+      new FakeElement("SECTION").append(new FakeText("Section")),
+      new FakeText("Before code"),
+      renderedCodeBlock(["example"], "ts"),
+      new FakeText("Before table"),
+      new FakeElement("DIV", ["chat-markdown-table-container"]).append(
+        renderedTable([new FakeText("Column")]),
+      ),
+    );
+    expect(serializeRenderedMarkdownFragment(asNode(block))).toBe(
+      "Lead\n\nSection\nBefore code\n\nexample\n\nBefore table\n\n| Column |\n| --- |",
+    );
+  });
+
+  it("keeps a rule between words in a copied CSV cell", () => {
+    const content = new FakeElement("SPAN").append(
+      new FakeText("Intro"),
+      new FakeElement("HR"),
+      new FakeText("Details"),
+    );
+    const table = renderedTable([new FakeText("Note")], [content]);
+    expect(serializeTableElementToCsv(asNode(table) as Element)).toBe("Note\nIntro Details");
+  });
+
   it("separates terms and definitions in prose and table cells", () => {
     const definitions = new FakeElement("DL").append(
       new FakeElement("DT").append(new FakeText("Term")),

@@ -223,7 +223,9 @@ it.effect("works in small pages, resting after each, across more than one page",
       });
       // The newest row of the only stream stays.
       assert.equal(deletedEventCount, 119);
-      assert.deepEqual(remainingAtRest, [70, 20, 1]);
+      assert.deepEqual(remainingAtRest.slice(0, 3), [70, 20, 1]);
+      // Vacuum batches can yield again while the last event remains untouched.
+      assert.isTrue(remainingAtRest.slice(3).every((count) => count === 1));
     }),
   ),
 );
@@ -362,8 +364,8 @@ it.effect("rests between batches while it reclaims pages", () =>
             rests += 1;
           }),
       });
-      // Eight delete pages, then at least one rest for each 50 of the 800+ freed pages.
-      assert.isAtLeast(rests, 8 + 16);
+      // Eight delete pages, then a rest between four-page vacuum batches.
+      assert.isAtLeast(rests, 8 + 199);
     }),
   ),
 );

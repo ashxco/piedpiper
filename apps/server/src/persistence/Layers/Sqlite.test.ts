@@ -44,6 +44,35 @@ it.layer(SqlitePersistenceMemory)("SqlitePersistence setup", (it) => {
   );
 });
 
+for (const [kind, id, name] of [
+  ["future", 999, "Future"],
+  ["missing first migration", 2, "OrchestrationCommandReceipts"],
+  ["conflicting", 1, "OtherSchema"],
+] as const) {
+  it.effect(`rejects a ${kind} migration history before touching the database`, () => {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "piedpiper-sqlite-preflight-"));
+    const dbPath = NodePath.join(dir, "state.sqlite");
+    const db = new NodeSqlite.DatabaseSync(dbPath);
+    db.exec(
+      "CREATE TABLE projection_threads(id TEXT); CREATE TABLE effect_sql_migrations(migration_id INTEGER PRIMARY KEY, name TEXT)",
+    );
+    db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)").run(id, name);
+    db.close();
+    const before = NodeFS.readFileSync(dbPath);
+    return Effect.gen(function* () {
+      const failure = yield* Effect.void.pipe(
+        Effect.provide(makeSqlitePersistenceLive(dbPath).pipe(Layer.provide(NodeServices.layer))),
+        Effect.flip,
+      );
+      assert.equal(failure._tag, "IncompatibleDatabaseError");
+      assert.deepStrictEqual(NodeFS.readFileSync(dbPath), before);
+      assert.deepStrictEqual(NodeFS.readdirSync(dir), ["state.sqlite"]);
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => NodeFS.rmSync(dir, { recursive: true, force: true }))),
+    );
+  });
+}
+
 it.effect("keeps WAL journal mode for file-backed databases", () => {
   const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "piedpiper-sqlite-setup-"));
   const dbPath = NodePath.join(tempDir, "state.sqlite");

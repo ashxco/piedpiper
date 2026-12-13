@@ -8,6 +8,9 @@
  * ensuring the database schema is always up-to-date before the application starts.
  */
 
+import { SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE } from "@piedpiper/shared/serverExitCodes";
+import { Runtime, Schema } from "effect";
+import * as SqlClient from "effect/unstable/sql/SqlClient";
 import * as Migrator from "effect/unstable/sql/Migrator";
 import * as Effect from "effect/Effect";
 
@@ -82,6 +85,34 @@ export const migrationEntries = [
   [28, "LatestThreadTurn", Migration0028],
 ] as const;
 
+export class IncompatibleDatabaseError extends Schema.TaggedErrorClass<IncompatibleDatabaseError>()(
+  "IncompatibleDatabaseError",
+  { migrationId: Schema.Number },
+) {
+  override readonly [Runtime.errorExitCode] = SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE;
+  override get message() {
+    return `This build cannot open the database at migration ${this.migrationId}. Use the version of Pied Piper that last opened it or a compatible update.`;
+  }
+}
+
+// Effect's migrator skips every ID through the highest recorded one. A gap or
+// collision would silently skip required schema changes, even on an older file.
+export const checkMigrationHistory = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tables =
+    yield* sql`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'effect_sql_migrations'`;
+  if (!tables.length) return;
+  const recorded = yield* sql<{ migration_id: number; name: string }>`
+    SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
+  `;
+  for (const [index, row] of recorded.entries()) {
+    const expected = migrationEntries[index];
+    if (!expected || expected[0] !== row.migration_id || expected[1] !== row.name) {
+      return yield* new IncompatibleDatabaseError({ migrationId: row.migration_id });
+    }
+  }
+});
+
 const makeMigrationLoader = (throughId?: number) =>
   Migrator.fromRecord(
     Object.fromEntries(
@@ -119,6 +150,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
       ? "Running all migrations..."
       : `Running migrations 1 through ${toMigrationInclusive}...`,
   );
+  yield* checkMigrationHistory;
   const executedMigrations = yield* run({ loader: makeMigrationLoader(toMigrationInclusive) });
   yield* Effect.log("Migrations ran successfully").pipe(
     Effect.annotateLogs({ migrations: executedMigrations.map(([id, name]) => `${id}_${name}`) }),

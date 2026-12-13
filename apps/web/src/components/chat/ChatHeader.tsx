@@ -141,6 +141,7 @@ function ChatHeaderTitle({
     <button
       ref={titleButtonRef}
       type="button"
+      dir={textDirection(title) ?? "auto"}
       title={title}
       aria-label={`Thread actions for ${title}`}
       aria-haspopup="menu"

@@ -276,6 +276,9 @@ function escapeTablePipes(text: string, inTableCell: boolean): string {
 
 // Compact HTML can put a block immediately after inline text, even in lists and quotes.
 const LINE_START_TAGS = new Set([
+  "ARTICLE",
+  "DIV",
+  "SECTION",
   "BLOCKQUOTE",
   "DD",
   "DL",
@@ -494,7 +497,7 @@ function mathCopySource(wrapper: Element): string {
   return wrapper.getAttribute("data-markdown-copy")?.trim() ?? "";
 }
 
-const CSV_BLOCK_TAGS = new Set([...LINE_START_TAGS, "DIV", "LI", "TR", "TH", "TD"]);
+const CSV_BLOCK_TAGS = new Set([...LINE_START_TAGS, "LI", "TR", "TH", "TD"]);
 
 function collectCsvCellText(node: Node, parts: string[]): void {
   if (node.nodeType === Node.TEXT_NODE) {

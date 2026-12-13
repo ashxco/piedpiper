@@ -3619,6 +3619,32 @@ describe("ChatView timeline estimator parity (full app)", () => {
     ) as { message?: { text?: string; attachments?: unknown[] } } | undefined;
   }
 
+  it("holds a follow-up throughout provider startup and flushes once the turn ends", async () => {
+    const snapshot = (sessionStatus: OrchestrationSessionStatus) =>
+      createSnapshotForTargetUser({
+        targetMessageId: "msg-connecting-follow-up" as MessageId,
+        targetText: "first message",
+        sessionStatus,
+      });
+    const mounted = await mountChatView({
+      viewport: DEFAULT_VIEWPORT,
+      snapshot: snapshot("starting"),
+    });
+    try {
+      await typeComposerPrompt("next message");
+      await userEvent.keyboard("{Enter}");
+      await waitForLayout();
+      expect(hasTurnStartRequest()).toBe(false);
+      useStore.getState().syncServerReadModel(snapshot("running"));
+      await waitForLayout();
+      expect(hasTurnStartRequest()).toBe(false);
+      useStore.getState().syncServerReadModel(snapshot("ready"));
+      await vi.waitFor(() => expect(findTurnStartRequest()?.message?.text).toBe("next message"));
+    } finally {
+      await mounted.cleanup();
+    }
+  });
+
   it("continues a list on Shift+Enter and still sends on Enter", async () => {
     const mounted = await mountChatView({
       viewport: DEFAULT_VIEWPORT,
@@ -3641,6 +3667,32 @@ describe("ChatView timeline estimator parity (full app)", () => {
         timeout: 8_000,
         interval: 16,
       });
+    } finally {
+      await mounted.cleanup();
+    }
+  });
+
+  it("indents and outdents selected list lines as a group", async () => {
+    const mounted = await mountChatView({
+      viewport: DEFAULT_VIEWPORT,
+      snapshot: createSnapshotForTargetUser({
+        targetMessageId: "msg-user-list-selection" as MessageId,
+        targetText: "list selection",
+      }),
+    });
+    try {
+      const selectAll = isMacPlatform(navigator.platform)
+        ? "{Meta>}a{/Meta}"
+        : "{Control>}a{/Control}";
+      await typeComposerPrompt("- one\n- two");
+      await userEvent.keyboard(selectAll);
+      await userEvent.keyboard("{Tab}");
+      await expectComposerPrompt("  - one\n  - two");
+      await waitForLayout();
+      await userEvent.keyboard(selectAll);
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      await expectComposerPrompt("- one\n- two");
+      await waitForInteractionMode("Agent");
     } finally {
       await mounted.cleanup();
     }
@@ -6678,6 +6730,31 @@ describe("ChatView timeline estimator parity (full app)", () => {
 
     afterEach(() => {
       useStore.setState({ toolInputPreviews: {} });
+    });
+
+    it("keeps the end visible across viewport changes until the reader scrolls up", async () => {
+      const mounted = await mountChatView({
+        viewport: DEFAULT_VIEWPORT,
+        snapshot: createLiveCommandSnapshot(),
+      });
+      try {
+        await waitForComposerEditor();
+        setLiveOutput(lines(40));
+        await expect.poll(distanceFromBottom).toBeLessThan(2);
+        await mounted.setViewport({ ...DEFAULT_VIEWPORT, height: 620, width: 720 });
+        await expect.poll(distanceFromBottom).toBeLessThan(2);
+        const element = scroller()!;
+        expect(element.scrollTop).toBeGreaterThan(100);
+        element.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, bubbles: true }));
+        element.scrollTop = 0;
+        element.dispatchEvent(new Event("scroll"));
+        await waitForLayout();
+        await mounted.setViewport({ ...DEFAULT_VIEWPORT, height: 760, width: 720 });
+        await waitForLayout();
+        expect(element.scrollTop).toBeLessThan(5);
+      } finally {
+        await mounted.cleanup();
+      }
     });
 
     it("follows output while pinned and stays put once the reader scrolled up", async () => {
